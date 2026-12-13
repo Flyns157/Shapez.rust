@@ -18,9 +18,6 @@ port:
         screenshotStarted: "Exporting the base…"
         screenshotSaved: "Base exported: <path>"
         screenshotFailed: "Could not export the base to <path>"
-        newBuildings: "New: <list>"
-        buildingKey: <name> (key <key>)
-        buildingKeyWires: <name> (key <key>, wires layer with <switchLayers>)
         upgradeBought: "Upgrade bought: <name>, <tier>"
     editing:
         nothingToUndo: Nothing to undo

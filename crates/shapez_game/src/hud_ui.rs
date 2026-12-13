@@ -16,7 +16,7 @@ use crate::{
     hud_scale::{ScaledFont, ScaledNode},
     i18n::t,
     keybindings::{Action, label},
-    menu::Notify,
+    menu::{NotificationKind, Notify},
     placement_ui::PlacementState,
     saves::{Saves, save_now},
     settings::Settings,
@@ -512,7 +512,10 @@ fn on_menu_button(
             if let Some(sim) = sim
                 && save_now(&saves, &sim, current.as_deref())
             {
-                notify.write(Notify(t("ingame.notifications.gameSaved")));
+                notify.write(Notify(
+                    t("ingame.notifications.gameSaved"),
+                    NotificationKind::Saved,
+                ));
             }
         }
         // Menu pause (Continuer, Paramètres, Menu principal), comme Échap.
