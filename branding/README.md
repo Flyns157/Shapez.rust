@@ -1,0 +1,26 @@
+# Logo de shapez-rs
+
+L'icône de shapez.io (`electron/favicon.png` du [dépôt d'origine](https://github.com/tobspr-games/shapez.io),
+GPL-3.0), dont le gris bleuté (`#8993B4`) est remplacé par l'orange de Rust
+(« Rust Orange », `#D34516`, d'après la [charte de la Rust Foundation](https://rustfoundation.org/brand-guide/)).
+Les parties blanches et les ombres ne changent pas.
+
+| Fichier | Usage |
+|---|---|
+| `logo.png` | 512 × 512, README |
+| `icon-256.png` | icône de la fenêtre (`crates/shapez_game/src/main.rs`) et favicon de la version web (`cargo xtask web`) |
+| `logo.ico` | icône de l'exécutable Windows, de 16 à 256 px (`crates/shapez_game/build.rs`) |
+
+Pour les régénérer depuis un clone de shapez.io (Python 3, Pillow et NumPy) :
+
+```sh
+python3 branding/recolor.py ../shapez.io/electron/favicon.png branding/logo.png
+python3 -c "
+from PIL import Image
+im = Image.open('branding/logo.png')
+im.resize((256, 256), Image.LANCZOS).save('branding/icon-256.png')
+im.save('branding/logo.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+"
+```
+
+« shapez » et son logo sont des marques de tobspr Games ; voir [`NOTICE`](../NOTICE).

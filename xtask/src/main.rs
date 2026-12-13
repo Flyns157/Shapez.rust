@@ -335,8 +335,12 @@ fn web(with_music: bool) -> io::Result<()> {
         )));
     }
     fs::copy(workspace.join("web/index.html"), out.join("index.html"))?;
+    fs::copy(
+        workspace.join("branding/icon-256.png"),
+        out.join("favicon.png"),
+    )?;
     println!(
-        "{} : index.html, shapez.js, shapez_bg.wasm et {count} fichiers d'assets{}",
+        "{} : index.html, favicon.png, shapez.js, shapez_bg.wasm et {count} fichiers d'assets{}",
         out.display(),
         if with_music { "" } else { " (sans la musique)" }
     );

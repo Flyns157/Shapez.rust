@@ -44,5 +44,50 @@ fn app() -> App {
             }),
     )
     .add_plugins(GamePlugin);
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(Update, set_window_icon);
     app
+}
+
+/// Logo de Shapez.rust (voir `branding/`), affiché dans la barre de titre et la barre
+/// des tâches. Sur le web, c'est le favicon de `web/index.html` qui en tient lieu.
+#[cfg(not(target_arch = "wasm32"))]
+const WINDOW_ICON: &[u8] = include_bytes!("../../../branding/icon-256.png");
+
+/// Pose l'icône dès que la fenêtre winit existe (elle n'est créée qu'après les systèmes
+/// de démarrage), puis ne fait plus rien. Les appels winit exigent le fil principal.
+#[cfg(not(target_arch = "wasm32"))]
+fn set_window_icon(mut done: Local<bool>, _main_thread: bevy::ecs::system::NonSendMarker) {
+    use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+    use bevy::winit::WINIT_WINDOWS;
+
+    if *done {
+        return;
+    }
+    WINIT_WINDOWS.with_borrow(|windows| {
+        let Some(window) = windows.windows.values().next() else {
+            return;
+        };
+        *done = true;
+        let image = Image::from_buffer(
+            WINDOW_ICON,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::Default,
+            bevy::asset::RenderAssetUsages::default(),
+        );
+        let (width, height) = match &image {
+            Ok(image) => (image.width(), image.height()),
+            Err(_) => (0, 0),
+        };
+        match image
+            .ok()
+            .and_then(|image| image.data)
+            .map(|rgba| winit::window::Icon::from_rgba(rgba, width, height))
+        {
+            Some(Ok(icon)) => window.set_window_icon(Some(icon)),
+            _ => warn!("icône de fenêtre illisible : la fenêtre garde l'icône par défaut"),
+        }
+    });
 }

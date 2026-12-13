@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/logo.png" alt="Logo de shapez-rs" width="160"></p>
+
 # shapez-rs
 
 shapez-rs est une réécriture en Rust, avec le moteur [Bevy](https://bevy.org) 0.20, du jeu
@@ -310,7 +312,7 @@ cargo xtask web
 cd target/packages/shapez-rs-0.1.0-web && python3 -m http.server 8000
 ```
 
-puis ouvrir <http://localhost:8000>. Le dossier contient `index.html`, `shapez.js`,
+puis ouvrir <http://localhost:8000>. Le dossier contient `index.html`, `favicon.png`, `shapez.js`,
 `shapez_bg.wasm` (environ 50 Mo) et `assets/`. N'importe quel hébergement statique convient
 (GitHub Pages, par exemple), mais pas l'ouverture directe du fichier : le jeu télécharge
 ses assets par HTTP.
@@ -484,5 +486,7 @@ SHAPEZ_GOLDEN_BELTS=/tmp/belts.json cargo test -p shapez_sim --test golden_belts
 ## Licence
 
 GPL-3.0-or-later, comme le jeu d'origine. Voir [`NOTICE`](NOTICE) et [`LICENSE`](LICENSE).
+Le logo (dossier [`branding/`](branding/README.md)) est l'icône du jeu d'origine, dont le
+gris est remplacé par l'orange de Rust.
 « shapez » est une marque de tobspr Games ; ce projet n'est ni affilié ni approuvé par
 tobspr Games.
