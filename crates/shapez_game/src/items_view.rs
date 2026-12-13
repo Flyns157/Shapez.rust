@@ -16,7 +16,7 @@ use crate::{
     buildings_view::ITEM_Z,
     camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
     screenshot::Exporting,
-    shape_textures::ShapeTextures,
+    shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
 };
 
@@ -65,17 +65,27 @@ fn draw_items(
         sim.factory.visible_items_in(&sim.buildings, min, max)
     };
     for (i, visible) in items.iter().enumerate() {
-        let image = match visible.item {
-            Item::Shape(id) => textures.get_or_render(*sim.registry.get(id), &mut images),
-            Item::Color(c) => textures.get_or_render_color(c, &mut images),
+        let (image, diameter) = match visible.item {
+            Item::Shape(id) => (
+                textures.get_or_render(*sim.registry.get(id), &mut images),
+                ITEM_DIAMETER,
+            ),
+            Item::Color(c) => (
+                textures.get_or_render_color(c, &mut images),
+                ITEM_DIAMETER * COLOR_ITEM_SCALE,
+            ),
             Item::Bool(_) => continue,
         };
+        let size = Some(Vec2::splat(diameter));
         let translation = tile_to_world(visible.x, visible.y).extend(ITEM_Z);
         if let Some(&entity) = pool.0.get(i)
             && let Ok((mut sprite, mut transform, mut visibility)) = sprites.get_mut(entity)
         {
             if sprite.image != image {
                 sprite.image = image;
+            }
+            if sprite.custom_size != size {
+                sprite.custom_size = size;
             }
             transform.translation = translation;
             *visibility = Visibility::Inherited;
@@ -85,7 +95,7 @@ fn draw_items(
                     ItemSprite,
                     Sprite {
                         image,
-                        custom_size: Some(Vec2::splat(ITEM_DIAMETER)),
+                        custom_size: size,
                         ..default()
                     },
                     Transform::from_translation(translation),

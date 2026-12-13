@@ -1,11 +1,12 @@
 //! Informations dessinées par-dessus certains bâtiments de la couche normale : valeur
 //! d'un afficheur (`systems/display.js`), contenu d'un stockage (`systems/storage.js`),
 //! débit d'un lecteur et témoins « non relié » / « désactivé » des filtres et du
-//! peintre quadruple (`systems/item_processor_overlays.js`).
+//! peintre quadruple (`systems/item_processor_overlays.js`), et objectif du hub
+//! (`systems/hub.js`).
 
 use std::collections::HashMap;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite::Anchor};
 use shapez_core::{Color as ShapeColor, Item};
 use shapez_sim::{
     building::{Building, BuildingKind, Variant},
@@ -16,8 +17,8 @@ use shapez_sim::{
 
 use crate::{
     AppState,
-    camera::{TILE_SIZE, tile_to_world},
-    i18n::{decimal, format_big_number},
+    camera::{TILE_SIZE, Zoom, tile_to_world},
+    i18n::{decimal, format_big_number, reward_name, t},
     shape_textures::ShapeTextures,
     sim::Sim,
 };
@@ -31,6 +32,30 @@ enum Look {
     Item(Item),
     Image(&'static str, Vec2),
     Text(String, [u8; 3]),
+    /// Texte du hub : taille en pixels du JS, et ancrage (gauche ou centre).
+    Label(String, [u8; 3], f32, Align),
+    /// Forme à un diamètre donné, en unités monde.
+    Shape(Item, f32),
+}
+
+/// Alignement horizontal d'un [`Look::Label`] (`textAlign` du canvas JS).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Align {
+    Left,
+    Center,
+}
+
+/// Texte du hub, rastérisé à la taille qu'il a à l'écran : sa police suit le zoom (par
+/// pas de 0,5) et son échelle l'inverse, pour rester net à tous les zooms.
+#[derive(Component, Debug)]
+struct ZoomedLabel {
+    /// Taille en unités monde.
+    size: f32,
+}
+
+/// Facteur de rastérisation des [`ZoomedLabel`] pour un zoom.
+fn label_factor(zoom: f32) -> f32 {
+    ((zoom * 2.0).ceil() / 2.0).max(0.5)
 }
 
 /// Élément posé sur un bâtiment, en coordonnées monde.
@@ -53,7 +78,7 @@ impl Plugin for OverlaysPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             PostUpdate,
-            (sync_overlays, animate_pulses)
+            (sync_overlays, animate_pulses, zoom_labels)
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         );
@@ -166,10 +191,113 @@ fn wanted_parts(sim: &Sim) -> HashMap<(BuildingId, u8), Part> {
                     out.insert((id, 0), indicator(connected, origin));
                 }
             }
+            BuildingKind::Hub => hub_parts(sim, id, building, &mut out),
             _ => {}
         }
     }
     out
+}
+
+/// Objectif dessiné sur le hub (`HubSystem.redrawHubBaseTexture`). Le JS dessine dans
+/// une texture de 128 × 128 (4 tuiles) puis l'étire sur 144 × 144 avec un débord de 8 :
+/// on reprend ses coordonnées, avec la ligne de base des textes.
+fn hub_parts(
+    sim: &Sim,
+    id: BuildingId,
+    building: &Building,
+    out: &mut HashMap<(BuildingId, u8), Part>,
+) {
+    const SCALE: f32 = 144.0 / 128.0;
+    const GRAY: [u8; 3] = [0x64, 0x66, 0x6e];
+    const LIGHT_GRAY: [u8; 3] = [0xa4, 0xa6, 0xb0];
+    const RED: [u8; 3] = [0xfd, 0x07, 0x52];
+    const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
+    let origin = Vec2::new(building.origin.x as f32, building.origin.y as f32) * 32.0 - 8.0;
+    // Point du canvas du hub vers le monde.
+    let at = |x: f32, y: f32| {
+        let p = origin + Vec2::new(x, y) * SCALE;
+        tile_to_world(p.x / 32.0, p.y / 32.0)
+    };
+    let mut label = |slot: u8, text: String, color, size: f32, align, x: f32, baseline: f32| {
+        // Ancré au milieu de la hauteur : le centre d'une ligne de Barlow est environ
+        // 0,3 em au-dessus de la ligne de base.
+        let pos = at(x, baseline - 0.3 * size);
+        out.insert(
+            (id, slot),
+            Part {
+                look: Look::Label(text, color, px(size * SCALE), align),
+                pos,
+                z: OVERLAY_Z + 0.1,
+                pulse: false,
+            },
+        );
+    };
+
+    let goal = sim.hub.goal();
+    if goal.throughput_only {
+        let text = t("ingame.statistics.shapesDisplayUnits.second")
+            .replace("<shapes>", &big(goal.required));
+        label(1, text, GRAY, 12.0, Align::Left, 70.0, 61.0);
+    } else {
+        let delivered = sim.hub.goal_delivered();
+        let size = match delivered {
+            0..=999 => 25.0,
+            1000..=9999 => 20.0,
+            _ => 16.0,
+        };
+        label(1, big(delivered), GRAY, size, Align::Left, 70.0, 61.0);
+        let required = format!("/ {}", big(goal.required));
+        label(2, required, LIGHT_GRAY, 13.0, Align::Left, 70.0, 74.0);
+    }
+    let reward = reward_name(goal.reward).to_uppercase();
+    let size = if reward.chars().count() > 12 {
+        8.0
+    } else {
+        10.0
+    };
+    label(3, reward, RED, size, Align::Center, 64.0, 105.0);
+    label(
+        4,
+        sim.hub.level.to_string(),
+        WHITE,
+        10.0,
+        Align::Center,
+        27.0,
+        32.0,
+    );
+    label(
+        5,
+        t("buildings.hub.levelShortcut"),
+        WHITE,
+        6.0,
+        Align::Center,
+        27.0,
+        22.0,
+    );
+    let deliver = t("buildings.hub.deliver").to_uppercase();
+    label(6, deliver, GRAY, 10.0, Align::Center, 64.0, 30.0);
+    let unlock = t("buildings.hub.toUnlock").to_uppercase();
+    let size = if unlock.chars().count() > 15 {
+        8.0
+    } else {
+        10.0
+    };
+    label(7, unlock, GRAY, size, Align::Center, 64.0, 92.0);
+
+    out.insert(
+        (id, 0),
+        Part {
+            look: Look::Shape(Item::Shape(goal.shape), px(36.0 * SCALE)),
+            pos: at(45.0, 58.0),
+            z: OVERLAY_Z + 0.1,
+            pulse: false,
+        },
+    );
+}
+
+/// `formatBigNumber` pour les compteurs du hub.
+fn big(n: u64) -> String {
+    format_big_number(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
 /// Témoin `processor_disabled` (relié, mais signal faux) ou `processor_disconnected`.
@@ -193,6 +321,7 @@ fn sync_overlays(
     assets: Res<AssetServer>,
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
+    zoom: Res<Zoom>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
 ) {
     let mut wanted = wanted_parts(&sim);
@@ -217,6 +346,40 @@ fn sync_overlays(
                 TextColor(Color::srgb_u8(*r, *g, *b)),
                 transform,
             )),
+            Look::Label(text, [r, g, b], size, align) => {
+                let factor = label_factor(zoom.0);
+                commands.spawn((
+                    Text2d::new(text.clone()),
+                    TextFont {
+                        font_size: FontSize::Px(size * factor),
+                        ..default()
+                    },
+                    TextColor(Color::srgb_u8(*r, *g, *b)),
+                    match align {
+                        Align::Left => Anchor::CENTER_LEFT,
+                        Align::Center => Anchor::CENTER,
+                    },
+                    transform.with_scale(Vec3::splat(1.0 / factor)),
+                    ZoomedLabel { size: *size },
+                ))
+            }
+            Look::Shape(item, size) => {
+                let image = match *item {
+                    Item::Shape(shape) => {
+                        textures.get_or_render(*sim.registry.get(shape), &mut images)
+                    }
+                    Item::Color(c) => textures.get_or_render_color(c, &mut images),
+                    Item::Bool(_) => Handle::default(),
+                };
+                commands.spawn((
+                    Sprite {
+                        image,
+                        custom_size: Some(Vec2::splat(*size)),
+                        ..default()
+                    },
+                    transform,
+                ))
+            }
             Look::Image(path, size) => commands.spawn((
                 Sprite {
                     image: assets.load(*path),
@@ -260,6 +423,17 @@ fn sync_overlays(
         }
         let id = entity.id();
         shown.insert(key, (id, part));
+    }
+}
+
+fn zoom_labels(zoom: Res<Zoom>, mut labels: Query<(&ZoomedLabel, &mut TextFont, &mut Transform)>) {
+    let factor = label_factor(zoom.0);
+    for (label, mut font, mut transform) in &mut labels {
+        let size = FontSize::Px(label.size * factor);
+        if font.font_size != size {
+            font.font_size = size;
+            transform.scale = Vec3::splat(1.0 / factor);
+        }
     }
 }
 
