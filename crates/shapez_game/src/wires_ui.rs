@@ -241,6 +241,7 @@ fn update_pin_markers(
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
     mut shown: Local<HashMap<(BuildingId, usize), (Entity, Item)>>,
+    alive: Query<(), With<PinMarker>>,
 ) {
     let mut wanted: HashMap<(BuildingId, usize), (Item, Vec2)> = HashMap::new();
     if layer.0 == Layer::Wires {
@@ -257,7 +258,8 @@ fn update_pin_markers(
         }
     }
     shown.retain(|key, (entity, value)| {
-        let keep = wanted.get(key).is_some_and(|(v, _)| v == value);
+        // Marqueurs supprimés en quittant la partie : à recréer au retour.
+        let keep = alive.contains(*entity) && wanted.get(key).is_some_and(|(v, _)| v == value);
         if !keep {
             commands.entity(*entity).try_despawn();
         }

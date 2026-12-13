@@ -37,7 +37,8 @@ impl Plugin for HudUiPlugin {
         .add_observer(on_menu_button)
         .add_systems(
             Update,
-            (update_key_hints, update_game_menu).run_if(in_state(AppState::InGame)),
+            (update_key_hints, mouse_icon_fallback, update_game_menu)
+                .run_if(in_state(AppState::InGame)),
         );
     }
 }
@@ -157,6 +158,13 @@ struct KeyText(Action);
 #[derive(Component, Debug)]
 struct HintLabel;
 
+/// Icône de souris ; remplacée par « LMB » / « RMB » (`getStringForKeyCode`) si l'image
+/// manque, par exemple quand `cargo xtask import-assets` n'a pas été relancé.
+#[derive(Component, Debug)]
+struct MouseIcon {
+    left: bool,
+}
+
 fn key_box() -> impl Bundle {
     (
         ScaledNode::new(|n, s| {
@@ -222,12 +230,14 @@ fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
                     for key in keys {
                         match key {
                             KeyPart::LeftMouse | KeyPart::RightMouse => {
-                                let image = if matches!(key, KeyPart::LeftMouse) {
+                                let left = matches!(key, KeyPart::LeftMouse);
+                                let image = if left {
                                     mouse_left.clone()
                                 } else {
                                     mouse_right.clone()
                                 };
                                 row.spawn(key_box()).with_child((
+                                    MouseIcon { left },
                                     ImageNode::new(image),
                                     Node::default(),
                                     ScaledNode::new(|n, s| {
@@ -325,6 +335,29 @@ fn update_key_hints(
     };
     for mut text in &mut labels {
         text.set_if_neq(TextColor(color));
+    }
+}
+
+fn mouse_icon_fallback(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    icons: Query<(Entity, &MouseIcon, &ImageNode)>,
+) {
+    for (entity, icon, image) in &icons {
+        if !assets
+            .get_load_state(&image.image)
+            .is_some_and(|s| s.is_failed())
+        {
+            continue;
+        }
+        warn_once!("icônes de souris introuvables : relancer `cargo xtask import-assets`");
+        commands
+            .entity(entity)
+            .remove::<(MouseIcon, ImageNode, ScaledNode)>()
+            .insert((
+                Node::default(),
+                key_text(if icon.left { "LMB" } else { "RMB" }.to_owned()),
+            ));
     }
 }
 

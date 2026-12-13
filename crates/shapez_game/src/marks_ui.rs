@@ -285,8 +285,11 @@ fn update_compass(
     let far = center.length() > 10.0 * TILE_SIZE / zoom.0;
     for (mut image, mut transform) in &mut compass {
         let (path, wanted) = if far {
-            // Angle du JS (repère écran, y vers le bas) : `angle + 45° + 90°`.
-            let angle = (-center.y).atan2(center.x) + 135f32.to_radians();
+            // Direction du hub à l'écran (y vers le bas) : `-centre`, y inversé. Dans le
+            // repère de `UiTransform` (sens horaire à l'écran), le sprite tel qu'affiché
+            // pointe à -45° : on le tourne de `direction + 45°` (mesuré en captures).
+            let direction = center.y.atan2(-center.x);
+            let angle = direction + 45f32.to_radians();
             (
                 "sprites/misc/hub_direction_indicator.png",
                 UiTransform {

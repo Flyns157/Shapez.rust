@@ -92,6 +92,24 @@ const ACCENT: Color = Color::srgb(0.2, 0.45, 0.3);
 const DANGER: Color = Color::srgb(0.55, 0.2, 0.2);
 
 fn spawn_menu(mut commands: Commands) {
+    let missing = crate::missing_assets();
+    if !missing.is_empty() {
+        commands.spawn((
+            DespawnOnExit(AppState::MainMenu),
+            label(
+                tf("port.assets.missing", &[("list", &missing.join(", "))]),
+                18.0,
+            ),
+            TextColor(Color::srgb(1.0, 0.45, 0.4)),
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(16),
+                left: px(16),
+                right: px(16),
+                ..default()
+            },
+        ));
+    }
     commands.spawn((
         DespawnOnExit(AppState::MainMenu),
         Node {

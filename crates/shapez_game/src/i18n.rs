@@ -277,18 +277,20 @@ pub fn language_by_id(id: &str) -> Option<Language> {
 }
 
 /// Langue demandée : `SHAPEZ_LANG`, puis celle des paramètres (`preferred`), puis la
-/// langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`), puis l'anglais.
+/// langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`, puis celle que donne Windows ou
+/// macOS), puis l'anglais.
 pub fn detect_language(preferred: Option<&str>) -> Language {
     let env = |var: &str| std::env::var(var).ok().and_then(|c| language_for_code(&c));
     env("SHAPEZ_LANG")
         .or_else(|| preferred.and_then(language_by_id))
         .or_else(|| ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(env))
-        .or_else(browser_language)
+        .or_else(system_language)
         .unwrap_or(LANGUAGES[0])
 }
 
-/// Langue du navigateur (`navigator.language`, par exemple `fr-FR`) dans la version web.
-fn browser_language() -> Option<Language> {
+/// Langue du navigateur (`navigator.language`, par exemple `fr-FR`) dans la version web,
+/// langue du système ailleurs.
+fn system_language() -> Option<Language> {
     #[cfg(target_arch = "wasm32")]
     {
         web_sys::window()
@@ -297,7 +299,7 @@ fn browser_language() -> Option<Language> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        None
+        sys_locale::get_locale().and_then(|code| language_for_code(&code))
     }
 }
 

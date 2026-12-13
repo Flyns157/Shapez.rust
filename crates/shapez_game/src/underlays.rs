@@ -116,7 +116,8 @@ fn sync_underlays(
     mut ready: Local<bool>,
 ) {
     // Recalcul complet quand la carte change (`StaleAreaDetector` simplifié).
-    let changed = events.read().count() > 0;
+    // Une partie (re)chargée remplace `Sim` : ses sprites sont à recréer.
+    let changed = events.read().count() > 0 || sim.is_added();
     if *ready && !changed {
         return;
     }

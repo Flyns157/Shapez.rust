@@ -118,6 +118,28 @@ pub fn startup_asset_files() -> Vec<std::path::PathBuf> {
     i18n::startup_files(std::path::Path::new(&asset_dir()), language.as_deref())
 }
 
+/// Dossiers et fichiers importés par `cargo xtask import-assets` qui manquent : une
+/// mise à jour du jeu peut en demander de nouveaux (icônes de l'interface…). Vide sur
+/// le web, où l'archive les contient tous.
+pub fn missing_assets() -> Vec<&'static str> {
+    if cfg!(target_arch = "wasm32") {
+        return Vec::new();
+    }
+    let dir = std::path::PathBuf::from(asset_dir());
+    [
+        "sprites",
+        "sounds/sfx",
+        "i18n",
+        "fonts",
+        "ui/building_icons",
+        "ui/icons",
+        "ui/locked_building.png",
+    ]
+    .into_iter()
+    .filter(|p| !dir.join(p).exists())
+    .collect()
+}
+
 /// Dossier des assets, dans cet ordre :
 /// - `SHAPEZ_ASSETS`, s'il est défini ;
 /// - `assets/` à côté de l'exécutable, comme dans les archives de `cargo xtask dist` ;

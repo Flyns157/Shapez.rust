@@ -39,6 +39,8 @@ port:
         noSaveFolder: no savegame folder
         loadFailed: "Could not load <name>: <error>"
         deleteFailed: "Could not delete <name>: <error>"
+    assets:
+        missing: "Missing game files (<list>): run cargo xtask import-assets again"
     time:
         minutes: <minutes> min
         hoursMinutes: <hours> h <minutes> min
