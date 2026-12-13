@@ -22,9 +22,11 @@ directories = "6"
 # `SystemTime::now()` de std panique dans le navigateur ; identique à std ailleurs.
 web-time = "1"
 
-# Langue du système sous Windows et macOS (les variables `LANG` n'y existent pas).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Langue du système sous Windows et macOS (les variables `LANG` n'y existent pas).
 sys-locale = "0.3"
+# Icône de la fenêtre (`main.rs`) : même version que celle de Bevy, sans fonctionnalité en plus.
+winit = { version = "0.30", default-features = false }
 
 # Version web : assets lus par `fetch` avant le démarrage (voir `files.rs`).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -39,3 +41,6 @@ dev = ["bevy/dynamic_linking", "bevy/bevy_dev_tools"]
 
 [lints]
 workspace = true
+
+[build-dependencies]
+winresource = "0.1.34"
