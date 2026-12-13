@@ -93,6 +93,8 @@ port:
     # --- L7 fin de niveau et notifications
     unlock: {}
     # --- L8 à propos, historique, mods
-    infoScreens: {}
+    infoScreens:
+        aboutPort: "Cette version est Shapez.rust, un portage de shapez en Rust avec Bevy par ses contributeurs. Elle n’est pas affiliée à tobspr Games."
+        modsUnsupported: "Ce portage en Rust ne prend pas encore en charge les mods : ceux de shapez sont des fichiers JavaScript écrits pour le jeu d’origine."
     # --- L9 info du bâtiment en placement
     buildingInfo: {}

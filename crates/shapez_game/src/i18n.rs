@@ -354,6 +354,15 @@ pub fn t(key: &str) -> String {
     tf(key, &[])
 }
 
+/// Texte traduit brut de `key`, balises HTML gardées (`about.body` et ses liens).
+pub fn t_raw(key: &str) -> String {
+    global()
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .raw(key)
+        .map_or_else(|| key.to_owned(), str::to_owned)
+}
+
 /// Texte traduit de `key` avec ses paramètres `<nom>`.
 pub fn tf(key: &str, args: &[(&str, &str)]) -> String {
     global()
