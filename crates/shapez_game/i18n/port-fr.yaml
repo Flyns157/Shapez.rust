@@ -16,9 +16,6 @@ port:
         screenshotStarted: "Export de la base en cours…"
         screenshotSaved: "Base exportée : <path>"
         screenshotFailed: "Échec de l'export de la base vers <path>"
-        newBuildings: "Nouveau : <list>"
-        buildingKey: <name> (touche <key>)
-        buildingKeyWires: <name> (touche <key>, couche câbles avec <switchLayers>)
         upgradeBought: "Amélioration achetée : <name>, <tier>"
     editing:
         nothingToUndo: Rien à annuler
