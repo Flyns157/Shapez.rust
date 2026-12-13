@@ -39,15 +39,15 @@ pub struct Settings {
 }
 
 impl Default for Settings {
-    /// Valeurs du JS, sauf le plein écran : désactivé tant que le portage se teste
-    /// surtout en fenêtre.
+    /// Valeurs du JS (thème clair compris), sauf le plein écran : désactivé tant que
+    /// le portage se teste surtout en fenêtre.
     fn default() -> Self {
         Self {
             language: None,
             sound_volume: 1.0,
             music_volume: 1.0,
             fullscreen: false,
-            theme: ThemeId::Dark,
+            theme: ThemeId::Light,
             color_blind: false,
             keybindings: BTreeMap::new(),
         }

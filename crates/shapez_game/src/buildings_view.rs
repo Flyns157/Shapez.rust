@@ -194,6 +194,18 @@ fn renders_pins(kind: BuildingKind) -> bool {
     kind.layer() == Layer::Regular
 }
 
+/// Débord du sprite autour de chaque tuile, en unités monde. Le JS dessine les
+/// bâtiments avec `drawSpriteOnBoundsClipped(parameters, sprite, 2)` (2 de chaque côté
+/// par tuile), le hub avec un débord de 8, et les convoyeurs, câbles et leviers sans
+/// débord. L'aperçu de placement et les plans n'en ont pas non plus.
+fn sprite_extrude(kind: BuildingKind) -> f32 {
+    match kind {
+        BuildingKind::Belt | BuildingKind::Wire | BuildingKind::Lever => 0.0,
+        // 8 sur un hub de 4 tuiles, soit 2 par tuile, comme les autres.
+        _ => 2.0,
+    }
+}
+
 /// Crée l'entité d'un bâtiment, avec ses pins.
 fn spawn_building(
     commands: &mut Commands,
@@ -202,7 +214,13 @@ fn spawn_building(
     id: BuildingId,
     building: &Building,
 ) -> Entity {
-    let (sprite, transform) = building_sprite(building, assets, z_of(building));
+    let (mut sprite, transform) = building_sprite(building, assets, z_of(building));
+    let (w, h) = dimensions(building.kind, building.variant);
+    let extrude = sprite_extrude(building.kind);
+    sprite.custom_size = Some(Vec2::new(
+        w as f32 * (TILE_SIZE + 2.0 * extrude),
+        h as f32 * (TILE_SIZE + 2.0 * extrude),
+    ));
     let mut entity = commands.spawn((BuildingView(id), sprite, transform));
     if building.kind.layer() == Layer::Wires {
         entity.insert((WiresLayer, layer.visibility()));

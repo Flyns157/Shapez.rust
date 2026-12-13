@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::{
     asset::RenderAssetUsages,
-    image::ImageSampler,
+    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    math::Affine2,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -58,6 +59,7 @@ pub struct MapRenderPlugin;
 impl Plugin for MapRenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<VisibleChunks>()
+            .add_systems(OnEnter(AppState::InGame), spawn_grid)
             .add_systems(OnExit(AppState::InGame), despawn_all_chunks)
             .add_systems(
                 Update,
@@ -65,7 +67,7 @@ impl Plugin for MapRenderPlugin {
                     sync_visible_chunks,
                     refresh_overviews,
                     apply_overview,
-                    draw_grid,
+                    update_grid,
                 )
                     .chain()
                     .after(crate::camera::CameraSet)
@@ -294,7 +296,7 @@ fn spawn_resource_icons(
                 ResourceIcon,
                 Sprite {
                     image: textures.resource(resource, images),
-                    custom_size: Some(Vec2::splat(ITEM_DIAMETER)),
+                    custom_size: Some(Vec2::splat(ITEM_DIAMETER * ShapeTextures::scale(resource))),
                     color: Color::WHITE.with_alpha(0.5),
                     ..default()
                 },
@@ -383,30 +385,100 @@ fn apply_overview(
     patches.iter_mut().for_each(|mut v| *v = over);
 }
 
-/// Grille des tuiles (`THEME.map.gridRegular`), seulement en vue normale.
-fn draw_grid(
-    mut gizmos: Gizmos,
+/// Côtés de la grille, en tuiles : de quoi couvrir un écran 8K au zoom le plus faible
+/// de la vue normale (0,9). Pair, pour que les bords tombent entre deux tuiles.
+const GRID_TILES: f32 = 512.0;
+/// Sous les chunks (fond à 0, ressources à 1) : la grille est le fond de la carte,
+/// comme le motif `cachedBackgroundCanvases` du JS dessiné avant les ressources.
+const GRID_Z: f32 = -1.0;
+
+/// Grille des tuiles (`THEME.map.gridRegular`).
+#[derive(Component, Debug)]
+struct TileGrid;
+
+/// Motif d'une tuile de `map_view.js` (`internalInitializeCachedBackgroundCanvases`) :
+/// un trait de `gridLineWidth` (0,5) sur chaque bord, donc un trait d'une unité entre
+/// deux tuiles. Une texture de 32 pixels porte le demi-trait dans un pixel à 50 %
+/// d'opacité ; la couleur vient du matériau.
+fn grid_image() -> Image {
+    let n = TILE_SIZE as usize;
+    let mut data = Vec::with_capacity(n * n * 4);
+    for y in 0..n {
+        for x in 0..n {
+            let edge = x == 0 || y == 0 || x == n - 1 || y == n - 1;
+            data.extend_from_slice(&[0xff, 0xff, 0xff, if edge { 0x80 } else { 0 }]);
+        }
+    }
+    let mut image = rgba_image(n, data);
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    image
+}
+
+fn spawn_grid(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    settings: Res<Settings>,
+) {
+    let size = GRID_TILES * TILE_SIZE;
+    commands.spawn((
+        TileGrid,
+        DespawnOnExit(AppState::InGame),
+        Mesh2d(meshes.add(Rectangle::new(size, size))),
+        MeshMaterial2d(materials.add(ColorMaterial {
+            color: active(&settings).grid,
+            texture: Some(images.add(grid_image())),
+            uv_transform: Affine2::from_scale(Vec2::splat(GRID_TILES)),
+            ..default()
+        })),
+        Transform::from_xyz(0.0, 0.0, GRID_Z),
+    ));
+}
+
+/// Suit la caméra par pas d'une tuile, prend la couleur du thème, et disparaît en vue
+/// d'ensemble et pendant l'export (l'image exportée n'a pas de grille, comme dans le JS).
+fn update_grid(
     zoom: Res<Zoom>,
-    window: Single<&Window>,
-    camera: Single<&Transform, With<MainCamera>>,
+    camera: Single<&Transform, (With<MainCamera>, Without<TileGrid>)>,
     settings: Res<Settings>,
     exporting: Option<Res<Exporting>>,
+    mut grid: Query<
+        (
+            &mut Transform,
+            &mut Visibility,
+            &MeshMaterial2d<ColorMaterial>,
+        ),
+        With<TileGrid>,
+    >,
+    mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    // L'image exportée n'a pas de grille, comme dans le JS.
-    if zoom.is_overview() || exporting.is_some() {
+    let Ok((mut transform, mut visibility, material)) = grid.single_mut() else {
         return;
-    }
-    let half = Vec2::new(window.width(), window.height()) / (2.0 * zoom.0);
+    };
+    let shown = if zoom.is_overview() || exporting.is_some() {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    visibility.set_if_neq(shown);
     let center = camera.translation.truncate();
-    let cells = (half * 2.0 / TILE_SIZE).ceil() + Vec2::splat(2.0);
-    // Aligne la grille sur les tuiles.
     let snapped = (center / TILE_SIZE).round() * TILE_SIZE;
-    gizmos.grid_2d(
-        Isometry2d::from_translation(snapped),
-        UVec2::new(cells.x as u32, cells.y as u32),
-        Vec2::splat(TILE_SIZE),
-        active(&settings).grid,
-    );
+    if transform.translation.truncate() != snapped {
+        transform.translation = snapped.extend(GRID_Z);
+    }
+    let color = active(&settings).grid;
+    if materials.get(&material.0).is_some_and(|m| m.color != color)
+        && let Some(mut m) = materials.get_mut(&material.0)
+    {
+        m.color = color;
+    }
 }
 
 fn despawn_all_chunks(mut commands: Commands, mut visible: ResMut<VisibleChunks>) {
