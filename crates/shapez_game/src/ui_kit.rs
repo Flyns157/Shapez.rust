@@ -411,6 +411,17 @@ pub struct Modal {
     order: u32,
 }
 
+impl Modal {
+    /// Modal ouvert maintenant, au-dessus des autres, pour une fenêtre qui ne passe pas
+    /// par [`spawn_dialog`] (fenêtre plein écran de fin de niveau…).
+    pub fn new(close_on_escape: bool) -> Self {
+        Self {
+            close_on_escape,
+            order: DIALOG_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+}
+
 /// Le dialogue appartient à la partie : il disparaît quand on la quitte.
 #[derive(Component, Debug)]
 pub struct InGameDialog;
@@ -508,13 +519,11 @@ static DIALOG_COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU
 
 /// Ouvre un dialogue modal. Le thème vient de `palette`.
 pub fn spawn_dialog(commands: &mut Commands, palette: &Palette, spec: DialogSpec) -> DialogParts {
-    let order = DIALOG_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let modal = Modal::new(spec.closable);
+    let order = modal.order;
     let root = commands
         .spawn((
-            Modal {
-                close_on_escape: spec.closable,
-                order,
-            },
+            modal,
             Node {
                 position_type: PositionType::Absolute,
                 width: percent(100),

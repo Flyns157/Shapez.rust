@@ -46,9 +46,15 @@ impl MenuOverlay {
     }
 }
 
-/// Condition : aucun overlay n'est ouvert au-dessus de la partie.
-pub fn no_overlay(overlay: Option<Res<MenuOverlay>>) -> bool {
-    overlay.is_none_or(|o| !o.is_open())
+/// Fenêtre de la partie qui arrête le temps tant qu'elle existe (`shouldPauseGame`),
+/// comme la fenêtre de fin de niveau.
+#[derive(Component, Debug, Default)]
+pub struct PausesGame;
+
+/// Condition : aucun overlay n'est ouvert au-dessus de la partie, ni aucune fenêtre
+/// [`PausesGame`].
+pub fn no_overlay(overlay: Option<Res<MenuOverlay>>, pausing: Query<(), With<PausesGame>>) -> bool {
+    overlay.is_none_or(|o| !o.is_open()) && pausing.is_empty()
 }
 
 /// Écran plein, affiché soit comme état à part (depuis le menu principal), soit comme
