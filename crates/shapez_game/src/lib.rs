@@ -10,6 +10,8 @@ pub mod color_blind;
 pub mod editing_ui;
 pub mod files;
 pub mod gallery;
+pub mod hud_scale;
+pub mod hud_ui;
 pub mod i18n;
 pub mod items_view;
 pub mod keybindings;
@@ -31,6 +33,7 @@ pub mod silhouettes;
 pub mod sim;
 pub mod state;
 pub mod theme;
+pub mod toolbar_ui;
 pub mod underlays;
 pub mod wires_ui;
 
@@ -89,6 +92,9 @@ impl Plugin for GamePlugin {
             screenshot::ScreenshotPlugin,
             keybindings::KeybindingsPlugin,
             keybindings_ui::KeybindingsUiPlugin,
+            toolbar_ui::ToolbarUiPlugin,
+            hud_scale::HudScalePlugin,
+            hud_ui::HudUiPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.

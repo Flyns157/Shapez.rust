@@ -14,10 +14,10 @@ use shapez_sim::{
 use crate::{
     AppState,
     buildings_view::building_sprite,
-    camera::{CameraSet, MainCamera, world_to_tile},
+    camera::{CameraSet, MainCamera, RightDrag, world_to_tile},
     editing_ui::{EditingSet, Editor},
     i18n::{building_name, t},
-    keybindings::{self, Action, just_pressed, tk, tk_with},
+    keybindings::{self, Action, just_pressed, tk_with},
     shop::OpenPanel,
     sim::Sim,
     theme::ThemedText,
@@ -96,6 +96,8 @@ pub struct PlacementState {
     pub cursor_tile: Option<TilePos>,
     /// Dernière tuile posée pendant un glisser.
     drag_last: Option<TilePos>,
+    /// Le curseur survole la barre des bâtiments : la carte ignore les clics.
+    pub over_ui: bool,
 }
 
 /// Variante sélectionnée parmi celles déverrouillées.
@@ -233,6 +235,30 @@ fn selection_keys(
     }
 }
 
+/// Tuiles de `from` à `to` incluses, par l'algorithme de Bresenham (comme le
+/// glisser du JS).
+fn tile_line(from: TilePos, to: TilePos) -> Vec<TilePos> {
+    let (mut x, mut y) = (from.x, from.y);
+    let (dx, dy) = ((to.x - x).abs(), (to.y - y).abs());
+    let (sx, sy) = ((to.x - x).signum(), (to.y - y).signum());
+    let mut err = dx - dy;
+    let mut out = vec![TilePos::new(x, y)];
+    while (x, y) != (to.x, to.y) {
+        let e2 = 2 * err;
+        if e2 > -dy {
+            err -= dy;
+            x += sx;
+        }
+        if e2 < dx {
+            err += dx;
+            y += sy;
+        }
+        out.push(TilePos::new(x, y));
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
 fn place_and_remove(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -241,11 +267,15 @@ fn place_and_remove(
     mut editor: ResMut<Editor>,
     mut sim: ResMut<Sim>,
     mut state: ResMut<PlacementState>,
+    mut right: ResMut<RightDrag>,
 ) {
     // Les clics vont au panneau ouvert ou à l'édition de masse, pas à la carte.
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if panel.is_open() || editor.is_busy() || editor.swallow || ctrl {
+    if panel.is_open() || editor.is_busy() || editor.swallow || ctrl || state.over_ui {
         state.drag_last = None;
+        if !mouse.pressed(MouseButton::Right) {
+            *right = RightDrag::Released;
+        }
         return;
     }
     // Chaque pose ou suppression rejoint l'action en cours, annulable d'un bloc.
@@ -260,17 +290,41 @@ fn place_and_remove(
     // `just_pressed` compte aussi : un clic très bref peut commencer et finir dans la
     // même image, auquel cas `pressed` est déjà faux.
     let held = |b: MouseButton| mouse.pressed(b) || mouse.just_pressed(b);
-    if held(MouseButton::Right) || keys.pressed(KeyCode::KeyX) {
-        if sim.buildings.at_layer(tile, layer.0).is_some() {
-            apply(
-                &mut sim,
-                SimCommand::Remove {
-                    tile,
-                    layer: layer.0,
-                },
-            );
-        }
+    if mouse.just_pressed(MouseButton::Right) {
+        *right = if state.selected.is_some() {
+            // Avec un bâtiment en main, le clic droit le repose seulement
+            // (`clearCursorOnDeleteWhilePlacing`, vrai par défaut).
+            state.selected = None;
+            RightDrag::Idle
+        } else if sim.buildings.at_layer(tile, layer.0).is_some() {
+            RightDrag::Delete
+        } else {
+            RightDrag::Pan
+        };
         state.drag_last = None;
+    } else if !held(MouseButton::Right) {
+        *right = RightDrag::Released;
+    }
+    let deleting = *right == RightDrag::Delete || keys.pressed(KeyCode::KeyX);
+    if held(MouseButton::Right) || keys.pressed(KeyCode::KeyX) {
+        if deleting {
+            // Tout ce que le curseur a survolé depuis l'image précédente, même vite.
+            let from = state.drag_last.unwrap_or(tile);
+            for t in tile_line(from, tile) {
+                if sim.buildings.at_layer(t, layer.0).is_some() {
+                    apply(
+                        &mut sim,
+                        SimCommand::Remove {
+                            tile: t,
+                            layer: layer.0,
+                        },
+                    );
+                }
+            }
+            state.drag_last = Some(tile);
+        } else {
+            state.drag_last = None;
+        }
         return;
     }
     if !held(MouseButton::Left) {
@@ -394,19 +448,6 @@ fn update_toolbar(
         s.push_str(&t("port.hud.wiresLayer"));
         s.push_str("  ");
     }
-    for kind in toolbar(layer.0) {
-        let key = keybindings::label(Action::Building(*kind));
-        let name = building_name(*kind, Variant::Default);
-        // Comme dans le JS, les bâtiments verrouillés n'apparaissent pas.
-        if !is_unlocked(*kind, &sim.hub) {
-            continue;
-        }
-        if state.selected == Some(*kind) {
-            s.push_str(&format!("[{key} {name}]  "));
-        } else {
-            s.push_str(&format!("{key} {name}  "));
-        }
-    }
     if let Some(bp) = &editor.blueprint {
         let stock = sim
             .hub
@@ -436,23 +477,29 @@ fn update_toolbar(
                 ("degrees", &state.rotation.degrees().to_string()),
             ],
         ));
-    } else if layer.0 == Layer::Wires {
-        s.push('\n');
-        s.push_str(&tk("port.hud.wiresHelp"));
-    } else {
-        s.push('\n');
-        s.push_str(&tk("port.hud.help"));
-        if sim
-            .hub
-            .is_reward_unlocked(shapez_sim::hub_goals::Reward::WiresPainterAndLevers)
-        {
-            s.push_str(&tk("port.hud.helpWires"));
-        }
     }
     if let Some((message, _)) = &editor.message {
         s.push_str(&format!("\n{message}"));
     }
+    let s = s.trim_start().to_string();
     if text.0 != s {
         text.0 = s;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tile_line_visits_every_tile_between_two_points() {
+        let line = tile_line(TilePos::new(0, 0), TilePos::new(3, 1));
+        assert_eq!(line.first(), Some(&TilePos::new(0, 0)));
+        assert_eq!(line.last(), Some(&TilePos::new(3, 1)));
+        // Chaque pas avance d'au plus une tuile sur chaque axe.
+        for pair in line.windows(2) {
+            assert!((pair[1].x - pair[0].x).abs() <= 1 && (pair[1].y - pair[0].y).abs() <= 1);
+        }
+        assert_eq!(tile_line(TilePos::new(2, 2), TilePos::new(2, 2)).len(), 1);
     }
 }

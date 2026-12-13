@@ -1,0 +1,519 @@
+//! Interface en partie du jeu d'origine : aide des touches en haut à gauche
+//! (`hud/parts/keybinding_overlay.js`, `keybindings_overlay.scss`) et boutons du menu
+//! en haut à droite (`hud/parts/game_menu.js`, `game_menu.scss`).
+
+use bevy::{
+    picking::hover::Hovered,
+    prelude::*,
+    ui_widgets::{Activate, ActivateOnPress, Button},
+};
+use shapez_sim::{hub_goals::Reward, upgrades::UpgradeKind};
+
+use crate::{
+    AppState,
+    camera::Zoom,
+    editing_ui::Editor,
+    hud_scale::{ScaledFont, ScaledNode},
+    i18n::t,
+    keybindings::{Action, label},
+    menu::Notify,
+    placement_ui::PlacementState,
+    saves::{Saves, save_now},
+    settings::Settings,
+    shop::OpenPanel,
+    sim::{CurrentSave, Sim},
+    theme::ThemeId,
+};
+
+#[derive(Debug, Default)]
+pub struct HudUiPlugin;
+
+impl Plugin for HudUiPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            OnEnter(AppState::InGame),
+            (spawn_key_hints, spawn_game_menu),
+        )
+        .add_observer(on_menu_button)
+        .add_systems(
+            Update,
+            (update_key_hints, update_game_menu).run_if(in_state(AppState::InGame)),
+        );
+    }
+}
+
+/// `#333438`, le texte du HUD en thème clair.
+pub const HUD_TEXT: Color = Color::srgb(0.2, 0.204, 0.22);
+/// `$accentColorDark`, le texte des touches.
+const KEY_TEXT: Color = Color::srgb(0.49, 0.502, 0.541);
+
+/// Moment où une ligne de l'aide s'affiche (`condition` du JS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum When {
+    /// Rien n'est sélectionné, pas de bâtiment en main.
+    Idle,
+    /// Un bâtiment est en main.
+    Placing,
+    /// Un bâtiment est en main et peut tourner.
+    Rotating,
+    /// Vue d'ensemble de la carte.
+    Overview,
+    /// Hors vue d'ensemble, sans plan à poser.
+    NotOverview,
+    /// Des bâtiments sont sélectionnés sur la carte.
+    Selection,
+    /// Un plan a été copié et aucun n'est en cours de pose.
+    LastBlueprint,
+    /// La couche des fils est débloquée.
+    Wires,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum KeyPart {
+    LeftMouse,
+    RightMouse,
+    Key(Action),
+    Fixed(&'static str),
+    /// `+` entre deux touches.
+    Plus,
+    /// Trait penché entre la souris et le clavier.
+    Divider,
+}
+
+/// Lignes de l'aide, dans l'ordre de `keybinding_overlay.js`.
+fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
+    use KeyPart as K;
+    let wasd = [
+        K::Key(Action::MapMoveUp),
+        K::Key(Action::MapMoveLeft),
+        K::Key(Action::MapMoveDown),
+        K::Key(Action::MapMoveRight),
+    ];
+    let mut move_mouse = vec![K::LeftMouse, K::Divider];
+    move_mouse.extend(wasd);
+    vec![
+        ("moveMap", move_mouse, When::Idle),
+        ("moveMap", wasd.to_vec(), When::Placing),
+        (
+            "createMarker",
+            vec![K::Key(Action::CreateMarker)],
+            When::Overview,
+        ),
+        ("stopPlacement", vec![K::RightMouse], When::Placing),
+        ("delete", vec![K::RightMouse], When::Idle),
+        ("pipette", vec![K::Key(Action::Pipette)], When::NotOverview),
+        (
+            "selectBuildings",
+            vec![K::Fixed("CTRL"), K::Plus, K::LeftMouse],
+            When::Idle,
+        ),
+        ("placeBuilding", vec![K::LeftMouse], When::Placing),
+        (
+            "rotateBuilding",
+            vec![K::Key(Action::RotateWhilePlacing)],
+            When::Rotating,
+        ),
+        (
+            "pasteLastBlueprint",
+            vec![K::Fixed("CTRL"), K::Plus, K::Fixed("V")],
+            When::LastBlueprint,
+        ),
+        (
+            "delete",
+            vec![K::Key(Action::ConfirmMassDelete)],
+            When::Selection,
+        ),
+        ("clearSelection", vec![K::Fixed("ESC")], When::Selection),
+        (
+            "cutSelection",
+            vec![K::Fixed("CTRL"), K::Plus, K::Fixed("X")],
+            When::Selection,
+        ),
+        (
+            "copySelection",
+            vec![K::Fixed("CTRL"), K::Plus, K::Fixed("C")],
+            When::Selection,
+        ),
+        (
+            "clearBelts",
+            vec![K::Key(Action::MassSelectClear)],
+            When::Selection,
+        ),
+        (
+            "switchLayers",
+            vec![K::Key(Action::SwitchLayers)],
+            When::Wires,
+        ),
+    ]
+}
+
+#[derive(Component, Debug)]
+struct HintRow(When);
+
+/// Texte d'une touche réglable, relu à chaque image (agencement appris en jeu).
+#[derive(Component, Debug)]
+struct KeyText(Action);
+
+#[derive(Component, Debug)]
+struct HintLabel;
+
+fn key_box() -> impl Bundle {
+    (
+        ScaledNode::new(|n, s| {
+            n.min_width = s.px(12.0);
+            n.height = s.px(12.0);
+            n.padding = UiRect::new(s.px(3.0), s.px(3.0), s.px(1.5), s.px(2.0));
+            n.border_radius = BorderRadius::all(s.px(3.0));
+        }),
+        Node {
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::WHITE),
+    )
+}
+
+fn key_text(text: String) -> impl Bundle {
+    (
+        Text::new(text),
+        TextFont {
+            weight: FontWeight::BOLD,
+            ..default()
+        },
+        ScaledFont(9.0),
+        TextColor(KEY_TEXT),
+        TextLayout::no_wrap(),
+    )
+}
+
+fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
+    let mouse_left: Handle<Image> = assets.load("ui/icons/mouse_left.png");
+    let mouse_right: Handle<Image> = assets.load("ui/icons/mouse_right.png");
+    commands
+        .spawn((
+            DespawnOnExit(AppState::InGame),
+            Node {
+                position_type: PositionType::Absolute,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Start,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.top = s.px(10.0);
+                n.left = s.px(10.0);
+                n.padding = UiRect::all(s.px(3.0));
+            }),
+        ))
+        .with_children(|root| {
+            for (text, keys, when) in bindings() {
+                root.spawn((
+                    HintRow(when),
+                    Node {
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    ScaledNode::new(|n, s| {
+                        n.column_gap = s.px(2.0);
+                        n.margin = UiRect::bottom(s.px(3.0));
+                    }),
+                ))
+                .with_children(|row| {
+                    for key in keys {
+                        match key {
+                            KeyPart::LeftMouse | KeyPart::RightMouse => {
+                                let image = if matches!(key, KeyPart::LeftMouse) {
+                                    mouse_left.clone()
+                                } else {
+                                    mouse_right.clone()
+                                };
+                                row.spawn(key_box()).with_child((
+                                    ImageNode::new(image),
+                                    Node::default(),
+                                    ScaledNode::new(|n, s| {
+                                        n.width = s.px(10.2);
+                                        n.height = s.px(10.2);
+                                    }),
+                                ));
+                            }
+                            KeyPart::Key(action) => {
+                                row.spawn(key_box())
+                                    .with_child((KeyText(action), key_text(label(action))));
+                            }
+                            KeyPart::Fixed(name) => {
+                                row.spawn(key_box()).with_child(key_text(name.to_owned()));
+                            }
+                            KeyPart::Plus => {
+                                row.spawn((
+                                    HintLabel,
+                                    Text::new("+"),
+                                    TextFont::default(),
+                                    ScaledFont(10.0),
+                                    TextColor(HUD_TEXT),
+                                ));
+                            }
+                            KeyPart::Divider => {
+                                row.spawn((
+                                    Node::default(),
+                                    ScaledNode::new(|n, s| {
+                                        n.width = px(1);
+                                        n.height = s.px(10.0);
+                                        n.margin = UiRect::horizontal(s.px(3.0));
+                                    }),
+                                    UiTransform::from_rotation(Rot2::degrees(10.0)),
+                                    BackgroundColor(Color::WHITE),
+                                ));
+                            }
+                        }
+                    }
+                    row.spawn((
+                        HintLabel,
+                        Text::new(t(&format!("ingame.keybindingsOverlay.{text}")).to_uppercase()),
+                        TextFont::default(),
+                        ScaledFont(10.0),
+                        TextColor(HUD_TEXT),
+                        TextLayout::no_wrap(),
+                        ScaledNode::new(|n, s| n.margin = UiRect::left(s.px(5.0))),
+                    ));
+                });
+            }
+        });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_key_hints(
+    state: Res<PlacementState>,
+    editor: Res<Editor>,
+    zoom: Res<Zoom>,
+    sim: Res<Sim>,
+    settings: Res<Settings>,
+    mut rows: Query<(&HintRow, &mut Node)>,
+    mut keys: Query<(&KeyText, &mut Text)>,
+    mut labels: Query<&mut TextColor, With<HintLabel>>,
+) {
+    let placing = state.selected.is_some() || editor.blueprint.is_some();
+    let selection = !editor.selection.is_empty();
+    let overview = zoom.is_overview();
+    for (row, mut node) in &mut rows {
+        let shown = match row.0 {
+            When::Idle => !placing && !selection,
+            When::Placing => placing,
+            When::Rotating => {
+                editor.blueprint.is_some() || state.selected.is_some_and(|k| k.is_rotatable())
+            }
+            When::Overview => overview && editor.blueprint.is_none(),
+            When::NotOverview => !overview && editor.blueprint.is_none(),
+            When::Selection => selection,
+            When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),
+            When::Wires => sim.hub.is_reward_unlocked(Reward::WiresPainterAndLevers),
+        };
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (key, mut text) in &mut keys {
+        let wanted = label(key.0);
+        if text.0 != wanted {
+            text.0 = wanted;
+        }
+    }
+    let color = if settings.theme == ThemeId::Dark {
+        Color::WHITE
+    } else {
+        HUD_TEXT
+    };
+    for mut text in &mut labels {
+        text.set_if_neq(TextColor(color));
+    }
+}
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuButton {
+    Shop,
+    Statistics,
+    Save,
+    Settings,
+}
+
+impl MenuButton {
+    const ALL: [Self; 4] = [Self::Shop, Self::Statistics, Self::Save, Self::Settings];
+
+    fn icon(self, active: bool) -> &'static str {
+        match self {
+            Self::Shop if active => "ui/icons/shop_active.png",
+            Self::Shop => "ui/icons/shop.png",
+            Self::Statistics => "ui/icons/statistics.png",
+            Self::Save => "ui/icons/save.png",
+            Self::Settings => "ui/icons/settings_menu_settings.png",
+        }
+    }
+}
+
+fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
+    commands
+        .spawn((
+            DespawnOnExit(AppState::InGame),
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.top = s.px(10.0);
+                n.right = s.px(10.0);
+                n.column_gap = s.px(6.0);
+            }),
+        ))
+        .with_children(|root| {
+            for button in MenuButton::ALL {
+                root.spawn((
+                    button,
+                    Button,
+                    ActivateOnPress,
+                    Hovered::default(),
+                    Node {
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    ScaledNode::new(|n, s| {
+                        n.width = s.px(30.0);
+                        n.height = s.px(30.0);
+                    }),
+                ))
+                .with_child((
+                    ImageNode::new(assets.load(button.icon(false))),
+                    Node::default(),
+                    // `background: center / 70%`.
+                    ScaledNode::new(|n, s| {
+                        n.width = s.px(21.0);
+                        n.height = s.px(21.0);
+                    }),
+                ));
+            }
+        });
+}
+
+/// Une amélioration peut être achetée : l'icône du shop s'anime dans le JS.
+fn upgrade_available(sim: &Sim) -> bool {
+    UpgradeKind::ALL
+        .into_iter()
+        .any(|kind| sim.hub.can_unlock_upgrade(kind, &sim.registry))
+}
+
+fn update_game_menu(
+    sim: Res<Sim>,
+    time: Res<Time<Real>>,
+    assets: Res<AssetServer>,
+    buttons: Query<(&MenuButton, &Hovered, &Children)>,
+    mut icons: Query<(&mut ImageNode, &mut UiTransform)>,
+) {
+    let active = upgrade_available(&sim);
+    for (&button, hovered, children) in &buttons {
+        let Some(&child) = children.first() else {
+            continue;
+        };
+        let Ok((mut image, mut transform)) = icons.get_mut(child) else {
+            continue;
+        };
+        let badge = button == MenuButton::Shop && active;
+        let handle = assets.load(button.icon(badge));
+        if image.image != handle {
+            image.image = handle;
+        }
+        // `opacity: 0.7`, 0.9 au survol ou avec un badge.
+        let alpha = if hovered.get() || badge { 0.9 } else { 0.7 };
+        let tint = Color::WHITE.with_alpha(alpha);
+        if image.color != tint {
+            image.color = tint;
+        }
+        // Animation `hasBadge` : `scale(1.3) rotate(6deg)` à mi-parcours, sur 0,8 s.
+        let wanted = if badge {
+            let phase = (time.elapsed_secs() / 0.8).fract();
+            let k = 0.5 - 0.5 * (phase * std::f32::consts::TAU).cos();
+            UiTransform {
+                scale: Vec2::splat(1.0 + 0.3 * k),
+                rotation: Rot2::degrees(-6.0 * k),
+                ..default()
+            }
+        } else {
+            UiTransform::default()
+        };
+        if *transform != wanted {
+            *transform = wanted;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn on_menu_button(
+    activate: On<Activate>,
+    buttons: Query<&MenuButton>,
+    sim: Option<Res<Sim>>,
+    saves: Res<Saves>,
+    current: Option<Res<CurrentSave>>,
+    mut panel: ResMut<OpenPanel>,
+    mut next: ResMut<NextState<AppState>>,
+    mut notify: MessageWriter<Notify>,
+) {
+    let Ok(&button) = buttons.get(activate.event_target()) else {
+        return;
+    };
+    match button {
+        MenuButton::Shop => {
+            *panel = if *panel == OpenPanel::Shop {
+                OpenPanel::None
+            } else {
+                OpenPanel::Shop
+            };
+        }
+        MenuButton::Statistics => {
+            *panel = if *panel == OpenPanel::Statistics {
+                OpenPanel::None
+            } else {
+                OpenPanel::Statistics
+            };
+        }
+        MenuButton::Save => {
+            if let Some(sim) = sim
+                && save_now(&saves, &sim, current.as_deref())
+            {
+                notify.write(Notify(t("ingame.notifications.gameSaved")));
+            }
+        }
+        // Le JS ouvre le menu pause (Continuer, Paramètres, Menu principal) ; ici le
+        // menu principal, comme Échap, après la sauvegarde de sortie.
+        MenuButton::Settings => next.set(AppState::MainMenu),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_hint_has_a_translation_key_of_the_js() {
+        for (text, keys, _) in bindings() {
+            assert!(!keys.is_empty());
+            assert!(
+                [
+                    "moveMap",
+                    "createMarker",
+                    "stopPlacement",
+                    "delete",
+                    "pipette",
+                    "selectBuildings",
+                    "placeBuilding",
+                    "rotateBuilding",
+                    "pasteLastBlueprint",
+                    "clearSelection",
+                    "cutSelection",
+                    "copySelection",
+                    "clearBelts",
+                    "switchLayers",
+                ]
+                .contains(&text)
+            );
+        }
+    }
+}

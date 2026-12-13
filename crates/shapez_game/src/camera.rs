@@ -2,7 +2,7 @@
 //! (port simplifié de `src/js/game/camera.js`).
 
 use bevy::{
-    input::mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel},
+    input::mouse::{MouseScrollUnit, MouseWheel},
     prelude::*,
 };
 
@@ -53,12 +53,29 @@ pub struct MainCamera;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CameraSet;
 
+/// Rôle du clic droit maintenu, décidé à l'appui par la pose de bâtiments
+/// (`HUDBuildingPlacerLogic.onMouseDown`) : sur un bâtiment il supprime, et tout ce
+/// que le curseur survole ensuite ; sur une case vide il déplace la carte.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum RightDrag {
+    /// Bouton relâché.
+    #[default]
+    Released,
+    /// Déplace la carte.
+    Pan,
+    /// Supprime ce que le curseur survole.
+    Delete,
+    /// L'appui a seulement désélectionné le bâtiment en main : rien d'autre.
+    Idle,
+}
+
 #[derive(Debug, Default)]
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Zoom>()
+            .init_resource::<RightDrag>()
             .add_systems(OnEnter(AppState::InGame), reset_camera)
             .add_systems(OnExit(AppState::InGame), reset_camera)
             .add_systems(
@@ -109,18 +126,25 @@ fn keyboard_pan(
     }
 }
 
+/// Glisser la carte au bouton du milieu, ou au clic droit commencé sur une case vide.
+/// La carte suit le curseur (position dans la fenêtre), comme dans le JS.
 fn drag_pan(
     buttons: Res<ButtonInput<MouseButton>>,
-    motion: Res<AccumulatedMouseMotion>,
+    window: Single<&Window>,
     zoom: Res<Zoom>,
+    right: Res<RightDrag>,
+    mut last: Local<Option<Vec2>>,
     mut camera: Single<&mut Transform, With<MainCamera>>,
 ) {
-    if buttons.any_pressed([MouseButton::Middle, MouseButton::Right]) && motion.delta != Vec2::ZERO
-    {
-        let delta = motion.delta / zoom.0;
+    let panning = buttons.pressed(MouseButton::Middle)
+        || (buttons.pressed(MouseButton::Right) && *right == RightDrag::Pan);
+    let cursor = window.cursor_position();
+    if panning && let (Some(previous), Some(current)) = (*last, cursor) {
+        let delta = (current - previous) / zoom.0;
         camera.translation.x -= delta.x;
         camera.translation.y += delta.y;
     }
+    *last = if panning { cursor } else { None };
 }
 
 fn wheel_zoom(

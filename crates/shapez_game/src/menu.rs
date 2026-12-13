@@ -1,4 +1,4 @@
-//! HUD de jeu : objectif du hub, notifications de niveau et d'amélioration, touches
+//! HUD de jeu : notifications de niveau et d'amélioration, touches
 //! générales (vitesse, pause, retour au menu).
 
 use bevy::prelude::*;
@@ -11,13 +11,12 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud_scale::{ScaledFont, ScaledNode},
     i18n::{building_name, reward_name, tf, upgrade_name},
     keybindings::tk_with,
     placement_ui::{PlacementState, toolbar_key},
-    shape_textures::ShapeTextures,
     shop::{OpenPanel, roman},
-    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet},
-    theme::ThemedText,
+    sim::{GameSpeed, SimEventMsg, SimEventsSet},
 };
 
 /// Durée d'affichage d'un message de fin de niveau, en secondes.
@@ -28,11 +27,11 @@ pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), spawn_hud)
+        app.add_message::<Notify>()
+            .add_systems(OnEnter(AppState::InGame), spawn_hud)
             .add_systems(
                 Update,
                 (
-                    update_hud,
                     notify_levels.after(SimEventsSet),
                     game_keys
                         .before(crate::camera::CameraSet)
@@ -43,14 +42,9 @@ impl Plugin for MenuPlugin {
     }
 }
 
-#[derive(Component, Debug)]
-struct TickText;
-
-#[derive(Component, Debug)]
-struct GoalText;
-
-#[derive(Component, Debug)]
-struct GoalIcon;
+/// Message court affiché dans la pile des notifications (`ingame_HUD_Notifications`).
+#[derive(Message, Debug, Clone)]
+pub struct Notify(pub String);
 
 #[derive(Component, Debug)]
 struct NotificationText;
@@ -58,110 +52,31 @@ struct NotificationText;
 #[derive(Component, Debug)]
 struct NotificationTimer(Timer);
 
+/// Notification en bas à droite : fond `rgba(#333438, 0.8)`, texte blanc de 10 px,
+/// 150 px de large (`notifications.scss`).
 fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
+        NotificationText,
+        NotificationTimer(Timer::from_seconds(0.0, TimerMode::Once)),
+        Text::new(""),
+        TextColor(Color::WHITE),
+        TextFont::default(),
+        ScaledFont(10.0),
+        BackgroundColor(Color::srgba_u8(0x33, 0x34, 0x38, 204)),
         Node {
             position_type: PositionType::Absolute,
-            top: px(12),
-            left: px(12),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(6),
+            display: Display::None,
             ..default()
         },
-        children![
-            (TickText, ThemedText, Text::new("")),
-            (
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(8),
-                    ..default()
-                },
-                children![
-                    (
-                        GoalIcon,
-                        ImageNode::default(),
-                        Node {
-                            width: px(40),
-                            height: px(40),
-                            ..default()
-                        },
-                    ),
-                    (
-                        GoalText,
-                        ThemedText,
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(24.0),
-                            ..default()
-                        },
-                    ),
-                ],
-            ),
-            (
-                NotificationText,
-                NotificationTimer(Timer::from_seconds(0.0, TimerMode::Once)),
-                Text::new(""),
-                TextColor(Color::srgb(1.0, 0.85, 0.3)),
-                TextFont {
-                    font_size: FontSize::Px(24.0),
-                    ..default()
-                },
-            ),
-        ],
+        ScaledNode::new(|n, s| {
+            n.bottom = s.px(60.0);
+            n.right = s.px(10.0);
+            n.width = s.px(150.0);
+            n.padding = UiRect::axes(s.px(10.0), s.px(7.0));
+            n.border_radius = BorderRadius::all(s.px(6.0));
+        }),
     ));
-}
-
-fn update_hud(
-    sim: Res<Sim>,
-    speed: Res<GameSpeed>,
-    mut textures: ResMut<ShapeTextures>,
-    mut images: ResMut<Assets<Image>>,
-    mut tick: Single<&mut Text, (With<TickText>, Without<GoalText>)>,
-    mut goal: Single<&mut Text, (With<GoalText>, Without<TickText>)>,
-    mut icon: Single<&mut ImageNode, With<GoalIcon>>,
-) {
-    let status = tk_with(
-        "port.hud.status",
-        &[
-            ("tick", &sim.tick_count().to_string()),
-            ("speed", &speed.0.to_string()),
-            ("seed", &sim.map.seed().to_string()),
-        ],
-    );
-    if tick.0 != status {
-        tick.0 = status;
-    }
-    let g = sim.hub.goal();
-    let level = sim.hub.level.to_string();
-    let title = if sim.hub.is_free_play() {
-        tf("port.hud.freeplayLevel", &[("level", &level)])
-    } else {
-        tf(
-            "ingame.levelCompleteNotification.levelTitle",
-            &[("level", &level)],
-        )
-    };
-    let text = tf(
-        if g.throughput_only {
-            "port.hud.goalPerSecond"
-        } else {
-            "port.hud.goal"
-        },
-        &[
-            ("level", &title),
-            ("shape", &sim.registry.get(g.shape).to_string()),
-            ("delivered", &sim.hub.goal_delivered().to_string()),
-            ("required", &g.required.to_string()),
-        ],
-    );
-    if goal.0 != text {
-        goal.0 = text;
-    }
-    let handle = textures.get_or_render(*sim.registry.get(g.shape), &mut images);
-    if icon.image != handle {
-        icon.image = handle;
-    }
 }
 
 /// Bâtiments débloqués par une récompense, avec leur touche, pour la notification.
@@ -202,9 +117,14 @@ fn unlocked_buildings(reward: Reward) -> Vec<String> {
 fn notify_levels(
     time: Res<Time>,
     mut events: MessageReader<SimEventMsg>,
-    mut text: Single<(&mut Text, &mut NotificationTimer), With<NotificationText>>,
+    mut notes: MessageReader<Notify>,
+    mut text: Single<(&mut Text, &mut NotificationTimer, &mut Node), With<NotificationText>>,
 ) {
-    let (text, timer) = &mut *text;
+    let (text, timer, node) = &mut *text;
+    for Notify(message) in notes.read() {
+        text.0.clone_from(message);
+        timer.0 = Timer::from_seconds(NOTIFICATION_SECONDS, TimerMode::Once);
+    }
     for SimEventMsg(event) in events.read() {
         let message = match *event {
             SimEvent::LevelCompleted(done) if done.reward == Reward::NoRewardFreeplay => tf(
@@ -247,6 +167,14 @@ fn notify_levels(
     }
     if timer.0.tick(time.delta()).just_finished() {
         text.0.clear();
+    }
+    let display = if text.0.is_empty() {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    if node.display != display {
+        node.display = display;
     }
 }
 

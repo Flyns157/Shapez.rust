@@ -71,6 +71,11 @@ struct Part {
 #[derive(Component, Debug)]
 struct Pulse;
 
+/// Élément d'overlay : masqué en vue d'ensemble, comme dans le JS où ces systèmes ne
+/// dessinent que dans la vue normale.
+#[derive(Component, Debug)]
+struct OverlayPart;
+
 #[derive(Debug, Default)]
 pub struct OverlaysPlugin;
 
@@ -78,7 +83,7 @@ impl Plugin for OverlaysPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             PostUpdate,
-            (sync_overlays, animate_pulses, zoom_labels)
+            (sync_overlays, animate_pulses, zoom_labels, hide_in_overview)
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         );
@@ -417,12 +422,28 @@ fn sync_overlays(
                 ))
             }
         };
-        entity.insert(DespawnOnExit(AppState::InGame));
+        let visibility = if zoom.is_overview() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        entity.insert((DespawnOnExit(AppState::InGame), OverlayPart, visibility));
         if part.pulse {
             entity.insert(Pulse);
         }
         let id = entity.id();
         shown.insert(key, (id, part));
+    }
+}
+
+fn hide_in_overview(zoom: Res<Zoom>, mut parts: Query<&mut Visibility, With<OverlayPart>>) {
+    let shown = if zoom.is_overview() {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut visibility in &mut parts {
+        visibility.set_if_neq(shown);
     }
 }
 

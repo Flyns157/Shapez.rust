@@ -56,6 +56,11 @@ impl Editor {
         !self.selection.is_empty() || self.blueprint.is_some() || self.select_start.is_some()
     }
 
+    /// Un plan a déjà été copié : Ctrl+V peut le recoller.
+    pub fn has_last_blueprint(&self) -> bool {
+        self.last_blueprint.is_some()
+    }
+
     pub(crate) fn say(&mut self, text: impl Into<String>) {
         self.message = Some((
             text.into(),
