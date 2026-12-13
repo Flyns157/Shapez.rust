@@ -22,6 +22,7 @@ use crate::{
     settings::Settings,
     shop::OpenPanel,
     sim::{CurrentSave, Sim},
+    state::MenuOverlay,
     theme::ThemeId,
 };
 
@@ -486,7 +487,7 @@ fn on_menu_button(
     saves: Res<Saves>,
     current: Option<Res<CurrentSave>>,
     mut panel: ResMut<OpenPanel>,
-    mut next: ResMut<NextState<AppState>>,
+    mut overlay: ResMut<MenuOverlay>,
     mut notify: MessageWriter<Notify>,
 ) {
     let Ok(&button) = buttons.get(activate.event_target()) else {
@@ -514,9 +515,8 @@ fn on_menu_button(
                 notify.write(Notify(t("ingame.notifications.gameSaved")));
             }
         }
-        // Le JS ouvre le menu pause (Continuer, Paramètres, Menu principal) ; ici le
-        // menu principal, comme Échap, après la sauvegarde de sortie.
-        MenuButton::Settings => next.set(AppState::MainMenu),
+        // Menu pause (Continuer, Paramètres, Menu principal), comme Échap.
+        MenuButton::Settings => *overlay = MenuOverlay::Pause,
     }
 }
 

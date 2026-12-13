@@ -11,6 +11,7 @@ use crate::{
     AppState,
     i18n::{LANGUAGES, language_by_id, t, tf},
     settings::{LaunchLanguage, Settings, VOLUME_STEP, clamp_volume},
+    state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
 };
 
@@ -19,10 +20,14 @@ pub struct SettingsUiPlugin;
 
 impl Plugin for SettingsUiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::Settings), spawn_screen)
+        // L'écran s'ouvre depuis le menu principal (état `Settings`) ou par-dessus la
+        // partie (overlay `Settings` du menu pause).
+        app.add_systems(Update, sync_screen)
             .add_systems(
                 Update,
-                (back_on_escape, refresh).run_if(in_state(AppState::Settings)),
+                (back_on_escape, refresh)
+                    .after(sync_screen)
+                    .run_if(Screen::Settings.shown()),
             )
             .add_observer(on_activate);
     }
@@ -65,10 +70,29 @@ fn percent_label(volume: f32) -> String {
     )
 }
 
-fn spawn_screen(mut commands: Commands) {
+/// Crée ou retire l'écran selon l'état et l'overlay.
+fn sync_screen(
+    mut commands: Commands,
+    state: Res<State<AppState>>,
+    overlay: Res<MenuOverlay>,
+    screens: Query<Entity, With<Rows>>,
+) {
+    let visible = Screen::Settings.visible(*state.get(), *overlay);
+    if visible && screens.is_empty() {
+        spawn_screen(&mut commands);
+    } else if !visible {
+        for screen in &screens {
+            commands.entity(screen).despawn();
+        }
+    }
+}
+
+fn spawn_screen(commands: &mut Commands) {
     commands.spawn((
-        DespawnOnExit(AppState::Settings),
         Rows,
+        // Opaque et au-dessus du HUD quand l'écran couvre la partie.
+        BackgroundColor(Color::srgb(0.13, 0.13, 0.15)),
+        GlobalZIndex(500),
         Node {
             width: percent(100),
             height: percent(100),
@@ -248,7 +272,9 @@ fn on_activate(
     activate: On<Activate>,
     actions: Query<&Action>,
     settings: Option<ResMut<Settings>>,
+    state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
+    mut overlay: ResMut<MenuOverlay>,
 ) {
     let (Ok(&action), Some(mut settings)) = (actions.get(activate.event_target()), settings) else {
         return;
@@ -281,14 +307,19 @@ fn on_activate(
             settings.theme = themes[next_index];
         }
         Action::ColorBlind => settings.color_blind = !settings.color_blind,
-        Action::Keybindings => next.set(AppState::Keybindings),
-        Action::Back => next.set(AppState::MainMenu),
+        Action::Keybindings => Screen::Keybindings.open(*state.get(), &mut next, &mut overlay),
+        Action::Back => screen_back(Screen::Settings, *state.get(), &mut next, &mut overlay),
     }
 }
 
-fn back_on_escape(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
+fn back_on_escape(
+    keys: Res<ButtonInput<KeyCode>>,
+    state: Res<State<AppState>>,
+    mut next: ResMut<NextState<AppState>>,
+    mut overlay: ResMut<MenuOverlay>,
+) {
     if keys.just_pressed(KeyCode::Escape) {
-        next.set(AppState::MainMenu);
+        screen_back(Screen::Settings, *state.get(), &mut next, &mut overlay);
     }
 }
 

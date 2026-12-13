@@ -3,9 +3,12 @@
 
 use bevy::prelude::*;
 
+pub mod about;
 pub mod audio;
+pub mod building_info;
 pub mod buildings_view;
 pub mod camera;
+pub mod changelog;
 pub mod color_blind;
 pub mod editing_ui;
 pub mod files;
@@ -20,21 +23,28 @@ pub mod main_menu;
 pub mod map_render;
 pub mod marks_ui;
 pub mod menu;
+pub mod mods_screen;
 pub mod overlays;
+pub mod pause_menu;
 pub mod placement_ui;
 pub mod saves;
 pub mod screenshot;
 pub mod settings;
 pub mod settings_ui;
 pub mod shape_textures;
+pub mod shape_viewer;
 pub mod shop;
 pub mod signal_edit;
 pub mod silhouettes;
 pub mod sim;
 pub mod state;
+pub mod statistics;
 pub mod theme;
 pub mod toolbar_ui;
+pub mod ui_kit;
 pub mod underlays;
+pub mod unlock_notification;
+pub mod vignette;
 pub mod wires_ui;
 
 pub use state::AppState;
@@ -96,6 +106,20 @@ impl Plugin for GamePlugin {
             hud_scale::HudScalePlugin,
             hud_ui::HudUiPlugin,
         ))
+        // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
+        // (`reference-ui/LOTS.md` dans les fichiers du projet).
+        .add_plugins((
+            ui_kit::UiKitPlugin,
+            pause_menu::PauseMenuPlugin,
+            unlock_notification::UnlockNotificationPlugin,
+            about::AboutPlugin,
+            changelog::ChangelogPlugin,
+            mods_screen::ModsScreenPlugin,
+            building_info::BuildingInfoPlugin,
+            vignette::VignettePlugin,
+            statistics::StatisticsPlugin,
+            shape_viewer::ShapeViewerPlugin,
+        ))
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.
         if std::env::var_os("SHAPEZ_STRESS").is_some() {
@@ -134,6 +158,10 @@ pub fn missing_assets() -> Vec<&'static str> {
         "ui/building_icons",
         "ui/icons",
         "ui/locked_building.png",
+        "ui/main_menu",
+        "ui/languages",
+        "ui/building_tutorials",
+        "ui/dialog_bg_pattern.png",
     ]
     .into_iter()
     .filter(|p| !dir.join(p).exists())

@@ -64,6 +64,7 @@ port:
         systemLanguage: System language
         on: On
         off: Off
+        hertz: "<amount> Hz"
     gallery:
         title: Shape gallery (Esc = menu)
         cutLeft: cut left
@@ -76,3 +77,24 @@ port:
     keybindings:
         change: Change
         reset: Reset
+
+    # Sections réservées aux lots de reproduction des menus (reference-ui/LOTS.md) :
+    # chaque lot remplit la sienne, sans toucher aux autres.
+    # --- L1 menu principal
+    mainMenu: {}
+    # --- L2 écran des options
+    settingsScreen: {}
+    # --- L3 effets des réglages
+    settingsEffects: {}
+    # --- L4 écran des contrôles
+    keybindingsScreen: {}
+    # --- L5 menu pause
+    pause: {}
+    # --- L6 améliorations, statistiques, couches
+    shopDialogs: {}
+    # --- L7 fin de niveau et notifications
+    unlock: {}
+    # --- L8 à propos, historique, mods
+    infoScreens: {}
+    # --- L9 info du bâtiment en placement
+    buildingInfo: {}
