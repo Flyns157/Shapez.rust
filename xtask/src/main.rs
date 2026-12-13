@@ -20,11 +20,28 @@ const ASSETS: &[(&str, &str)] = &[
     ("res/fonts", "fonts"),
     ("res/ui/building_icons", "ui/building_icons"),
     ("res/ui/icons", "ui/icons"),
+    ("res/ui/building_tutorials", "ui/building_tutorials"),
+    ("res/ui/main_menu", "ui/main_menu"),
     ("translations", "i18n"),
 ];
 
+/// Dossiers d'images SVG, rastérisées en PNG (Bevy ne lit pas le SVG) : (source,
+/// destination, hauteur en pixels).
+const SVG_DIRS: &[(&str, &str, u32)] = &[
+    ("res/ui/main_menu", "ui/main_menu", 128),
+    ("res/ui/languages", "ui/languages", 128),
+];
+
 /// Fichiers isolés de l'interface, copiés après les dossiers de [`ASSETS`].
-const UI_FILES: &[(&str, &str)] = &[("res/ui/locked_building.png", "ui/locked_building.png")];
+const UI_FILES: &[(&str, &str)] = &[
+    ("res/ui/locked_building.png", "ui/locked_building.png"),
+    ("res/ui/dialog_bg_pattern.png", "ui/dialog_bg_pattern.png"),
+    ("res/ui/vignette.lossless.png", "ui/vignette.png"),
+    (
+        "res/ui/vignette-strong.lossless.png",
+        "ui/vignette-strong.png",
+    ),
+];
 
 /// Les musiques pèsent ~185 Mo : importées seulement sur demande.
 const MUSIC: (&str, &str) = ("res_raw/sounds/music", "sounds/music");
@@ -123,6 +140,13 @@ fn import_assets(with_music: bool, with_fonts: bool) -> io::Result<()> {
         fs::copy(repo.join(src), &to)?;
         println!("{src} -> assets/{dst}");
         manifest.push_str(&format!("{src} -> assets/{dst}\n"));
+    }
+    for &(src, dst, height) in SVG_DIRS {
+        let count = rasterize_svgs(&repo.join(src), &assets.join(dst), height)?;
+        println!("{src}/*.svg -> assets/{dst}/*.png ({count} fichiers)");
+        manifest.push_str(&format!(
+            "{src}/*.svg -> assets/{dst}/*.png ({count} fichiers)\n"
+        ));
     }
     for font in convert_fonts(&assets.join("fonts"))? {
         println!("{font}");
@@ -231,6 +255,50 @@ fn convert_fonts(dir: &Path) -> io::Result<Vec<String>> {
     }
     done.sort();
     Ok(done)
+}
+
+/// Rend chaque `*.svg` de `from` en `*.png` de `height` pixels de haut dans `to`.
+fn rasterize_svgs(from: &Path, to: &Path, height: u32) -> io::Result<usize> {
+    use resvg::{tiny_skia, usvg};
+
+    fs::create_dir_all(to)?;
+    let mut count = 0;
+    let mut entries: Vec<_> = fs::read_dir(from)?.collect::<Result<_, _>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("svg") {
+            continue;
+        }
+        let invalid = |e: String| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{}: {e}", path.display()),
+            )
+        };
+        let tree = usvg::Tree::from_data(
+            &fs::read(&path)?,
+            &usvg::Options::default(),
+            &usvg::Resolvers::default(),
+        )
+        .map_err(|e| invalid(e.to_string()))?;
+        let size = tree.size();
+        let scale = height as f32 / size.height();
+        let width = (size.width() * scale).ceil().max(1.0) as u32;
+        let mut pixmap =
+            tiny_skia::Pixmap::new(width, height).ok_or_else(|| invalid("taille nulle".into()))?;
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
+        let target = to.join(entry.file_name()).with_extension("png");
+        pixmap
+            .save_png(&target)
+            .map_err(|e| invalid(e.to_string()))?;
+        count += 1;
+    }
+    Ok(count)
 }
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<usize> {

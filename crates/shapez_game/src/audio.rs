@@ -196,6 +196,9 @@ fn play_music(
         AppState::MainMenu
         | AppState::Settings
         | AppState::Keybindings
+        | AppState::About
+        | AppState::Changelog
+        | AppState::Mods
         | AppState::ShapeGallery => Some(Track::Menu),
         AppState::Boot | AppState::Loading => None,
     }

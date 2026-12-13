@@ -12,3 +12,5 @@ workspace = true
 
 [dependencies]
 woff2-patched = "0.4"
+# Icônes SVG du menu principal et drapeaux des langues, rastérisés en PNG.
+resvg = { version = "0.51", default-features = false }

@@ -17,6 +17,7 @@ use crate::{
     placement_ui::{PlacementState, toolbar_key},
     shop::{OpenPanel, roman},
     sim::{GameSpeed, SimEventMsg, SimEventsSet},
+    state::MenuOverlay,
 };
 
 /// Durée d'affichage d'un message de fin de niveau, en secondes.
@@ -184,8 +185,20 @@ fn game_keys(
     panel: Res<OpenPanel>,
     editor: Res<crate::editing_ui::Editor>,
     mut speed: ResMut<GameSpeed>,
-    mut next: ResMut<NextState<AppState>>,
+    mut overlay: ResMut<MenuOverlay>,
 ) {
+    // Échap ouvre et ferme le menu pause. Un overlay qui vient de changer (retour des
+    // paramètres) a déjà consommé la touche.
+    if overlay.is_changed() {
+        return;
+    }
+    if keys.just_pressed(KeyCode::Escape) && *overlay == MenuOverlay::Pause {
+        *overlay = MenuOverlay::None;
+        return;
+    }
+    if overlay.is_open() {
+        return;
+    }
     if keys.just_pressed(KeyCode::Space) {
         speed.0 = if speed.0 == 0 { 1 } else { 0 };
     } else if keys.just_pressed(KeyCode::Tab) {
@@ -197,12 +210,12 @@ fn game_keys(
         };
     }
     // Echap ferme d'abord le panneau ouvert, puis désélectionne le bâtiment en cours ;
-    // sinon retour au menu.
+    // sinon menu pause.
     if keys.just_pressed(KeyCode::Escape)
         && placement.selected.is_none()
         && !panel.is_open()
         && !editor.is_busy()
     {
-        next.set(AppState::MainMenu);
+        *overlay = MenuOverlay::Pause;
     }
 }

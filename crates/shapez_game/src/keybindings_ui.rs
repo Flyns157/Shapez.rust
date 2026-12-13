@@ -18,6 +18,7 @@ use crate::{
     i18n::t,
     keybindings::{self, Action, Category, is_assignable, key_name},
     settings::Settings,
+    state::{MenuOverlay, Screen, screen_back},
 };
 
 /// Hauteur de la liste défilante, en pixels.
@@ -30,14 +31,16 @@ pub struct KeybindingsUiPlugin;
 
 impl Plugin for KeybindingsUiPlugin {
     fn build(&self, app: &mut App) {
+        // L'écran s'ouvre depuis les paramètres du menu principal (état `Keybindings`)
+        // ou depuis ceux de la partie (overlay `Keybindings`).
         app.init_resource::<Capturing>()
-            .add_systems(OnEnter(AppState::Keybindings), spawn_screen)
-            .add_systems(OnExit(AppState::Keybindings), stop_capture)
+            .add_systems(Update, sync_screen)
             .add_systems(
                 Update,
                 (capture_key, back_on_escape, scroll, refresh)
                     .chain()
-                    .run_if(in_state(AppState::Keybindings)),
+                    .after(sync_screen)
+                    .run_if(Screen::Keybindings.shown()),
             )
             .add_observer(on_activate);
     }
@@ -100,10 +103,36 @@ fn button(action: Control, text: impl Into<String>, width: f32, enabled: bool) -
     )
 }
 
-fn spawn_screen(mut commands: Commands, mut capturing: ResMut<Capturing>) {
-    capturing.0 = None;
+/// Racine de l'écran.
+#[derive(Component, Debug)]
+struct Root;
+
+/// Crée ou retire l'écran selon l'état et l'overlay.
+fn sync_screen(
+    mut commands: Commands,
+    state: Res<State<AppState>>,
+    overlay: Res<MenuOverlay>,
+    roots: Query<Entity, With<Root>>,
+    mut capturing: ResMut<Capturing>,
+) {
+    let visible = Screen::Keybindings.visible(*state.get(), *overlay);
+    if visible && roots.is_empty() {
+        capturing.0 = None;
+        spawn_screen(&mut commands);
+    } else if !visible && !roots.is_empty() {
+        capturing.0 = None;
+        for root in &roots {
+            commands.entity(root).despawn();
+        }
+    }
+}
+
+fn spawn_screen(commands: &mut Commands) {
     commands.spawn((
-        DespawnOnExit(AppState::Keybindings),
+        Root,
+        // Opaque et au-dessus du HUD quand l'écran couvre la partie.
+        BackgroundColor(Color::srgb(0.13, 0.13, 0.15)),
+        GlobalZIndex(500),
         Node {
             width: percent(100),
             height: percent(100),
@@ -284,13 +313,16 @@ fn set_key(settings: &mut Settings, action: Action, key: KeyCode) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     buttons: Query<&Control>,
     settings: Option<ResMut<Settings>>,
     mut capturing: ResMut<Capturing>,
     mut status: Query<&mut Text, With<Status>>,
+    state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
+    mut overlay: ResMut<MenuOverlay>,
 ) {
     let (Ok(&button), Some(mut settings)) = (buttons.get(activate.event_target()), settings) else {
         return;
@@ -315,7 +347,7 @@ fn on_activate(
                 text.0 = t("dialogs.keybindingsResetOk.desc");
             }
         }
-        Control::Back => next.set(AppState::Settings),
+        Control::Back => screen_back(Screen::Keybindings, *state.get(), &mut next, &mut overlay),
     }
 }
 
@@ -350,10 +382,12 @@ fn capture_key(
 fn back_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
     capturing: Res<Capturing>,
+    state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
+    mut overlay: ResMut<MenuOverlay>,
 ) {
     if keys.just_pressed(KeyCode::Escape) && capturing.0.is_none() && !capturing.is_changed() {
-        next.set(AppState::Settings);
+        screen_back(Screen::Keybindings, *state.get(), &mut next, &mut overlay);
     }
 }
 
@@ -366,10 +400,6 @@ fn scroll(mut wheel: MessageReader<MouseWheel>, mut list: Single<&mut ScrollPosi
         // La mise en page ramène la position dans les bornes de la liste.
         list.y = (list.y - dy).max(0.0);
     }
-}
-
-fn stop_capture(mut capturing: ResMut<Capturing>) {
-    capturing.0 = None;
 }
 
 #[cfg(test)]

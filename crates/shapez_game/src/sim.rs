@@ -68,7 +68,14 @@ impl Plugin for SimPlugin {
                 .in_set(SimLifecycle::Stop),
             )
             .add_message::<SimEventMsg>()
-            .add_systems(FixedUpdate, step_sim.run_if(in_state(AppState::InGame)))
+            // Le menu pause et les écrans ouverts par-dessus arrêtent le temps
+            // (`shouldPauseGame`).
+            .add_systems(
+                FixedUpdate,
+                step_sim
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(crate::state::no_overlay),
+            )
             .add_systems(
                 Update,
                 forward_events
