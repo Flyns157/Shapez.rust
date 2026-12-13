@@ -2,11 +2,14 @@
 //! (`platform/browser/wrapper.js` : `clamp(min(largeur, hauteur) / 1000 * 1.9, 0.1, 10)`).
 //! Les tailles des feuilles de style (`@include S(width, 30px)`) sont multipliées par
 //! cette échelle : l'interface garde la même proportion de l'écran quelle que soit la
-//! taille de la fenêtre.
+//! taille de la fenêtre. Le réglage « Taille de l'interface » (`uiScale`) multiplie le
+//! tout, comme `getEffectiveUiScale` de `application.js`.
 
 use std::sync::Arc;
 
 use bevy::{prelude::*, ui::UiSystems, window::PrimaryWindow};
+
+use crate::settings::Settings;
 
 /// Facteur courant ; 1 avant la première mesure de la fenêtre.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -22,6 +25,11 @@ impl HudScale {
     /// Valeur du JS pour une fenêtre de `width` × `height` pixels logiques.
     pub fn for_window(width: f32, height: f32) -> f32 {
         (width.min(height) / 1000.0 * 1.9).clamp(0.1, 10.0)
+    }
+
+    /// Échelle effective : celle de la fenêtre multipliée par le réglage `uiScale`.
+    pub fn effective(width: f32, height: f32, setting: crate::settings::UiScale) -> f32 {
+        Self::for_window(width, height) * setting.value()
     }
 
     /// `D(v)` des feuilles de style.
@@ -64,11 +72,20 @@ impl Plugin for HudScalePlugin {
     }
 }
 
-fn measure(window: Option<Single<&Window, With<PrimaryWindow>>>, mut scale: ResMut<HudScale>) {
+fn measure(
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    settings: Option<Res<Settings>>,
+    mut scale: ResMut<HudScale>,
+) {
     let Some(window) = window else {
         return;
     };
-    let wanted = HudScale(HudScale::for_window(window.width(), window.height()));
+    let setting = settings.map(|s| s.ui_scale).unwrap_or_default();
+    let wanted = HudScale(HudScale::effective(
+        window.width(),
+        window.height(),
+        setting,
+    ));
     scale.set_if_neq(wanted);
 }
 
@@ -102,5 +119,16 @@ mod tests {
         assert!((HudScale::for_window(1920.0, 1080.0) - 2.052).abs() < 1e-4);
         assert!((HudScale::for_window(800.0, 1200.0) - 1.52).abs() < 1e-4);
         assert_eq!(HudScale::for_window(10.0, 10.0), 0.1);
+    }
+
+    #[test]
+    fn ui_scale_setting_multiplies_the_window_scale() {
+        use crate::settings::UiScale;
+        let base = HudScale::for_window(1920.0, 1080.0);
+        assert_eq!(HudScale::effective(1920.0, 1080.0, UiScale::Regular), base);
+        assert!(
+            (HudScale::effective(1920.0, 1080.0, UiScale::SuperSmall) - base * 0.6).abs() < 1e-5
+        );
+        assert!((HudScale::effective(1920.0, 1080.0, UiScale::Huge) - base * 1.1).abs() < 1e-5);
     }
 }

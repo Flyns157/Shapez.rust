@@ -1,9 +1,17 @@
-//! Pont entre Bevy et `shapez_sim` : le monde avance dans `FixedUpdate` à 60 Hz.
+//! Pont entre Bevy et `shapez_sim` : le monde avance dans `FixedUpdate`.
+//!
+//! Le pas fixe suit le réglage « Fréquence » (`refreshRate`), mais la simulation garde
+//! ses [`TICKS_PER_SECOND`] ticks par seconde de jeu : comme le budget de
+//! `game/time/game_time.js`, chaque pas ajoute son temps à un reliquat et exécute autant
+//! de ticks entiers qu'il en contient (deux par pas à 30 Hz, un pas sur deux à 120 Hz).
 
 use bevy::prelude::*;
 use shapez_sim::{SimWorld, TICKS_PER_SECOND, placement::SimEvent};
 
-use crate::AppState;
+use crate::{
+    AppState,
+    settings::{RefreshRate, Settings},
+};
 
 /// Monde simulé, possédé par Bevy comme ressource.
 #[derive(Resource, Debug, Default, Deref, DerefMut)]
@@ -17,6 +25,30 @@ impl Default for GameSpeed {
     fn default() -> Self {
         Self(1)
     }
+}
+
+/// Ticks de simulation dus mais pas encore exécutés, en fraction de pas fixe : à
+/// `rate` Hz, chaque pas vaut `TICKS_PER_SECOND / rate` ticks.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct TickBudget {
+    /// Reliquat en « ticks × fréquence » (entier, donc sans dérive).
+    remainder: u64,
+}
+
+impl TickBudget {
+    /// Ticks à exécuter pour un pas fixe à `rate` Hz et à la vitesse `speed`.
+    pub fn step(&mut self, rate: u32, speed: u32) -> u32 {
+        let rate = u64::from(rate.max(1));
+        self.remainder += u64::from(TICKS_PER_SECOND) * u64::from(speed);
+        let ticks = self.remainder / rate;
+        self.remainder %= rate;
+        u32::try_from(ticks).unwrap_or(u32::MAX)
+    }
+}
+
+/// Fréquence du pas fixe pour le réglage.
+pub fn fixed_hz(rate: RefreshRate) -> u32 {
+    rate.value() as u32
 }
 
 /// Partie à lancer au prochain passage en jeu, choisie par le menu.
@@ -54,6 +86,7 @@ impl Plugin for SimPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(f64::from(TICKS_PER_SECOND)))
             .init_resource::<GameSpeed>()
+            .init_resource::<TickBudget>()
             .init_resource::<NextGame>()
             .add_systems(
                 OnEnter(AppState::InGame),
@@ -76,6 +109,7 @@ impl Plugin for SimPlugin {
                     .run_if(in_state(AppState::InGame))
                     .run_if(crate::state::no_overlay),
             )
+            .add_systems(Update, apply_refresh_rate)
             .add_systems(
                 Update,
                 forward_events
@@ -85,7 +119,17 @@ impl Plugin for SimPlugin {
     }
 }
 
-fn start_world(mut commands: Commands, mut next: ResMut<NextGame>) {
+/// Règle la fréquence du pas fixe sur le réglage `refreshRate`.
+fn apply_refresh_rate(settings: Option<Res<Settings>>, mut fixed: ResMut<Time<Fixed>>) {
+    let rate = settings.map(|s| s.refresh_rate).unwrap_or_default();
+    let wanted = std::time::Duration::from_secs_f64(1.0 / f64::from(fixed_hz(rate)));
+    if fixed.timestep() != wanted {
+        fixed.set_timestep(wanted);
+    }
+}
+
+fn start_world(mut commands: Commands, mut next: ResMut<NextGame>, mut budget: ResMut<TickBudget>) {
+    *budget = TickBudget::default();
     match std::mem::take(&mut *next) {
         NextGame::New => {
             let mut world = SimWorld::new_game(new_game_seed());
@@ -150,9 +194,19 @@ fn forward_events(mut sim: ResMut<Sim>, mut out: MessageWriter<SimEventMsg>) {
     }
 }
 
-/// On ne modifie jamais `dt` : accélérer revient à exécuter plusieurs ticks.
-fn step_sim(mut sim: ResMut<Sim>, speed: Res<GameSpeed>) {
-    sim.advance(speed.0);
+/// On ne modifie jamais `dt` : accélérer revient à exécuter plusieurs ticks, et la
+/// fréquence du pas fixe ne change que leur répartition.
+fn step_sim(
+    mut sim: ResMut<Sim>,
+    speed: Res<GameSpeed>,
+    settings: Option<Res<Settings>>,
+    mut budget: ResMut<TickBudget>,
+) {
+    let rate = settings.map(|s| s.refresh_rate).unwrap_or_default();
+    let ticks = budget.step(fixed_hz(rate), speed.0);
+    if ticks > 0 {
+        sim.advance(ticks);
+    }
 }
 
 #[cfg(test)]
@@ -176,6 +230,36 @@ mod tests {
         app.world_mut().run_schedule(FixedUpdate);
         let after = app.world().resource::<Sim>().tick_count();
         assert_eq!(after - before, 4);
+    }
+
+    #[test]
+    fn refresh_rate_keeps_ticks_per_game_second() {
+        use crate::settings::EnumChoice;
+        for &rate in RefreshRate::ALL {
+            for speed in [0, 1, 3] {
+                let mut budget = TickBudget::default();
+                let hz = fixed_hz(rate);
+                let ticks: u32 = (0..hz).map(|_| budget.step(hz, speed)).sum();
+                assert_eq!(ticks, TICKS_PER_SECOND * speed, "{rate:?} ×{speed}");
+            }
+        }
+        // 30 Hz : deux ticks par pas ; 120 Hz : un pas sur deux.
+        let mut budget = TickBudget::default();
+        assert_eq!(budget.step(30, 1), 2);
+        let mut budget = TickBudget::default();
+        assert_eq!([budget.step(120, 1), budget.step(120, 1)], [0, 1]);
+    }
+
+    #[test]
+    fn fixed_step_follows_the_setting() {
+        let mut app = app_in_game(1);
+        app.insert_resource(Settings {
+            refresh_rate: RefreshRate::Hz120,
+            ..Settings::default()
+        });
+        app.update();
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        assert!((step.as_secs_f64() - 1.0 / 120.0).abs() < 1e-9);
     }
 
     #[test]
