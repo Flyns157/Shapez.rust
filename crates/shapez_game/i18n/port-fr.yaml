@@ -85,7 +85,9 @@ port:
     # --- L3 effets des réglages
     settingsEffects: {}
     # --- L4 écran des contrôles
-    keybindingsScreen: {}
+    keybindingsScreen:
+        # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
+        enter: ENTRÉE
     # --- L5 menu pause
     pause: {}
     # --- L6 améliorations, statistiques, couches

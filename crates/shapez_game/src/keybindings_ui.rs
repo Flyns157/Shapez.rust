@@ -1,7 +1,16 @@
-//! Écran des contrôles (port de `states/keybindings.js`), ouvert depuis les paramètres :
-//! une ligne par action, avec sa touche, un bouton pour la changer et un pour revenir à
-//! la touche par défaut. Pour changer une touche, on clique puis on tape la nouvelle ;
-//! Échap annule (`dialogs.editKeybinding`).
+//! Écran des contrôles (port de `states/keybindings.js` et `css/states/keybindings.scss`),
+//! ouvert depuis les paramètres, du menu principal ou par-dessus la partie.
+//!
+//! En-tête « ← CONTRÔLES », bandeau d'astuce et bouton RÉINITIALISER LES CONTRÔLES (avec
+//! confirmation), puis la liste par catégories de `KEYMAPPINGS` : libellé gris, touche en
+//! bleu, crayon (dialogue « CHANGER LES CONTRÔLES ») et réinitialisation, grisée tant que
+//! la touche est celle par défaut.
+//!
+//! Les actions réassignables du portage sont celles de [`keybindings::Action`]. Les
+//! touches que le portage garde fixes et qui ont leur ligne dans le JS (Entrée, Échap,
+//! Ctrl et Maj des sélections et rotations) sont affichées avec le crayon grisé, comme
+//! `back` (`builtin`) dans l'original. Les lignes du JS dont l'action n'existe pas dans le
+//! portage (ATH, IPS, info-bulle de forme…) ne sont pas affichées.
 
 use bevy::{
     input::{
@@ -9,21 +18,27 @@ use bevy::{
         keyboard::KeyboardInput,
         mouse::{MouseScrollUnit, MouseWheel},
     },
+    picking::hover::Hovered,
     prelude::*,
+    ui::InteractionDisabled,
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
 
 use crate::{
     AppState,
+    hud_scale::ScaledNode,
     i18n::t,
     keybindings::{self, Action, Category, is_assignable, key_name},
     settings::Settings,
     state::{MenuOverlay, Screen, screen_back},
+    theme::ThemeId,
+    ui_kit::{
+        self, ButtonStyle, DialogClose, DialogSpec, HoverFade, Modal, Palette, RADIUS, UiPalette,
+        dialog_button, font, spawn_confirm_dialog, spawn_dialog, styled_button, text, upper,
+    },
 };
 
-/// Hauteur de la liste défilante, en pixels.
-const LIST_HEIGHT: f32 = 470.0;
-/// Défilement d'un cran de molette.
+/// Défilement d'un cran de molette, en pixels.
 const LINE_PIXELS: f32 = 40.0;
 
 #[derive(Debug, Default)]
@@ -34,7 +49,8 @@ impl Plugin for KeybindingsUiPlugin {
         // L'écran s'ouvre depuis les paramètres du menu principal (état `Keybindings`)
         // ou depuis ceux de la partie (overlay `Keybindings`).
         app.init_resource::<Capturing>()
-            .add_systems(Update, sync_screen)
+            .add_systems(Startup, load_icons)
+            .add_systems(Update, (prepare_light_icons, sync_screen).chain())
             .add_systems(
                 Update,
                 (capture_key, back_on_escape, scroll, refresh)
@@ -46,261 +62,497 @@ impl Plugin for KeybindingsUiPlugin {
     }
 }
 
-/// Action dont on attend la nouvelle touche.
+// ---------------------------------------------------------------------------
+// Lignes de l'écran
+
+/// Catégorie de l'écran, dans l'ordre de `KEYMAPPINGS` (`general` en tête).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    General,
+    Game(Category),
+}
+
+impl Section {
+    const ALL: [Self; 6] = [
+        Self::General,
+        Self::Game(Category::Ingame),
+        Self::Game(Category::Navigation),
+        Self::Game(Category::Buildings),
+        Self::Game(Category::Placement),
+        Self::Game(Category::MassSelect),
+    ];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Game(category) => category.id(),
+        }
+    }
+}
+
+/// Touche fixe du portage qui a sa ligne dans le JS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FixedKey {
+    Enter,
+    Escape,
+    Shift,
+    Ctrl,
+}
+
+impl FixedKey {
+    /// Libellé de `getStringForKeyCode`. La police du jeu n'a ni « ⏎ » ni « ⇪ » (le
+    /// navigateur les prend dans une autre police) : Entrée et Maj sont écrites en
+    /// toutes lettres.
+    fn label(self) -> String {
+        match self {
+            Self::Enter => t("port.keybindingsScreen.enter"),
+            Self::Escape => t("global.keys.escape"),
+            Self::Shift => t("global.keys.shift"),
+            Self::Ctrl => t("global.keys.control"),
+        }
+    }
+}
+
+/// Une ligne de la liste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    /// Touche réassignable.
+    Action(Action),
+    /// Touche fixe : identifiant JS (`keybindings.mappings.<id>`) et touche.
+    Fixed(&'static str, FixedKey),
+}
+
+impl Entry {
+    fn title(self) -> String {
+        match self {
+            Self::Action(action) => action.title(),
+            Self::Fixed(id, _) => t(&format!("keybindings.mappings.{id}")),
+        }
+    }
+}
+
+/// Lignes d'une catégorie, dans l'ordre de `KEYMAPPINGS`.
+fn entries(section: Section) -> Vec<Entry> {
+    let actions = |category: Category| {
+        Action::all()
+            .filter(move |a| a.category() == category)
+            .map(Entry::Action)
+    };
+    match section {
+        Section::General => vec![
+            Entry::Fixed("confirm", FixedKey::Enter),
+            Entry::Fixed("back", FixedKey::Escape),
+        ],
+        Section::Game(Category::Placement) => vec![
+            Entry::Action(Action::Pipette),
+            Entry::Action(Action::RotateWhilePlacing),
+            Entry::Fixed("rotateInverseModifier", FixedKey::Shift),
+            Entry::Action(Action::CycleBuildingVariants),
+        ],
+        Section::Game(Category::MassSelect) => vec![
+            Entry::Fixed("massSelectStart", FixedKey::Ctrl),
+            Entry::Fixed("massSelectSelectMultiple", FixedKey::Shift),
+            Entry::Action(Action::MassSelectClear),
+            Entry::Action(Action::ConfirmMassDelete),
+        ],
+        Section::Game(category) => actions(category).collect(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Composants et ressources
+
+/// Capture en cours : action dont on attend la touche et dialogue affiché.
 #[derive(Resource, Debug, Default, PartialEq)]
-struct Capturing(Option<Action>);
+struct Capturing(Option<(Action, Entity)>);
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Control {
     Change(Action),
     Reset(Action),
     ResetAll,
+    ConfirmResetAll,
     Back,
-}
-
-/// Contenu de la liste, reconstruit quand une touche change.
-#[derive(Component, Debug)]
-struct List;
-
-/// Invite affichée pendant la capture d'une touche.
-#[derive(Component, Debug)]
-struct Prompt;
-
-/// Message de confirmation (`dialogs.keybindingsResetOk`).
-#[derive(Component, Debug)]
-struct Status;
-
-fn label(text: impl Into<String>, size: f32) -> impl Bundle {
-    (
-        Text::new(text),
-        TextFont {
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-    )
-}
-
-fn button(action: Control, text: impl Into<String>, width: f32, enabled: bool) -> impl Bundle {
-    let (background, color) = if enabled {
-        (Color::srgb(0.2, 0.2, 0.25), Color::WHITE)
-    } else {
-        (Color::srgb(0.16, 0.16, 0.19), Color::srgb(0.45, 0.45, 0.5))
-    };
-    (
-        action,
-        Button,
-        ActivateOnPress,
-        Node {
-            width: px(width),
-            min_height: px(30),
-            padding: UiRect::axes(px(8), px(2)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(background),
-        children![(label(text, 15.0), TextColor(color))],
-    )
 }
 
 /// Racine de l'écran.
 #[derive(Component, Debug)]
 struct Root;
 
+/// Conteneur défilant (bandeau et liste).
+#[derive(Component, Debug)]
+struct Scroller;
+
+/// Catégories et lignes, reconstruites quand une touche change.
+#[derive(Component, Debug)]
+struct List;
+
+/// Dialogue ouvert depuis l'écran, fermé avec lui.
+#[derive(Component, Debug)]
+struct ScreenDialog;
+
+/// Icônes des boutons ; en thème sombre, copies claires (`filter: invert(1)` du CSS).
+#[derive(Resource, Debug)]
+struct Icons {
+    edit: Handle<Image>,
+    reset: Handle<Image>,
+    light: Option<(Handle<Image>, Handle<Image>)>,
+}
+
+impl Icons {
+    /// Icônes pour le thème, ou `None` si les copies claires ne sont pas encore prêtes.
+    fn for_theme(&self, theme: ThemeId) -> Option<(Handle<Image>, Handle<Image>)> {
+        match theme {
+            ThemeId::Light => Some((self.edit.clone(), self.reset.clone())),
+            ThemeId::Dark => self.light.clone(),
+        }
+    }
+}
+
+fn load_icons(mut commands: Commands, assets: Res<AssetServer>) {
+    commands.insert_resource(Icons {
+        edit: assets.load("ui/icons/edit_key.png"),
+        reset: assets.load("ui/icons/reset_key.png"),
+        light: None,
+    });
+}
+
+/// Inverse les couleurs d'une image RGBA 8 bits en gardant sa transparence.
+fn inverted(image: &Image) -> Option<Image> {
+    let mut copy = image.clone();
+    let data = copy.data.as_mut()?;
+    if image.texture_descriptor.format.block_copy_size(None) != Some(4) {
+        return None;
+    }
+    for pixel in data.chunks_exact_mut(4) {
+        for channel in &mut pixel[..3] {
+            *channel = 255 - *channel;
+        }
+    }
+    Some(copy)
+}
+
+fn prepare_light_icons(icons: Option<ResMut<Icons>>, mut images: ResMut<Assets<Image>>) {
+    let Some(mut icons) = icons else {
+        return;
+    };
+    if icons.light.is_some() {
+        return;
+    }
+    let (Some(edit), Some(reset)) = (
+        images.get(&icons.edit).and_then(inverted),
+        images.get(&icons.reset).and_then(inverted),
+    ) else {
+        return;
+    };
+    icons.light = Some((images.add(edit), images.add(reset)));
+}
+
+// ---------------------------------------------------------------------------
+// Couleurs propres à l'écran (`keybindings.scss`)
+
+/// Couleur des libellés (`.entry { color }`).
+fn entry_color(theme: ThemeId) -> Color {
+    match theme {
+        ThemeId::Light => Color::srgb_u8(0x88, 0x8c, 0x8f),
+        ThemeId::Dark => Color::srgb_u8(0xc0, 0xc4, 0xc8),
+    }
+}
+
+/// Trait pointillé sous chaque ligne (`border-bottom: 1px dotted #eee`).
+fn entry_border(theme: ThemeId) -> Color {
+    match theme {
+        ThemeId::Light => Color::srgb_u8(0xee, 0xee, 0xee),
+        ThemeId::Dark => Color::srgb_u8(0x88, 0x88, 0x88),
+    }
+}
+
+/// Fond du bandeau d'astuce (`.hint`).
+fn hint_bg(theme: ThemeId) -> Color {
+    match theme {
+        ThemeId::Light => Color::srgb_u8(0xee, 0xee, 0xee),
+        ThemeId::Dark => Color::srgb_u8(0x3e, 0x40, 0x48),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Construction
+
 /// Crée ou retire l'écran selon l'état et l'overlay.
+#[allow(clippy::too_many_arguments)]
 fn sync_screen(
     mut commands: Commands,
     state: Res<State<AppState>>,
     overlay: Res<MenuOverlay>,
     roots: Query<Entity, With<Root>>,
+    dialogs: Query<Entity, With<ScreenDialog>>,
     mut capturing: ResMut<Capturing>,
+    settings: Res<Settings>,
+    ui: UiPalette,
 ) {
     let visible = Screen::Keybindings.visible(*state.get(), *overlay);
     if visible && roots.is_empty() {
         capturing.0 = None;
-        spawn_screen(&mut commands);
+        spawn_screen(&mut commands, ui.get(), settings.theme);
     } else if !visible && !roots.is_empty() {
         capturing.0 = None;
-        for root in &roots {
-            commands.entity(root).despawn();
+        for entity in roots.iter().chain(&dialogs) {
+            commands.entity(entity).try_despawn();
         }
     }
 }
 
-fn spawn_screen(commands: &mut Commands) {
-    commands.spawn((
-        Root,
-        // Opaque et au-dessus du HUD quand l'écran couvre la partie.
-        BackgroundColor(Color::srgb(0.13, 0.13, 0.15)),
-        GlobalZIndex(500),
-        Node {
-            width: percent(100),
-            height: percent(100),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            row_gap: px(10),
-            ..default()
-        },
-        children![
-            label(t("keybindings.title"), 32.0),
-            (
-                label(t("keybindings.hint"), 14.0),
-                TextColor(Color::srgb(0.75, 0.75, 0.8)),
-            ),
-            (
-                List,
-                Node {
-                    width: px(760),
-                    height: px(LIST_HEIGHT),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
-                    overflow: Overflow::scroll_y(),
-                    ..default()
-                },
-                ScrollPosition::default(),
-            ),
-            // Hauteur fixe : l'invite n'a pas à décaler l'écran quand elle apparaît.
-            (
-                Prompt,
-                label("", 18.0),
-                TextColor(Color::srgb(1.0, 0.8, 0.4)),
-                TextLayout::justify(Justify::Center),
-                Node {
-                    height: px(48),
-                    ..default()
-                },
-            ),
-            (
-                Status,
-                label("", 15.0),
-                TextColor(Color::srgb(0.6, 0.9, 0.6)),
-                Node {
-                    height: px(20),
-                    ..default()
-                },
-            ),
-            (
-                Node {
-                    column_gap: px(12),
-                    ..default()
-                },
-                children![
-                    button(
-                        Control::ResetAll,
-                        t("keybindings.resetKeybindings"),
-                        260.0,
-                        true
-                    ),
-                    button(Control::Back, t("mainMenu.back"), 200.0, true),
-                ],
-            ),
-        ],
-    ));
+fn spawn_screen(commands: &mut Commands, palette: &Palette, theme: ThemeId) {
+    commands
+        .spawn((Root, ui_kit::screen_root(palette)))
+        .with_children(|root| {
+            root.spawn(ui_kit::screen_header()).with_children(|header| {
+                header.spawn((Control::Back, ui_kit::back_button()));
+                header.spawn(ui_kit::screen_title(t("keybindings.title"), palette));
+            });
+            root.spawn(ui_kit::screen_panel(palette))
+                .with_children(|panel| {
+                    panel
+                        .spawn((
+                            Scroller,
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                flex_grow: 1.0,
+                                overflow: Overflow::scroll_y(),
+                                ..default()
+                            },
+                            ScaledNode::new(|n, s| n.padding = UiRect::all(s.px(5.0))),
+                            ScrollPosition::default(),
+                        ))
+                        .with_children(|scroller| {
+                            spawn_top_entries(scroller, theme);
+                            scroller.spawn((
+                                List,
+                                Node {
+                                    flex_direction: FlexDirection::Column,
+                                    ..default()
+                                },
+                            ));
+                        });
+                });
+        });
 }
 
+/// Bandeau d'astuce et bouton de réinitialisation (`.topEntries`).
+fn spawn_top_entries(parent: &mut ChildSpawnerCommands, theme: ThemeId) {
+    parent
+        .spawn((
+            Node {
+                align_items: AlignItems::Stretch,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.column_gap = s.px(5.0);
+                n.margin = UiRect::bottom(s.px(10.0));
+            }),
+        ))
+        .with_children(|top| {
+            top.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                ScaledNode::new(|n, s| {
+                    n.padding = UiRect::axes(s.px(10.0), s.px(6.0));
+                    n.border_radius = BorderRadius::all(s.px(RADIUS));
+                }),
+                BackgroundColor(hint_bg(theme)),
+                children![text(t("keybindings.hint"), font::PLAIN, entry_text(theme))],
+            ));
+            top.spawn((
+                Control::ResetAll,
+                styled_button(
+                    ButtonStyle::Blue,
+                    t("keybindings.resetKeybindings"),
+                    font::BUTTON,
+                ),
+            ));
+        });
+}
+
+/// Texte du bandeau, un peu plus foncé que les libellés.
+fn entry_text(theme: ThemeId) -> Color {
+    match theme {
+        ThemeId::Light => Color::srgb_u8(0x66, 0x66, 0x6b),
+        ThemeId::Dark => Color::srgb_u8(0xdd, 0xdd, 0xdd),
+    }
+}
+
+/// Reconstruit la liste quand les touches changent (ou à l'arrivée des icônes claires).
 #[allow(clippy::too_many_arguments)]
 fn refresh(
     mut commands: Commands,
     settings: Res<Settings>,
-    capturing: Res<Capturing>,
+    icons: Option<Res<Icons>>,
     list: Single<Entity, With<List>>,
-    mut prompt: Single<&mut Text, With<Prompt>>,
+    added: Query<(), Added<List>>,
     mut built: Local<bool>,
-    state: Res<State<AppState>>,
+    ui: UiPalette,
 ) {
-    if state.is_changed() {
-        *built = false;
-    }
-    if *built && !settings.is_changed() && !capturing.is_changed() {
+    let Some(icons) = icons else {
+        return;
+    };
+    let fresh = !added.is_empty();
+    if !fresh && *built && !settings.is_changed() && !icons.is_changed() {
         return;
     }
-    *built = true;
-    prompt.0 = match capturing.0 {
-        Some(action) => format!(
-            "{} : {}\n{}",
-            t("dialogs.editKeybinding.title"),
-            action.title(),
-            t("dialogs.editKeybinding.desc")
-        ),
-        None => String::new(),
+    let Some((edit, reset)) = icons.for_theme(settings.theme) else {
+        *built = false;
+        return;
     };
+    *built = true;
+    let palette = ui.get();
+    let theme = settings.theme;
     let overrides = keybindings::parse_overrides(&settings.keybindings);
     commands
         .entity(*list)
         .despawn_children()
         .with_children(|p| {
-            for category in Category::ALL {
+            for section in Section::ALL {
                 p.spawn((
-                    label(
-                        t(&format!("keybindings.categoryLabels.{}", category.id())),
-                        20.0,
+                    text(
+                        upper(t(&format!("keybindings.categoryLabels.{}", section.id()))),
+                        font::HEADING,
+                        palette.heading,
                     ),
-                    Node {
-                        margin: UiRect::top(px(8)),
-                        ..default()
-                    },
+                    Node::default(),
+                    ScaledNode::new(|n, s| {
+                        n.margin = UiRect::new(Val::ZERO, Val::ZERO, s.px(10.0), s.px(10.0));
+                    }),
                 ));
-                for action in Action::all().filter(|a| a.category() == category) {
-                    let changed = overrides.contains_key(&action);
-                    let key = overrides
-                        .get(&action)
-                        .copied()
-                        .unwrap_or_else(|| action.default_key());
-                    let waiting = capturing.0 == Some(action);
-                    row(p, action, key, changed, waiting);
+                for entry in entries(section) {
+                    let (key, changed) = match entry {
+                        Entry::Action(action) => match overrides.get(&action) {
+                            Some(&key) => (keybindings::key_label(key), true),
+                            None => (keybindings::key_label(action.default_key()), false),
+                        },
+                        Entry::Fixed(_, key) => (key.label(), false),
+                    };
+                    spawn_row(p, theme, entry, key, changed, (&edit, &reset));
                 }
             }
         });
 }
 
-/// Ligne « action  touche  [changer] [réinitialiser] » ; une touche changée est en
-/// jaune (`.mapping.changed`).
-fn row(p: &mut ChildSpawnerCommands, action: Action, key: KeyCode, changed: bool, waiting: bool) {
-    p.spawn(Node {
-        column_gap: px(10),
-        align_items: AlignItems::Center,
-        ..default()
-    })
+/// Ligne « libellé — touche — crayon — réinitialiser » (`.entry`).
+fn spawn_row(
+    p: &mut ChildSpawnerCommands,
+    theme: ThemeId,
+    entry: Entry,
+    key: String,
+    changed: bool,
+    (edit, reset): (&Handle<Image>, &Handle<Image>),
+) {
+    p.spawn((
+        Node {
+            align_items: AlignItems::Center,
+            border: UiRect::bottom(px(1)),
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.margin = UiRect::top(s.px(2.0));
+            n.padding = UiRect::top(s.px(2.0));
+            n.column_gap = s.px(4.0);
+        }),
+        BorderColor::all(entry_border(theme)),
+    ))
     .with_children(|row| {
         row.spawn((
-            label(action.title(), 16.0),
+            text(entry.title(), font::TEXT, entry_color(theme)),
             Node {
-                width: px(330),
+                flex_grow: 1.0,
                 ..default()
             },
         ));
-        let (text, color) = if waiting {
-            ("…".to_owned(), Color::srgb(1.0, 0.8, 0.4))
-        } else if changed {
-            (keybindings::key_label(key), Color::srgb(1.0, 0.85, 0.3))
-        } else {
-            (keybindings::key_label(key), Color::WHITE)
-        };
         row.spawn((
-            label(text, 16.0),
-            TextColor(color),
+            text(key, font::TEXT, ui_kit::colors::BLUE),
+            TextLayout::justify(Justify::Center),
             Node {
-                width: px(90),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            TextLayout::justify(Justify::Center),
+            ScaledNode::new(|n, s| n.width = s.px(100.0)),
         ));
-        row.spawn(button(
-            Control::Change(action),
-            t("port.keybindings.change"),
-            130.0,
-            true,
+        let action = match entry {
+            Entry::Action(action) => Some(action),
+            Entry::Fixed(..) => None,
+        };
+        row.spawn(key_button(
+            action.map(Control::Change),
+            edit.clone(),
+            action.is_some(),
         ));
-        row.spawn(button(
-            Control::Reset(action),
-            t("port.keybindings.reset"),
-            150.0,
+        row.spawn(key_button(
+            action.map(Control::Reset),
+            reset.clone(),
             changed,
         ));
     });
 }
+
+/// Bouton-icône d'une ligne : grisé à 10 % s'il est désactivé.
+fn key_button(control: Option<Control>, image: Handle<Image>, enabled: bool) -> impl Bundle {
+    let (rest, hover) = if enabled { (0.9, 1.0) } else { (0.1, 0.1) };
+    let mut color = Color::WHITE;
+    color.set_alpha(rest);
+    (
+        KeyButton { control, enabled },
+        Button,
+        ActivateOnPress,
+        Hovered::default(),
+        HoverFade { rest, hover },
+        ImageNode {
+            image,
+            color,
+            ..default()
+        },
+        Node::default(),
+        // Bouton de 15 px, image centrée (`background: center / 40%` sur une image à
+        // marges transparentes) : 12 px ici donnent la taille des captures.
+        ScaledNode::new(|n, s| {
+            n.width = s.px(15.0);
+            n.height = s.px(15.0);
+            n.padding = UiRect::all(s.px(1.5));
+        }),
+    )
+}
+
+/// Bouton crayon ou réinitialisation ; pose son action et `InteractionDisabled` à
+/// l'ajout.
+#[derive(Component, Debug, Clone, Copy)]
+#[component(on_add = key_button_on_add)]
+struct KeyButton {
+    control: Option<Control>,
+    enabled: bool,
+}
+
+fn key_button_on_add(
+    mut world: bevy::ecs::world::DeferredWorld,
+    ctx: bevy::ecs::lifecycle::HookContext,
+) {
+    let Some(&KeyButton { control, enabled }) = world.get::<KeyButton>(ctx.entity) else {
+        return;
+    };
+    let mut commands = world.commands();
+    let mut entity = commands.entity(ctx.entity);
+    match control {
+        Some(control) if enabled => {
+            entity.insert(control);
+        }
+        _ => {
+            entity.insert(InteractionDisabled);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Actions
 
 /// Enregistre une touche dans les surcharges ; la touche par défaut retire la surcharge.
 fn set_key(settings: &mut Settings, action: Action, key: KeyCode) {
@@ -313,97 +565,191 @@ fn set_key(settings: &mut Settings, action: Action, key: KeyCode) {
     }
 }
 
+/// Ouvre le dialogue « CHANGER LES CONTRÔLES » (`editKeybinding`).
+fn spawn_capture_dialog(commands: &mut Commands, palette: &Palette) -> Entity {
+    let parts = spawn_dialog(
+        commands,
+        palette,
+        DialogSpec::new(t("dialogs.editKeybinding.title"))
+            .text(t("dialogs.editKeybinding.desc"))
+            .closable(false),
+    );
+    commands.entity(parts.root).insert(ScreenDialog);
+    commands.spawn((
+        DialogClose(parts.root),
+        dialog_button(
+            ButtonStyle::Green,
+            t("dialogs.buttons.cancel"),
+            Some(KeyCode::Escape),
+        ),
+        ChildOf(parts.buttons),
+    ));
+    parts.root
+}
+
+/// Confirmation de la réinitialisation (`resetKeybindingsConfirmation`).
+fn spawn_reset_confirmation(commands: &mut Commands, palette: &Palette) {
+    let parts = spawn_confirm_dialog(
+        commands,
+        palette,
+        DialogSpec::new(t("dialogs.resetKeybindingsConfirmation.title"))
+            .text(t("dialogs.resetKeybindingsConfirmation.desc")),
+        ((), t("dialogs.buttons.cancel")),
+        (
+            Control::ConfirmResetAll,
+            t("dialogs.buttons.reset"),
+            ButtonStyle::Red,
+        ),
+    );
+    commands.entity(parts.root).insert(ScreenDialog);
+}
+
+/// Message `keybindingsResetOk` (`showInfo`).
+fn spawn_reset_ok(commands: &mut Commands, palette: &Palette) {
+    let parts = spawn_dialog(
+        commands,
+        palette,
+        DialogSpec::new(t("dialogs.keybindingsResetOk.title"))
+            .text(t("dialogs.keybindingsResetOk.desc"))
+            .closable(false),
+    );
+    commands.entity(parts.root).insert(ScreenDialog);
+    commands.spawn((
+        DialogClose(parts.root),
+        dialog_button(
+            ButtonStyle::Green,
+            t("dialogs.buttons.ok"),
+            Some(KeyCode::Enter),
+        ),
+        ChildOf(parts.buttons),
+    ));
+}
+
 #[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     buttons: Query<&Control>,
+    parents: Query<&ChildOf>,
+    modals: Query<(), With<Modal>>,
     settings: Option<ResMut<Settings>>,
     mut capturing: ResMut<Capturing>,
-    mut status: Query<&mut Text, With<Status>>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
     mut overlay: ResMut<MenuOverlay>,
+    mut commands: Commands,
 ) {
-    let (Ok(&button), Some(mut settings)) = (buttons.get(activate.event_target()), settings) else {
+    let target = activate.event_target();
+    let (Ok(&button), Some(mut settings)) = (buttons.get(target), settings) else {
         return;
     };
-    for mut text in &mut status {
-        text.0.clear();
-    }
+    let palette = ui_kit::palette(settings.theme);
     match button {
-        Control::Change(action) => capturing.0 = Some(action),
+        Control::Change(action) => {
+            if capturing.0.is_none() {
+                let dialog = spawn_capture_dialog(&mut commands, palette);
+                capturing.0 = Some((action, dialog));
+            }
+        }
         Control::Reset(action) => {
-            capturing.0 = None;
             if settings.keybindings.contains_key(action.id()) {
                 settings.keybindings.remove(action.id());
             }
         }
-        Control::ResetAll => {
-            capturing.0 = None;
+        Control::ResetAll => spawn_reset_confirmation(&mut commands, palette),
+        Control::ConfirmResetAll => {
             if !settings.keybindings.is_empty() {
                 settings.keybindings.clear();
             }
-            for mut text in &mut status {
-                text.0 = t("dialogs.keybindingsResetOk.desc");
+            if let Some(dialog) = parents.iter_ancestors(target).find(|&e| modals.contains(e)) {
+                commands.entity(dialog).try_despawn();
             }
+            spawn_reset_ok(&mut commands, palette);
         }
         Control::Back => screen_back(Screen::Keybindings, *state.get(), &mut next, &mut overlay),
     }
 }
 
-/// Pendant la capture, la prochaine touche assignable devient celle de l'action.
-/// Échap annule ; Entrée et les modificateurs sont ignorés, comme dans le JS.
+/// Pendant la capture, la prochaine touche assignable devient celle de l'action et
+/// ferme le dialogue. Échap annule (bouton ANNULER du dialogue) ; Entrée et les touches
+/// que le portage garde fixes sont ignorées.
 fn capture_key(
     mut input: MessageReader<KeyboardInput>,
     mut capturing: ResMut<Capturing>,
     mut settings: ResMut<Settings>,
+    modals: Query<(), With<Modal>>,
+    mut commands: Commands,
 ) {
-    let Some(action) = capturing.0 else {
+    let Some((action, dialog)) = capturing.0 else {
         input.clear();
         return;
     };
+    if !modals.contains(dialog) {
+        // Fermé par ANNULER ou Échap.
+        capturing.0 = None;
+        input.clear();
+        return;
+    }
     for event in input.read() {
         if event.state != ButtonState::Pressed || event.repeat {
             continue;
         }
         if event.key_code == KeyCode::Escape {
             capturing.0 = None;
+            commands.entity(dialog).try_despawn();
             return;
         }
         if is_assignable(event.key_code) {
             set_key(&mut settings, action, event.key_code);
             capturing.0 = None;
+            commands.entity(dialog).try_despawn();
             return;
         }
     }
 }
 
-/// Échap revient aux paramètres, sauf s'il vient d'annuler une capture.
+/// Échap revient aux paramètres. Avec un dialogue ouvert, `ui_kit` garde Échap pour
+/// lui.
 fn back_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
     capturing: Res<Capturing>,
+    modals: Query<(), With<Modal>>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
     mut overlay: ResMut<MenuOverlay>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) && capturing.0.is_none() && !capturing.is_changed() {
+    if keys.just_pressed(KeyCode::Escape)
+        && capturing.0.is_none()
+        && !capturing.is_changed()
+        && modals.is_empty()
+    {
         screen_back(Screen::Keybindings, *state.get(), &mut next, &mut overlay);
     }
 }
 
-fn scroll(mut wheel: MessageReader<MouseWheel>, mut list: Single<&mut ScrollPosition, With<List>>) {
+fn scroll(
+    mut wheel: MessageReader<MouseWheel>,
+    modals: Query<(), With<Modal>>,
+    mut scroller: Single<&mut ScrollPosition, With<Scroller>>,
+) {
     for event in wheel.read() {
+        if !modals.is_empty() {
+            continue;
+        }
         let dy = match event.unit {
             MouseScrollUnit::Line => event.y * LINE_PIXELS,
             MouseScrollUnit::Pixel => event.y,
         };
         // La mise en page ramène la position dans les bornes de la liste.
-        list.y = (list.y - dy).max(0.0);
+        scroller.y = (scroller.y - dy).max(0.0);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    use bevy::ecs::system::RunSystemOnce;
+
     use shapez_sim::building::BuildingKind;
 
     use super::*;
@@ -422,5 +768,142 @@ mod tests {
             keybindings::parse_overrides(&settings.keybindings)[&belt],
             KeyCode::Numpad1
         );
+    }
+
+    /// Chaque action réassignable a sa ligne, une seule fois, dans sa catégorie.
+    #[test]
+    fn every_action_is_listed_once_in_its_category() {
+        let mut seen = HashSet::new();
+        for section in Section::ALL {
+            for entry in entries(section) {
+                if let Entry::Action(action) = entry {
+                    assert_eq!(section, Section::Game(action.category()));
+                    assert!(seen.insert(action), "{} en double", action.id());
+                }
+            }
+        }
+        assert_eq!(seen.len(), Action::all().count());
+    }
+
+    /// L'ordre des lignes suit `KEYMAPPINGS` du JS.
+    #[test]
+    fn rows_follow_the_js_order() {
+        let ids = |section| -> Vec<&'static str> {
+            entries(section)
+                .into_iter()
+                .map(|e| match e {
+                    Entry::Action(a) => a.id(),
+                    Entry::Fixed(id, _) => id,
+                })
+                .collect()
+        };
+        assert_eq!(ids(Section::General), ["confirm", "back"]);
+        assert_eq!(
+            ids(Section::Game(Category::Ingame)),
+            [
+                "menuOpenShop",
+                "menuOpenStats",
+                "exportScreenshot",
+                "switchLayers"
+            ]
+        );
+        assert_eq!(
+            ids(Section::Game(Category::Placement)),
+            [
+                "pipette",
+                "rotateWhilePlacing",
+                "rotateInverseModifier",
+                "cycleBuildingVariants"
+            ]
+        );
+        assert_eq!(
+            ids(Section::Game(Category::MassSelect)),
+            [
+                "massSelectStart",
+                "massSelectSelectMultiple",
+                "massSelectClear",
+                "confirmMassDelete"
+            ]
+        );
+        let buildings = ids(Section::Game(Category::Buildings));
+        assert_eq!(buildings.first(), Some(&"belt"));
+        assert_eq!(buildings.last(), Some(&"transistor"));
+    }
+
+    fn press(app: &mut App, key: KeyCode) {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: key,
+            logical_key: bevy::input::keyboard::Key::Unidentified(
+                bevy::input::keyboard::NativeKey::Unidentified,
+            ),
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+    }
+
+    /// Le dialogue de capture prend la prochaine touche assignable, ignore Entrée et
+    /// les modificateurs, et se ferme ; Échap annule sans rien changer.
+    #[test]
+    fn capture_assigns_the_next_key_and_closes_the_dialog() {
+        let mut app = App::new();
+        app.add_message::<KeyboardInput>()
+            .insert_resource(Settings::default())
+            .init_resource::<Capturing>()
+            .add_systems(Update, capture_key);
+        let open = |app: &mut App| {
+            let dialog = app
+                .world_mut()
+                .run_system_once(|mut commands: Commands| {
+                    spawn_dialog(
+                        &mut commands,
+                        &ui_kit::LIGHT,
+                        DialogSpec::new("").closable(false),
+                    )
+                    .root
+                })
+                .expect("dialogue");
+            app.world_mut().resource_mut::<Capturing>().0 = Some((Action::MenuOpenShop, dialog));
+            dialog
+        };
+
+        let dialog = open(&mut app);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::ShiftLeft);
+        assert!(app.world().get_entity(dialog).is_ok());
+        press(&mut app, KeyCode::KeyK);
+        assert_eq!(
+            app.world().resource::<Settings>().keybindings["menuOpenShop"],
+            "KeyK"
+        );
+        assert_eq!(app.world().resource::<Capturing>().0, None);
+        assert!(app.world().get_entity(dialog).is_err());
+
+        let dialog = open(&mut app);
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(
+            app.world().resource::<Settings>().keybindings["menuOpenShop"],
+            "KeyK"
+        );
+        assert!(app.world().get_entity(dialog).is_err());
+    }
+
+    #[test]
+    fn inverted_icons_keep_alpha() {
+        let image = Image::new_fill(
+            bevy::render::render_resource::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            bevy::render::render_resource::TextureDimension::D2,
+            &[51, 52, 56, 200],
+            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+            default(),
+        );
+        let light = inverted(&image).expect("image RGBA");
+        assert_eq!(light.data.as_deref(), Some(&[204, 203, 199, 200][..]));
     }
 }
