@@ -5248,6 +5248,7 @@ dependencies = [
  "shapez_render_shapes",
  "shapez_save",
  "shapez_sim",
+ "sys-locale",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

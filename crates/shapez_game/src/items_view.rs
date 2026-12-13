@@ -9,19 +9,24 @@
 
 use bevy::prelude::*;
 use shapez_core::{Item, TilePos};
-use shapez_sim::map::CHUNK_SIZE;
+use shapez_sim::map::{CHUNK_SIZE, MapResource};
 
 use crate::{
     AppState,
     buildings_view::ITEM_Z,
     camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
     screenshot::Exporting,
+    settings::Settings,
     shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
+    theme::active,
 };
 
 /// `globalConfig.defaultItemDiameter` (20 px pour une tuile de 32).
 const ITEM_DIAMETER: f32 = TILE_SIZE * 20.0 / 32.0;
+
+/// Cache de l'extracteur : entre les items (6) et les bâtiments (7).
+const MINER_COVER_Z: f32 = ITEM_Z + 0.5;
 
 #[derive(Component, Debug)]
 struct ItemSprite;
@@ -52,32 +57,79 @@ fn draw_items(
     window: Single<&Window>,
     camera: Single<&Transform, (With<MainCamera>, Without<ItemSprite>)>,
     exporting: Option<Res<Exporting>>,
+    settings: Res<Settings>,
 ) {
-    let items = if let Some(export) = exporting {
+    let rect = if let Some(export) = exporting {
         let area = &export.area;
         let min = TilePos::new(area.min.x * CHUNK_SIZE, area.min.y * CHUNK_SIZE);
         let max = TilePos::new(area.max.x * CHUNK_SIZE - 1, area.max.y * CHUNK_SIZE - 1);
-        sim.factory.visible_items_in(&sim.buildings, min, max)
+        Some((min, max))
     } else if zoom.is_overview() {
-        Vec::new()
+        None
     } else {
-        let (min, max) = screen_tiles(camera.translation.truncate(), &window, zoom.0);
-        sim.factory.visible_items_in(&sim.buildings, min, max)
+        Some(screen_tiles(camera.translation.truncate(), &window, zoom.0))
     };
-    for (i, visible) in items.iter().enumerate() {
-        let (image, diameter) = match visible.item {
-            Item::Shape(id) => (
+    let items = rect.map_or_else(Vec::new, |(min, max)| {
+        sim.factory.visible_items_in(&sim.buildings, min, max)
+    });
+    // (image, taille, teinte, position) de chaque sprite à montrer.
+    let mut shown: Vec<(Handle<Image>, f32, Color, Vec3)> = Vec::new();
+    let mut item_image = |item: Item| -> Option<(Handle<Image>, f32)> {
+        match item {
+            Item::Shape(id) => Some((
                 textures.get_or_render(*sim.registry.get(id), &mut images),
                 ITEM_DIAMETER,
-            ),
-            Item::Color(c) => (
+            )),
+            Item::Color(c) => Some((
                 textures.get_or_render_color(c, &mut images),
                 ITEM_DIAMETER * COLOR_ITEM_SCALE,
-            ),
-            Item::Bool(_) => continue,
-        };
+            )),
+            Item::Bool(_) => None,
+        }
+    };
+    for visible in &items {
+        if let Some((image, size)) = item_image(visible.item) {
+            let at = tile_to_world(visible.x, visible.y).extend(ITEM_Z);
+            shown.push((image, size, Color::WHITE, at));
+        }
+    }
+    // `MinerSystem.drawChunk` : par-dessus l'item qui sort, un carré de la couleur du
+    // gisement (3 px de marge) et l'item extrait cachent l'animation à l'intérieur de
+    // l'extracteur ; seule la partie qui dépasse du bâtiment reste visible.
+    if let Some((min, max)) = rect {
+        let theme = active(&settings);
+        for (id, item) in sim.factory.mined_items() {
+            let Some(b) = sim.buildings.get(id) else {
+                continue;
+            };
+            let o = b.origin;
+            if o.x < min.x || o.y < min.y || o.x > max.x || o.y > max.y {
+                continue;
+            }
+            let Some((image, size)) = item_image(item) else {
+                continue;
+            };
+            let [r, g, bl] = match item {
+                Item::Color(c) => theme.resource_color(MapResource::Color(c)),
+                _ => theme.resources[0],
+            };
+            let center = tile_to_world(o.x as f32 + 0.5, o.y as f32 + 0.5);
+            shown.push((
+                Handle::default(),
+                TILE_SIZE - 6.0,
+                Color::srgb_u8(r, g, bl),
+                center.extend(MINER_COVER_Z),
+            ));
+            shown.push((
+                image,
+                size,
+                Color::WHITE,
+                center.extend(MINER_COVER_Z + 0.01),
+            ));
+        }
+    }
+    for (i, (image, diameter, color, translation)) in shown.iter().cloned().enumerate() {
         let size = Some(Vec2::splat(diameter));
-        let translation = tile_to_world(visible.x, visible.y).extend(ITEM_Z);
         if let Some(&entity) = pool.0.get(i)
             && let Ok((mut sprite, mut transform, mut visibility)) = sprites.get_mut(entity)
         {
@@ -86,6 +138,9 @@ fn draw_items(
             }
             if sprite.custom_size != size {
                 sprite.custom_size = size;
+            }
+            if sprite.color != color {
+                sprite.color = color;
             }
             transform.translation = translation;
             *visibility = Visibility::Inherited;
@@ -96,6 +151,7 @@ fn draw_items(
                     Sprite {
                         image,
                         custom_size: size,
+                        color,
                         ..default()
                     },
                     Transform::from_translation(translation),
@@ -109,7 +165,7 @@ fn draw_items(
             }
         }
     }
-    for &entity in pool.0.iter().skip(items.len()) {
+    for &entity in pool.0.iter().skip(shown.len()) {
         if let Ok((_, _, mut visibility)) = sprites.get_mut(entity) {
             *visibility = Visibility::Hidden;
         }

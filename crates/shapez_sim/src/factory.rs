@@ -1301,6 +1301,13 @@ impl Factory {
         belts + ejectors + processors + tunnels + miners + storages + filters
     }
 
+    /// Extracteurs qui ont déjà extrait, avec leur item (`MinerComponent.cachedMinedItem`).
+    pub fn mined_items(&self) -> impl Iterator<Item = (BuildingId, Item)> + '_ {
+        self.miners
+            .iter()
+            .filter_map(|(id, m)| Some((id, m.mined?)))
+    }
+
     /// Items visibles sur les convoyeurs et en sortie de bâtiment, dans toute l'usine
     /// (`BeltPath.draw` et `ItemEjectorSystem.drawChunk`).
     pub fn visible_items(&self, buildings: &Buildings) -> Vec<VisibleItem> {

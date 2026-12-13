@@ -320,6 +320,7 @@ fn indicator(connected: bool, pos: Vec2) -> Part {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sync_overlays(
     mut commands: Commands,
     sim: Res<Sim>,
@@ -328,9 +329,14 @@ fn sync_overlays(
     mut images: ResMut<Assets<Image>>,
     zoom: Res<Zoom>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
+    alive: Query<(), With<OverlayPart>>,
 ) {
     let mut wanted = wanted_parts(&sim);
     shown.retain(|key, (entity, part)| {
+        // Parties supprimées en quittant la partie : à recréer au retour.
+        if !alive.contains(*entity) {
+            return false;
+        }
         let keep = wanted.get(key) == Some(part);
         if keep {
             wanted.remove(key);

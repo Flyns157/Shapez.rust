@@ -37,6 +37,8 @@ port:
         noSaveFolder: pas de dossier de sauvegardes
         loadFailed: "Impossible de charger <name> : <error>"
         deleteFailed: "Impossible de supprimer <name> : <error>"
+    assets:
+        missing: "Fichiers du jeu manquants (<list>) : relancez cargo xtask import-assets"
     time:
         minutes: <minutes> min
         hoursMinutes: <hours> h <minutes> min
