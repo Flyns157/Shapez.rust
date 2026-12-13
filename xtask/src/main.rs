@@ -18,8 +18,13 @@ const ASSETS: &[(&str, &str)] = &[
     ("res_raw/sprites", "sprites"),
     ("res_raw/sounds/sfx", "sounds/sfx"),
     ("res/fonts", "fonts"),
+    ("res/ui/building_icons", "ui/building_icons"),
+    ("res/ui/icons", "ui/icons"),
     ("translations", "i18n"),
 ];
+
+/// Fichiers isolés de l'interface, copiés après les dossiers de [`ASSETS`].
+const UI_FILES: &[(&str, &str)] = &[("res/ui/locked_building.png", "ui/locked_building.png")];
 
 /// Les musiques pèsent ~185 Mo : importées seulement sur demande.
 const MUSIC: (&str, &str) = ("res_raw/sounds/music", "sounds/music");
@@ -109,6 +114,15 @@ fn import_assets(with_music: bool, with_fonts: bool) -> io::Result<()> {
         let count = copy_tree(&from, &to)?;
         println!("{src} -> assets/{dst} ({count} fichiers)");
         manifest.push_str(&format!("{src} -> assets/{dst} ({count} fichiers)\n"));
+    }
+    for (src, dst) in UI_FILES {
+        let to = assets.join(dst);
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(repo.join(src), &to)?;
+        println!("{src} -> assets/{dst}");
+        manifest.push_str(&format!("{src} -> assets/{dst}\n"));
     }
     for font in convert_fonts(&assets.join("fonts"))? {
         println!("{font}");

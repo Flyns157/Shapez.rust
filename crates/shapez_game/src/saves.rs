@@ -105,16 +105,23 @@ fn autosave(
 }
 
 /// Écriture synchrone : l'application ou la partie se ferme juste après.
-fn save_now(saves: &Saves, sim: &Sim, current: Option<&CurrentSave>) {
+/// Renvoie `true` si la partie a été écrite.
+pub(crate) fn save_now(saves: &Saves, sim: &Sim, current: Option<&CurrentSave>) -> bool {
     let (Some(dir), Some(current)) = (&saves.0, current) else {
-        return;
+        return false;
     };
     match snapshot(sim).and_then(|bytes| dir.write(&current.0, &bytes).map_err(|e| e.to_string())) {
-        Ok(()) => info!(
-            "partie sauvegardée dans {}",
-            dir.path_of(&current.0).display()
-        ),
-        Err(e) => error!("sauvegarde de {} impossible : {e}", current.0),
+        Ok(()) => {
+            info!(
+                "partie sauvegardée dans {}",
+                dir.path_of(&current.0).display()
+            );
+            true
+        }
+        Err(e) => {
+            error!("sauvegarde de {} impossible : {e}", current.0);
+            false
+        }
     }
 }
 
