@@ -14,16 +14,17 @@ use crate::{
     camera::Zoom,
     editing_ui::Editor,
     hud_scale::{ScaledFont, ScaledNode},
-    i18n::t,
+    i18n::{t, tf},
     keybindings::{Action, label},
-    menu::{NotificationKind, Notify},
+    menu::{NotificationKind, Notify, notification_bg},
     placement_ui::PlacementState,
     saves::{Saves, save_now},
     settings::Settings,
     shop::OpenPanel,
-    sim::{CurrentSave, Sim},
+    sim::{CurrentSave, GameSpeed, Sim},
     state::MenuOverlay,
     theme::ThemeId,
+    ui_kit::{RADIUS, font},
 };
 
 #[derive(Debug, Default)]
@@ -38,7 +39,12 @@ impl Plugin for HudUiPlugin {
         .add_observer(on_menu_button)
         .add_systems(
             Update,
-            (update_key_hints, mouse_icon_fallback, update_game_menu)
+            (
+                update_key_hints,
+                mouse_icon_fallback,
+                update_game_menu,
+                update_speed_badge,
+            )
                 .run_if(in_state(AppState::InGame)),
         );
     }
@@ -398,6 +404,37 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
             }),
         ))
         .with_children(|root| {
+            // Vitesse de jeu, à gauche des boutons : absente du JS (pas d'accélération
+            // dans le jeu d'origine), masquée à x1.
+            root.spawn((
+                SpeedBadge,
+                Pickable::IGNORE,
+                Node {
+                    display: Display::None,
+                    align_self: AlignSelf::Center,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                ScaledNode::new(|n, s| {
+                    n.height = s.px(20.0);
+                    n.padding = UiRect::horizontal(s.px(7.0));
+                    n.margin = UiRect::right(s.px(2.0));
+                    n.border_radius = BorderRadius::all(s.px(RADIUS));
+                }),
+                BackgroundColor(notification_bg(ThemeId::Light)),
+            ))
+            .with_child((
+                Text::default(),
+                TextFont {
+                    weight: FontWeight::BOLD,
+                    ..default()
+                },
+                ScaledFont(font::SMALL),
+                TextColor(Color::WHITE),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ));
             for button in MenuButton::ALL {
                 root.spawn((
                     button,
@@ -425,6 +462,48 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 ));
             }
         });
+}
+
+/// Pastille de la vitesse de jeu (Tab : x2, x4 ; Espace : pause).
+#[derive(Component, Debug)]
+struct SpeedBadge;
+
+/// Texte de la pastille ; `None` à vitesse normale, où rien ne s'affiche.
+fn speed_label(speed: u32) -> Option<String> {
+    match speed {
+        1 => None,
+        0 => Some(t("port.hud.paused")),
+        n => Some(tf("port.hud.speed", &[("speed", &n.to_string())])),
+    }
+}
+
+fn update_speed_badge(
+    speed: Res<GameSpeed>,
+    settings: Res<Settings>,
+    mut badges: Query<(&mut Node, &mut BackgroundColor, &Children), With<SpeedBadge>>,
+    mut texts: Query<&mut Text>,
+) {
+    if !speed.is_changed() && !settings.is_changed() {
+        return;
+    }
+    let label = speed_label(speed.0);
+    for (mut node, mut background, children) in &mut badges {
+        let display = if label.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+        background.set_if_neq(BackgroundColor(notification_bg(settings.theme)));
+        if let (Some(label), Some(&child)) = (&label, children.first())
+            && let Ok(mut text) = texts.get_mut(child)
+            && text.0 != *label
+        {
+            text.0.clone_from(label);
+        }
+    }
 }
 
 /// Une amélioration peut être achetée : l'icône du shop s'anime dans le JS.
@@ -525,6 +604,15 @@ fn on_menu_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speed_badge_is_hidden_at_normal_speed() {
+        crate::i18n::tests::use_test_translations();
+        assert_eq!(speed_label(1), None);
+        assert!(speed_label(0).is_some());
+        assert!(speed_label(2).unwrap().contains('2'));
+        assert!(speed_label(4).unwrap().contains('4'));
+    }
 
     #[test]
     fn every_hint_has_a_translation_key_of_the_js() {

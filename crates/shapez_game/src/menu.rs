@@ -119,7 +119,7 @@ fn spawn_hud(mut commands: Commands, mut available: ResMut<AvailableUpgrades>) {
 /// Fond d'une notification : `rgba(#333438, 0.8)`, `rgba(#55595d, 0.8)` en sombre.
 /// Bevy mélange les couleurs en linéaire et non en sRGB comme le navigateur : une
 /// opacité de 0,93 redonne sur la carte le gris obtenu par le CSS avec 0,8.
-fn notification_bg(theme: ThemeId) -> Color {
+pub(crate) fn notification_bg(theme: ThemeId) -> Color {
     const ALPHA: u8 = 237;
     match theme {
         ThemeId::Light => Color::srgba_u8(0x33, 0x34, 0x38, ALPHA),
