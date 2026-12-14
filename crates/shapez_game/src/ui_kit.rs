@@ -716,9 +716,13 @@ pub fn spawn_choice_dialog(
     let parts = spawn_dialog(commands, palette, DialogSpec::new(title));
     let grid = commands
         .spawn((
+            // Une longue liste (langues) défile au lieu de sortir de l'écran.
+            bevy::ui_widgets::ScrollArea,
             Node {
                 display: Display::Grid,
                 grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+                max_height: vh(70),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
             ScaledNode::new(|n, s| {
@@ -1233,7 +1237,7 @@ pub fn enum_button(value: impl Into<String>, palette: &Palette) -> impl Bundle {
             ..default()
         },
         ScaledNode::new(|n, s| {
-            n.min_width = s.px(60.0);
+            n.min_width = s.px(100.0);
             n.padding = UiRect::axes(s.px(6.0), s.px(2.5));
             n.column_gap = s.px(5.0);
             n.border_radius = BorderRadius::all(s.px(3.0));

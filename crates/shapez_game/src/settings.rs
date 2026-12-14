@@ -14,9 +14,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::theme::ThemeId;
 
-/// Pas des boutons de volume.
-pub const VOLUME_STEP: f32 = 0.1;
-
 /// Paramètres enregistrés. Un champ absent du fichier prend sa valeur par défaut.
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -263,12 +260,13 @@ enum_setting! {
     }
 }
 
-/// Volume ramené entre 0 et 1 et arrondi au pas des boutons.
+/// Volume ramené entre 0 et 1 (les curseurs des options sont continus, comme le
+/// `RangeSetting` du JS).
 pub fn clamp_volume(v: f32) -> f32 {
     if v.is_nan() {
         return 1.0;
     }
-    ((v.clamp(0.0, 1.0) / VOLUME_STEP).round() * VOLUME_STEP).clamp(0.0, 1.0)
+    v.clamp(0.0, 1.0)
 }
 
 /// Langue des paramètres au lancement : une autre demande de relancer le jeu.
@@ -366,8 +364,9 @@ mod tests {
     }
 
     #[test]
-    fn volumes_snap_to_the_button_step() {
-        assert_eq!(clamp_volume(0.34), 0.3);
+    fn volumes_stay_between_zero_and_one() {
+        assert_eq!(clamp_volume(0.34), 0.34);
+        assert_eq!(clamp_volume(1.5), 1.0);
         assert_eq!(clamp_volume(-1.0), 0.0);
         assert_eq!(clamp_volume(f32::NAN), 1.0);
         assert!((clamp_volume(0.7) - 0.7).abs() < 1e-6);
