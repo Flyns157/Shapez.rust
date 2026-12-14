@@ -12,7 +12,10 @@ use bevy::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::theme::ThemeId;
+use crate::{
+    camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+    theme::ThemeId,
+};
 
 /// Paramètres enregistrés. Un champ absent du fichier prend sa valeur par défaut.
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,6 +65,9 @@ pub struct Settings {
     pub pick_miner_on_patch: bool,
     /// De 0 à 1.
     pub map_resources_scale: f32,
+    /// Zoom sous lequel la vue carte remplace la vue normale (réglage propre au
+    /// portage ; le JS fixe `mapChunkOverviewMinZoom` à 0,9).
+    pub map_view_zoom: f32,
 }
 
 impl Default for Settings {
@@ -100,6 +106,7 @@ impl Default for Settings {
             display_chunk_borders: false,
             pick_miner_on_patch: true,
             map_resources_scale: 0.5,
+            map_view_zoom: OVERVIEW_ZOOM,
         }
     }
 }
@@ -144,6 +151,11 @@ impl Settings {
             0.5
         } else {
             self.map_resources_scale.clamp(0.0, 1.0)
+        };
+        self.map_view_zoom = if self.map_view_zoom.is_nan() {
+            OVERVIEW_ZOOM
+        } else {
+            self.map_view_zoom.clamp(MIN_ZOOM, MAX_ZOOM)
         };
         self
     }
@@ -341,6 +353,7 @@ mod tests {
             movement_speed: MovementSpeed::ExtremelyFast,
             vignette: false,
             map_resources_scale: 0.8,
+            map_view_zoom: 0.5,
             ..Settings::default()
         };
         settings.save(&path).unwrap();
@@ -353,6 +366,10 @@ mod tests {
         assert_eq!(partial.language, None);
         assert_eq!(partial.autosave_interval, AutosaveInterval::TwoMinutes);
         assert!(partial.vignette);
+        assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
+
+        std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();
+        assert_eq!(Settings::load(&path).map_view_zoom, MAX_ZOOM);
 
         // Identifiants du JS dans le fichier.
         let text = serde_json::to_string(&Settings::default()).unwrap();

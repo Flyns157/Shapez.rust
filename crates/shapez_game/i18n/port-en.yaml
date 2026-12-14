@@ -63,6 +63,9 @@ port:
         off: Off
         hertz: "<amount> Hz"
         labels:
+            mapViewZoom:
+                title: Map view threshold
+                description: "Zoom level below which the normal view switches to the map view. A lower value keeps buildings and items visible further out, but needs more resources. Default: 90%."
             waypointShapes:
                 title: Shapes in marker names
                 description: "Shape codes between braces in a marker name are drawn as the shape, for example {CuCuCuCu} factory. A name that is only a shape code is always drawn as the shape."

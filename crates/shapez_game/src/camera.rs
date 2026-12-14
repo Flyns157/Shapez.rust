@@ -22,7 +22,8 @@ pub const TILE_SIZE: f32 = 32.0;
 /// Bornes du zoom (`minZoomLevel`, `maxZoomLevel`).
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 3.0;
-/// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`).
+/// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`) : valeur par
+/// défaut du réglage `mapViewZoom`.
 pub const OVERVIEW_ZOOM: f32 = 0.9;
 /// Vitesse du déplacement au clavier, en pixels d'écran par seconde.
 const KEYBOARD_SPEED: f32 = 800.0;
@@ -62,19 +63,38 @@ pub fn edge_pan_direction(cursor: Vec2, size: Vec2) -> Vec2 {
     dir
 }
 
-/// Niveau de zoom au sens du JS : 1 = une tuile fait 32 pixels.
+/// Niveau de zoom au sens du JS : 1 = une tuile fait 32 pixels. Le second champ est le
+/// zoom sous lequel on passe en vue d'ensemble, tenu à jour depuis le réglage
+/// `mapViewZoom` ([`Zoom::set_overview_below`]).
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
-pub struct Zoom(pub f32);
+pub struct Zoom(pub f32, f32);
 
 impl Default for Zoom {
     fn default() -> Self {
-        Self(1.0)
+        Self(1.0, OVERVIEW_ZOOM)
     }
 }
 
 impl Zoom {
     pub fn is_overview(self) -> bool {
-        self.0 < OVERVIEW_ZOOM
+        self.0 < self.1
+    }
+
+    /// Zoom sous lequel la vue d'ensemble (vue carte) remplace la vue normale.
+    pub fn overview_below(self) -> f32 {
+        self.1
+    }
+
+    pub fn set_overview_below(&mut self, threshold: f32) {
+        self.1 = threshold;
+    }
+}
+
+/// Applique le réglage `mapViewZoom` au seuil de la vue d'ensemble ; ne touche la
+/// ressource que s'il a changé, pour ne pas la marquer modifiée à chaque image.
+fn sync_overview_threshold(settings: Res<Settings>, mut zoom: ResMut<Zoom>) {
+    if zoom.overview_below() != settings.map_view_zoom {
+        zoom.set_overview_below(settings.map_view_zoom);
     }
 }
 
@@ -129,6 +149,7 @@ impl Plugin for CameraPlugin {
             .init_resource::<LeftDrag>()
             .add_systems(OnEnter(AppState::InGame), reset_camera)
             .add_systems(OnExit(AppState::InGame), reset_camera)
+            .add_systems(Update, sync_overview_threshold.before(CameraSet))
             .add_systems(
                 Update,
                 (

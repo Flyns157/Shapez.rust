@@ -260,7 +260,7 @@ retenue tient en trois points.
 | `AssetsPlugin` | Chargement via `bevy_asset_loader` (collections typées), `GameData` en RON via `bevy_common_assets` |
 | `SimPlugin` | Ressource `SimWorld`, système `FixedUpdate` qui exécute `tick()` × vitesse, file `SimCommand`, diffusion des `SimEvent` en `Message`/`Event` Bevy |
 | `CameraPlugin` | Pan (clavier, glisser, bords), zoom vers le curseur, bornes, inertie (port de `camera.js`) |
-| `MapRenderPlugin` | Sol et ressources par chunk, chunks visibles uniquement, vue d'ensemble sous un zoom de 0,9 |
+| `MapRenderPlugin` | Sol et ressources par chunk, chunks visibles uniquement, vue d'ensemble sous un zoom de 0,9 (réglage « Seuil de la vue carte ») |
 | `BuildingRenderPlugin` | Synchronisation `SimEvent` vers les entités sprites, overlays de processeurs |
 | `ItemRenderPlugin` | Rendu instancié des items sur convoyeurs et dans les éjecteurs (voir §6.3) |
 | `ShapeAtlasPlugin` | Atlas dynamique des formes rastérisées, avec cache LRU |
