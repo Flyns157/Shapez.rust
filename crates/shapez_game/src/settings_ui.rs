@@ -279,6 +279,7 @@ static SETTINGS: &[Def] = {
             UserInterface,
             toggle!(compact_building_info),
         ),
+        def("waypointShapes", UserInterface, toggle!(waypoint_shapes)),
         def(
             "disableCutDeleteWarnings",
             Advanced,
@@ -315,6 +316,18 @@ static SETTINGS: &[Def] = {
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
     ]
 };
+
+/// Réglages propres au portage : leurs textes sont sous `port.settings.labels`.
+const PORT_SETTINGS: &[&str] = &["waypointShapes"];
+
+/// Préfixe des clés de traduction d'un réglage (`<prefix>.title`, `.description`).
+fn label_prefix(id: &str) -> String {
+    if PORT_SETTINGS.contains(&id) {
+        format!("port.settings.labels.{id}")
+    } else {
+        format!("settings.labels.{id}")
+    }
+}
 
 /// Réglages d'une catégorie, avec leur indice dans [`SETTINGS`].
 fn settings_of(category: Category) -> impl Iterator<Item = (usize, &'static Def)> {
@@ -638,11 +651,12 @@ fn spawn_row(
     index: usize,
     def: &Def,
 ) {
+    let prefix = label_prefix(def.id);
     let control = ui_kit::spawn_setting_row(
         list,
         palette,
-        t(&format!("settings.labels.{}.title", def.id)),
-        t(&format!("settings.labels.{}.description", def.id)),
+        t(&format!("{prefix}.title")),
+        t(&format!("{prefix}.description")),
     );
     let mut commands = list.commands();
     match def.kind {
@@ -842,7 +856,8 @@ mod tests {
                 "offerHints",
                 "theme",
                 "vignette",
-                "compactBuildingInfo"
+                "compactBuildingInfo",
+                "waypointShapes"
             ]
         );
         assert_eq!(

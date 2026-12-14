@@ -62,6 +62,10 @@ port:
         on: On
         off: Off
         hertz: "<amount> Hz"
+        labels:
+            waypointShapes:
+                title: Shapes in marker names
+                description: "Shape codes between braces in a marker name are drawn as the shape, for example {CuCuCuCu} factory. A name that is only a shape code is always drawn as the shape."
     gallery:
         title: Shape gallery (Esc = menu)
         cutLeft: cut left

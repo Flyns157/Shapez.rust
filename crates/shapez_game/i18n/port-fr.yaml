@@ -60,6 +60,10 @@ port:
         on: Activé
         off: Désactivé
         hertz: "<amount> Hz"
+        labels:
+            waypointShapes:
+                title: Formes dans le nom des balises
+                description: "Dans le nom d'une balise, un code de forme entre accolades s'affiche comme la forme elle-même, par exemple {CuCuCuCu} usine. Un nom qui n'est qu'un code de forme s'affiche toujours comme une forme."
     gallery:
         title: Galerie des formes (Échap = menu)
         cutLeft: découpe gauche
