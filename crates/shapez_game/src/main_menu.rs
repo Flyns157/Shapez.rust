@@ -258,17 +258,28 @@ fn spawn_menu(
         ))
         .id();
 
-    // Vignette (`&::after` : `vignette-strong.lossless.png`).
+    // Vignette (`&::after` : `vignette-strong.lossless.png`, `center center / cover`) :
+    // rognée plutôt que dessinée à ses proportions au milieu d'un écran plus large.
     commands.spawn((
-        ImageNode::new(assets.load("ui/vignette-strong.png")),
         Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
             height: percent(100),
+            overflow: Overflow::clip(),
             ..default()
         },
         ChildOf(root),
+        children![(
+            ImageNode::new(assets.load("ui/vignette-strong.png"))
+                .with_mode(bevy::ui::widget::NodeImageMode::Stretch),
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            crate::vignette::CoverImage(crate::vignette::STRONG_ASPECT),
+        )],
     ));
 
     // En haut à droite : langue, paramètres, quitter.
