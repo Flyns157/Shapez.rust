@@ -14,7 +14,7 @@ use shapez_core::{ShapeDef, ShapeId};
 use shapez_sim::{
     building::Layer,
     editing::{BLUEPRINT_SHAPE, blueprints_unlocked},
-    marks::{Waypoint, is_valid_label},
+    marks::{LabelPart, Waypoint, is_valid_label},
     upgrades::UpgradeKind,
 };
 
@@ -479,6 +479,39 @@ fn label(text: impl Into<String>, size: f32, color: Color, bold: bool) -> impl B
     )
 }
 
+/// Morceau d'un libellé prêt à afficher : texte, ou image de la forme.
+enum Part {
+    Text(String),
+    Shape(Handle<Image>),
+}
+
+/// Libellés du hub puis des balises : (indice, morceaux, couche). Avec l'option
+/// `waypointShapes`, les codes entre accolades deviennent des formes.
+fn label_entries(
+    sim: &Sim,
+    inline_shapes: bool,
+    textures: &mut ShapeTextures,
+    images: &mut Assets<Image>,
+) -> Vec<(Option<usize>, Vec<Part>, Layer)> {
+    let mut entries = vec![(
+        None,
+        vec![Part::Text(t("ingame.waypoints.hub"))],
+        Layer::Regular,
+    )];
+    entries.extend(sim.marks.waypoints.iter().enumerate().map(|(i, w)| {
+        let parts = w
+            .parts(inline_shapes)
+            .into_iter()
+            .map(|p| match p {
+                LabelPart::Text(text) => Part::Text(text),
+                LabelPart::Shape(d) => Part::Shape(textures.get_or_render(d, images)),
+            })
+            .collect();
+        (Some(i), parts, w.layer)
+    }));
+    entries
+}
+
 /// Icône d'une balise selon sa couche (`waypointSprites`, `.layer--wires`).
 fn waypoint_icon(dir: &str, layer: Layer) -> String {
     match layer {
@@ -506,7 +539,7 @@ fn update_waypoints(
         .iter()
         .map(|w| format!("{}:{:?}", w.label, w.layer))
         .collect();
-    model.push(format!("{color:?}"));
+    model.push(format!("{color:?}:{}", settings.waypoint_shapes));
     let (entity, mut shown) = panel.into_inner();
     if shown.0 == model {
         return;
@@ -514,17 +547,12 @@ fn update_waypoints(
     shown.0 = model;
     let compass: Handle<Image> = assets.load("sprites/misc/waypoint.png");
     let edit: Handle<Image> = assets.load("ui/icons/edit_key.png");
-    // (indice, libellé, forme, couche).
-    let mut entries = vec![(None, t("ingame.waypoints.hub"), None, Layer::Regular)];
-    entries.extend(sim.marks.waypoints.iter().enumerate().map(|(i, w)| {
-        let shape = w.shape().map(|d| textures.get_or_render(d, &mut images));
-        (Some(i), w.label.clone(), shape, w.layer)
-    }));
+    let entries = label_entries(&sim, settings.waypoint_shapes, &mut textures, &mut images);
     commands
         .entity(entity)
         .despawn_children()
         .with_children(|p| {
-            for (index, text, shape, layer) in entries {
+            for (index, parts, layer) in entries {
                 let hub = index.is_none();
                 p.spawn((
                     WaypointButton(index),
@@ -568,20 +596,25 @@ fn update_waypoints(
                         },
                         Pickable::IGNORE,
                     ))
-                    .with_children(|cell| match shape {
-                        Some(shape) => {
-                            cell.spawn((
-                                ImageNode::new(shape).with_color(Color::WHITE.with_alpha(0.7)),
-                                Node::default(),
-                                ScaledNode::new(|n, s| {
-                                    n.width = s.px(15.0);
-                                    n.height = s.px(15.0);
-                                }),
-                                Pickable::IGNORE,
-                            ));
-                        }
-                        None => {
-                            cell.spawn((label(text, 10.0, color, true), Pickable::IGNORE));
+                    .with_children(|cell| {
+                        for part in parts {
+                            match part {
+                                Part::Shape(shape) => {
+                                    cell.spawn((
+                                        ImageNode::new(shape)
+                                            .with_color(Color::WHITE.with_alpha(0.7)),
+                                        Node::default(),
+                                        ScaledNode::new(|n, s| {
+                                            n.width = s.px(15.0);
+                                            n.height = s.px(15.0);
+                                        }),
+                                        Pickable::IGNORE,
+                                    ));
+                                }
+                                Part::Text(text) => {
+                                    cell.spawn((label(text, 10.0, color, true), Pickable::IGNORE));
+                                }
+                            }
                         }
                     });
                     if let Some(i) = index {
@@ -629,6 +662,7 @@ fn update_map_labels(
     mut commands: Commands,
     sim: Res<Sim>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     exporting: Option<Res<Exporting>>,
     scale: Res<HudScale>,
     assets: Res<AssetServer>,
@@ -667,17 +701,14 @@ fn update_map_labels(
         .waypoints
         .iter()
         .map(|w| format!("{}:{:?}", w.label, w.layer))
-        .chain(std::iter::once(format!("{s}")))
+        .chain(std::iter::once(format!("{s}:{}", settings.waypoint_shapes)))
         .collect();
     if shown.0 != model {
         shown.0 = model;
-        let mut entries = vec![(None, t("ingame.waypoints.hub"), None, Layer::Regular)];
-        entries.extend(sim.marks.waypoints.iter().enumerate().map(|(i, w)| {
-            let shape = w.shape().map(|d| textures.get_or_render(d, &mut images));
-            (Some(i), w.label.clone(), shape, w.layer)
-        }));
+        let entries = label_entries(&sim, settings.waypoint_shapes, &mut textures, &mut images);
         commands.entity(root).despawn_children().with_children(|p| {
-            for (index, text, shape, layer) in entries {
+            for (index, parts, layer) in entries {
+                let only_shape = matches!(parts.as_slice(), [Part::Shape(_)]);
                 p.spawn((
                     MapLabel(index),
                     Hovered::default(),
@@ -710,32 +741,40 @@ fn update_map_labels(
                         },
                         Pickable::IGNORE,
                     ));
-                    match shape {
-                        Some(shape) => {
-                            // `textWidth = 40` : la forme de 14 px et du vide.
-                            l.spawn((
-                                ImageNode::new(shape),
-                                Node {
-                                    width: Val::Px(14.0 * s),
-                                    height: Val::Px(14.0 * s),
-                                    margin: UiRect::right(Val::Px((40.0 - 14.0 * s).max(0.0))),
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ));
-                        }
-                        None => {
-                            l.spawn((
-                                Text::new(text),
-                                TextFont {
-                                    font_size: bevy::text::FontSize::Px(12.0 * s),
-                                    weight: FontWeight::BOLD,
-                                    ..default()
-                                },
-                                TextColor(Color::BLACK),
-                                TextLayout::no_wrap(),
-                                Pickable::IGNORE,
-                            ));
+                    for part in parts {
+                        match part {
+                            Part::Shape(shape) => {
+                                // Forme seule : `textWidth = 40`, la forme de 14 px et
+                                // du vide.
+                                let margin = if only_shape {
+                                    (40.0 - 14.0 * s).max(0.0)
+                                } else {
+                                    0.0
+                                };
+                                l.spawn((
+                                    ImageNode::new(shape),
+                                    Node {
+                                        width: Val::Px(14.0 * s),
+                                        height: Val::Px(14.0 * s),
+                                        margin: UiRect::right(Val::Px(margin)),
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ));
+                            }
+                            Part::Text(text) => {
+                                l.spawn((
+                                    Text::new(text),
+                                    TextFont {
+                                        font_size: bevy::text::FontSize::Px(12.0 * s),
+                                        weight: FontWeight::BOLD,
+                                        ..default()
+                                    },
+                                    TextColor(Color::BLACK),
+                                    TextLayout::no_wrap(),
+                                    Pickable::IGNORE,
+                                ));
+                            }
                         }
                     }
                 });

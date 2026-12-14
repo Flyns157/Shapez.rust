@@ -27,6 +27,60 @@ impl Waypoint {
     pub fn shape(&self) -> Option<ShapeDef> {
         ShapeDef::from_short_key(&self.label).ok()
     }
+
+    /// Morceaux du libellé à afficher, voir [`label_parts`].
+    pub fn parts(&self, inline_shapes: bool) -> Vec<LabelPart> {
+        label_parts(&self.label, inline_shapes)
+    }
+}
+
+/// Morceau d'un libellé de balise : texte ou forme dessinée.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LabelPart {
+    Text(String),
+    Shape(ShapeDef),
+}
+
+/// Découpe un libellé pour l'affichage. Un libellé qui est entièrement un code de forme
+/// donne la forme (jeu d'origine). Avec `inline_shapes` (option reprise du mod
+/// « Waypoint shapes »), chaque code de forme entre accolades (`{CuCuCuCu} usine`)
+/// devient aussi une forme ; des accolades qui n'entourent pas un code valide restent
+/// du texte.
+pub fn label_parts(label: &str, inline_shapes: bool) -> Vec<LabelPart> {
+    if let Ok(shape) = ShapeDef::from_short_key(label) {
+        return vec![LabelPart::Shape(shape)];
+    }
+    if !inline_shapes {
+        return vec![LabelPart::Text(label.to_owned())];
+    }
+    let mut parts = Vec::new();
+    let mut text = String::new();
+    let mut rest = label;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let shape = after
+            .find('}')
+            .and_then(|close| Some((close, ShapeDef::from_short_key(&after[..close]).ok()?)));
+        match shape {
+            Some((close, shape)) => {
+                text.push_str(&rest[..open]);
+                if !text.is_empty() {
+                    parts.push(LabelPart::Text(std::mem::take(&mut text)));
+                }
+                parts.push(LabelPart::Shape(shape));
+                rest = &after[close + 1..];
+            }
+            None => {
+                text.push_str(&rest[..=open]);
+                rest = after;
+            }
+        }
+    }
+    text.push_str(rest);
+    if !text.is_empty() {
+        parts.push(LabelPart::Text(text));
+    }
+    parts
 }
 
 /// Libellé acceptable (`validator` de `requestSaveMarker`) : non vide et court, ou code
@@ -98,6 +152,28 @@ mod tests {
         assert!(is_valid_label("CuCuCuCu"));
         assert!(waypoint("CuCuCuCu").shape().is_some());
         assert!(waypoint("Usine").shape().is_none());
+    }
+
+    #[test]
+    fn inline_shape_codes_need_the_option() {
+        let cu = || LabelPart::Shape(ShapeDef::from_short_key("CuCuCuCu").unwrap());
+        let text = |t: &str| LabelPart::Text(t.into());
+        assert_eq!(label_parts("CuCuCuCu", false), [cu()]);
+        assert_eq!(label_parts("CuCuCuCu", true), [cu()]);
+        assert_eq!(
+            label_parts("{CuCuCuCu} usine", false),
+            [text("{CuCuCuCu} usine")]
+        );
+        assert_eq!(
+            label_parts("{CuCuCuCu} usine", true),
+            [cu(), text(" usine")]
+        );
+        assert_eq!(
+            label_parts("a {CuCuCuCu}{CuCuCuCu} b", true),
+            [text("a "), cu(), cu(), text(" b")]
+        );
+        assert_eq!(label_parts("{oops} {Cu", true), [text("{oops} {Cu")]);
+        assert_eq!(label_parts("{{CuCuCuCu}", true), [text("{"), cu()]);
     }
 
     #[test]

@@ -42,6 +42,9 @@ pub struct Settings {
     pub offer_hints: bool,
     pub vignette: bool,
     pub compact_building_info: bool,
+    /// Formes dans les noms de balises (`{CuCuCuCu} usine`), option reprise du mod
+    /// « Waypoint shapes » ; absente du jeu d'origine.
+    pub waypoint_shapes: bool,
     pub refresh_rate: RefreshRate,
     pub low_quality_map_resources: bool,
     pub disable_tile_grid: bool,
@@ -83,6 +86,7 @@ impl Default for Settings {
             offer_hints: true,
             vignette: true,
             compact_building_info: false,
+            waypoint_shapes: false,
             refresh_rate: RefreshRate::Hz60,
             low_quality_map_resources: false,
             disable_tile_grid: false,

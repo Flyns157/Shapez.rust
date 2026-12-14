@@ -64,6 +64,9 @@ port:
             mapViewZoom:
                 title: Seuil de la vue carte
                 description: "Niveau de zoom en dessous duquel la vue normale laisse place à la vue carte. Une valeur basse garde plus longtemps les bâtiments et les objets visibles en dézoomant, mais demande plus de ressources. Par défaut : 90 %."
+            waypointShapes:
+                title: Formes dans le nom des balises
+                description: "Dans le nom d'une balise, un code de forme entre accolades s'affiche comme la forme elle-même, par exemple {CuCuCuCu} usine. Un nom qui n'est qu'un code de forme s'affiche toujours comme une forme."
     gallery:
         title: Galerie des formes (Échap = menu)
         cutLeft: découpe gauche
