@@ -123,3 +123,100 @@ port:
         modsUnsupported: "Ce portage en Rust ne prend pas encore en charge les mods : ceux de shapez sont des fichiers JavaScript écrits pour le jeu d’origine."
     # --- L9 info du bâtiment en placement
     buildingInfo: {}
+    # --- Historique : versions de Shapez.rust (`changelog.rs`), de la plus récente à la plus ancienne
+    changelog:
+        saves:
+            title: Sauvegardes du jeu d’origine
+            entries:
+                - "Le menu principal sait importer une sauvegarde : celles de Shapez.rust (.shapezsave) et celles du jeu d’origine (.bin, formats 1006 à 1010), converties au format natif."
+                - "Sont repris les bâtiments, signaux, leviers et stockages, le niveau, les améliorations, le stock du hub, la durée de jeu, les repères et les formes épinglées. Les mods et bâtiments inconnus sont signalés sans bloquer l’import."
+                - "Une sauvegarde peut être exportée au format de Shapez.rust ou à celui du jeu d’origine."
+                - "Le dialogue de langue affiche les noms en écriture non latine même sans les polices Noto."
+                - "La vignette couvre tout l’écran : plus de bandes claires sur les écrans larges."
+                - "Cet historique montre désormais les versions de Shapez.rust au lieu des notes de version du jeu d’origine."
+        menus:
+            title: Menus fidèles à l’original
+            entries:
+                - "Menu principal du jeu d’origine : logo, liste des sauvegardes, renommage, suppression et dialogue de langue (lot L1)."
+                - "Écran des options avec ses onglets Général, Interface, Performances et Avancé, et dialogue de choix défilant (lot L2)."
+                - "Les nouveaux réglages agissent en jeu : vignette, bordures, qualité, défilement, volumes continus… (lot L3)."
+                - "Menu pause : voile, Reprendre, Options, Quitter et compteurs de la partie (lot L5)."
+                - "Améliorations, statistiques (production, arrivage, stock, grille) et dialogue « Couches » en dialogues clairs (lot L6)."
+        menusBase:
+            title: Fondations des menus
+            entries:
+                - "Kit d’interface commun : boutons, dialogues, interrupteurs, curseurs, palettes claire et sombre."
+                - "Échap ouvre le menu pause au lieu de quitter la partie ; la partie s’arrête pendant les menus et dialogues."
+                - "Tous les réglages du jeu d’origine sont enregistrés."
+                - "Écran des contrôles fidèle à l’original, avec réassignation et réinitialisation des touches (lot L4)."
+                - "Fenêtre de fin de niveau et pile de notifications (lot L7)."
+                - "Écrans À propos, Historique et Mods (lot L8)."
+                - "Panneau d’information du bâtiment pendant la pose (lot L9)."
+        logo:
+            title: Logo
+            entries:
+                - "Shapez.rust a son logo : l’icône de shapez en orange Rust, sur la fenêtre du jeu, l’exécutable Windows et la version web."
+        look:
+            title: Rendu et interface comme l’original
+            entries:
+                - "Rendu de la carte rapproché du jeu d’origine : grille sous les chunks, thème clair par défaut, taille des bâtiments, couleurs, inscriptions du hub."
+                - "Clic droit comme l’original : déplacer la carte, supprimer un bâtiment ou tout ce que le curseur traverse."
+                - "Barre des bâtiments en bas, aide des touches, boutons du HUD, repères avec boussole vers le hub, formes épinglées et notifications."
+                - "Corrections de la flèche du hub, des extracteurs, du hub après un retour au menu et du choix de la langue."
+        m10:
+            title: M10 – Performances et distribution
+            entries:
+                - "Benchmarks de la simulation ; un tick n’alloue plus rien."
+                - "Chemins de convoyeurs dormants, câbles mis à jour sans balayer tous les bâtiments, rendu limité à l’écran et bâtiments par chunk visible."
+                - "Version web jouable (cargo xtask web)."
+                - "Archives de distribution (cargo xtask dist) et publication automatique des versions."
+        m9:
+            title: M9 – Traductions, réglages et sons
+            entries:
+                - "Interface traduite dans les 24 langues du jeu d’origine, avec les polices Noto pour les écritures non latines."
+                - "Écran des paramètres, effets sonores et musique."
+                - "Thèmes clair et sombre, aide pour daltoniens."
+                - "Export de la base en image (F3)."
+                - "Réassignation des touches et écran des contrôles."
+                - "Vider les convoyeurs, sous-couches des bâtiments et boîte du signal constant."
+        m8:
+            title: M8 – Couche câbles
+            entries:
+                - "Couche câbles : câbles, leviers, signaux constants et portes logiques."
+                - "Bâtiments câblés : filtre, lecteur, afficheur, stockage, analyseur, comparateur et processeurs virtuels."
+        m7:
+            title: M7 – Confort de construction
+            entries:
+                - "Sélection de zone, copier, couper et coller des plans, annuler et rétablir, repères."
+                - "README : démarrage rapide, guide par plateforme et accessibilité."
+        m6:
+            title: M6 – Sauvegardes
+            entries:
+                - "Format de sauvegarde compressé, vérifié par CRC32, avec migrations."
+                - "Sauvegarde automatique et menu des sauvegardes."
+        m5:
+            title: M5 – Progression
+            entries:
+                - "Améliorations par paliers, mode libre après le niveau 26, statistiques de production et déverrouillage des bâtiments."
+        m4:
+            title: M4 – Simulation jouable
+            entries:
+                - "Convoyeurs identiques au jeu d’origine, extracteurs, tunnels, équilibreurs, processeurs de formes et hub."
+                - "Les 26 niveaux de l’histoire."
+        m3:
+            title: M3 – Placement des bâtiments
+            entries:
+                - "Pose, rotation et suppression des bâtiments sur la carte."
+        m2:
+            title: M2 – Carte et caméra
+            entries:
+                - "Génération de la carte identique au jeu d’origine pour une même graine."
+                - "Caméra : déplacement, zoom vers le curseur et vue d’ensemble."
+        m1:
+            title: M1 – Formes
+            entries:
+                - "Formes, couleurs et leurs opérations, vérifiées contre le code JavaScript d’origine, et dessin des formes."
+        m0:
+            title: M0 – Fondations
+            entries:
+                - "Premiers pas de Shapez.rust : espace de travail Rust et Bevy, simulation à 60 ticks par seconde, import des ressources du jeu d’origine."
