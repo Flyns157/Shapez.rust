@@ -125,3 +125,100 @@ port:
         modsUnsupported: "This Rust port does not support mods yet: shapez mods are JavaScript files written for the original game."
     # --- L9 info du bâtiment en placement
     buildingInfo: {}
+    # --- Changelog: Shapez.rust releases (`changelog.rs`), newest first
+    changelog:
+        saves:
+            title: Original game saves
+            entries:
+                - "The main menu can import a savegame: Shapez.rust ones (.shapezsave) and those of the original game (.bin, formats 1006 to 1010), converted to the native format."
+                - "Buildings, signals, levers and storages, the level, upgrades, hub stock, playtime, markers and pinned shapes are kept. Mods and unknown buildings are reported without blocking the import."
+                - "A savegame can be exported in the Shapez.rust format or in the original game's."
+                - "The language dialog shows names in non-Latin scripts even without the Noto fonts."
+                - "The vignette covers the whole screen: no more light bands on wide screens."
+                - "This changelog now shows the Shapez.rust releases instead of the original game's release notes."
+        menus:
+            title: Menus faithful to the original
+            entries:
+                - "Main menu of the original game: logo, savegame list, rename, delete and language dialog (batch L1)."
+                - "Options screen with its General, User interface, Performance and Advanced tabs, and a scrolling choice dialog (batch L2)."
+                - "The new settings work in game: vignette, borders, quality, scrolling, continuous volumes… (batch L3)."
+                - "Pause menu: dimmed background, Continue, Options, Quit and game counters (batch L5)."
+                - "Upgrades, statistics (production, delivered, stored, grid) and the 'Layers' dialog as light dialogs (batch L6)."
+        menusBase:
+            title: Menu foundations
+            entries:
+                - "Shared UI kit: buttons, dialogs, toggles, sliders, light and dark palettes."
+                - "Escape opens the pause menu instead of leaving the game; the game stops while menus and dialogs are open."
+                - "Every setting of the original game is saved."
+                - "Keybindings screen faithful to the original, with key rebinding and reset (batch L4)."
+                - "Level complete window and notification stack (batch L7)."
+                - "About, Changelog and Mods screens (batch L8)."
+                - "Building info panel while placing (batch L9)."
+        logo:
+            title: Logo
+            entries:
+                - "Shapez.rust has a logo: the shapez icon in Rust orange, on the game window, the Windows executable and the web version."
+        look:
+            title: Rendering and HUD like the original
+            entries:
+                - "Map rendering closer to the original game: grid under the chunks, light theme by default, building size, colors, hub labels."
+                - "Right click like the original: pan the map, delete a building or everything the cursor crosses."
+                - "Building toolbar at the bottom, keybinding hints, HUD buttons, markers with a compass to the hub, pinned shapes and notifications."
+                - "Fixed the hub arrow, extractors, the hub after returning to the menu, and the language choice."
+        m10:
+            title: M10 – Performance and distribution
+            entries:
+                - "Simulation benchmarks; a tick no longer allocates."
+                - "Sleeping belt paths, wires updated without scanning every building, rendering limited to the screen and buildings per visible chunk."
+                - "Playable web version (cargo xtask web)."
+                - "Distribution archives (cargo xtask dist) and automated releases."
+        m9:
+            title: M9 – Translations, settings and sound
+            entries:
+                - "Interface translated into the 24 languages of the original game, with Noto fonts for non-Latin scripts."
+                - "Settings screen, sound effects and music."
+                - "Light and dark themes, colorblind mode."
+                - "Export the base as an image (F3)."
+                - "Key rebinding and keybindings screen."
+                - "Clearing belts, building sub-layers and the constant signal dialog."
+        m8:
+            title: M8 – Wires layer
+            entries:
+                - "Wires layer: wires, levers, constant signals and logic gates."
+                - "Wired buildings: filter, reader, display, storage, analyzer, comparator and virtual processors."
+        m7:
+            title: M7 – Building comfort
+            entries:
+                - "Area selection, copying, cutting and pasting blueprints, undo and redo, markers."
+                - "README: quick start, per-platform guide and accessibility."
+        m6:
+            title: M6 – Savegames
+            entries:
+                - "Compressed savegame format, checked with CRC32, with migrations."
+                - "Autosave and savegame menu."
+        m5:
+            title: M5 – Progression
+            entries:
+                - "Tiered upgrades, freeplay after level 26, production statistics and building unlocks."
+        m4:
+            title: M4 – Playable simulation
+            entries:
+                - "Belts identical to the original game, extractors, tunnels, balancers, shape processors and the hub."
+                - "The 26 story levels."
+        m3:
+            title: M3 – Building placement
+            entries:
+                - "Placing, rotating and deleting buildings on the map."
+        m2:
+            title: M2 – Map and camera
+            entries:
+                - "Map generation identical to the original game for the same seed."
+                - "Camera: panning, zooming towards the cursor and map overview."
+        m1:
+            title: M1 – Shapes
+            entries:
+                - "Shapes, colors and their operations, checked against the original JavaScript code, and shape drawing."
+        m0:
+            title: M0 – Foundations
+            entries:
+                - "First steps of Shapez.rust: Rust and Bevy workspace, simulation at 60 ticks per second, import of the original game's assets."
