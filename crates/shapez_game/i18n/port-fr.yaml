@@ -76,7 +76,15 @@ port:
     # Sections réservées aux lots de reproduction des menus (reference-ui/LOTS.md) :
     # chaque lot remplit la sienne, sans toucher aux autres.
     # --- L1 menu principal
-    mainMenu: {}
+    mainMenu:
+        importText: "Pour importer une sauvegarde, copiez son fichier .<extension> dans le dossier des sauvegardes :<br><br><folder><br><br>Elle apparaîtra dans la liste."
+        exportedTitle: Sauvegarde exportée
+        exportedText: "La sauvegarde a été copiée dans :<br><br><path>"
+        exportFailedTitle: Export impossible
+        exportFailedText: "La sauvegarde n’a pas pu être exportée :<br><br><error>"
+        noExportFolder: aucun dossier de téléchargements trouvé
+        nameTaken: Une sauvegarde nommée « <name> » existe déjà.
+        renameFailed: "La sauvegarde n’a pas pu être renommée :<br><br><error>"
     # --- L2 écran des options
     settingsScreen: {}
     # --- L3 effets des réglages
