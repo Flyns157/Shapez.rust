@@ -1,4 +1,4 @@
-//! Couche wires côté jeu : bascule de couche (E), voile sombre, état des câbles,
+//! Couche wires côté jeu : bascule de couche (E), voile vert, état des câbles,
 //! valeurs des pins, levier (clic) et émetteur constant (clic pour ouvrir sa boîte de
 //! dialogue, voir [`crate::signal_edit`]).
 //! Port de `hud/parts/layer_preview.js`, `lever_toggle.js`, `constant_signal_edit.js`
@@ -6,7 +6,14 @@
 
 use std::collections::HashMap;
 
-use bevy::prelude::*;
+use bevy::{
+    image::{
+        ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
+        ImageSamplerDescriptor,
+    },
+    math::Affine2,
+    prelude::*,
+};
 use shapez_core::Item;
 use shapez_sim::{
     building::{BuildingKind, Layer},
@@ -23,10 +30,12 @@ use crate::{
     keybindings::{Action, just_pressed},
     placement_ui::{PlacementSet, PlacementState},
     screenshot::Exporting,
+    settings::Settings,
     shape_textures::ShapeTextures,
     shop::OpenPanel,
     signal_edit::SignalEdit,
     sim::Sim,
+    theme::active,
 };
 
 /// Couche affichée et éditée (`root.currentLayer`).
@@ -52,8 +61,30 @@ pub struct WiresLayer;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WiresUiSet;
 
+/// Voile de la couche wires (`HUDWiresOverlay.draw`), en deux calques : la teinte
+/// verte posée sur la carte, puis le motif `overlay_tile.png` d'une tuile.
 #[derive(Component, Debug)]
 struct Overlay;
+
+/// Teinte du voile (premier calque).
+#[derive(Component, Debug)]
+struct OverlayTint;
+
+/// Motif du voile (second calque).
+#[derive(Component, Debug)]
+struct OverlayPattern;
+
+/// Côté du voile, en tuiles : de quoi couvrir un écran 8K au zoom le plus faible de
+/// la vue normale, comme la grille des tuiles. Pair, pour que le motif reste calé.
+const OVERLAY_TILES: f32 = 512.0;
+
+/// Couleur posée en mode `overlay` par `HUDWiresOverlay.draw`.
+const OVERLAY_BLEND: [u8; 3] = [50, 200, 150];
+/// Opacité de la teinte qui approche ce mode de fusion (Bevy n'a que le mélange
+/// alpha) : assez pour le vert du jeu d'origine, en laissant voir la carte dessous.
+const TINT_ALPHA: f32 = 0.6;
+/// Remplaçant du motif quand la grille est désactivée (`disableTileGrid`).
+const PATTERN_FLAT: Color = Color::srgba(78.0 / 255.0, 137.0 / 255.0, 125.0 / 255.0, 0.75);
 
 /// Apparence actuelle d'un câble : (conflit, allumé, forme).
 #[derive(Component, Debug, PartialEq, Eq)]
@@ -93,6 +124,7 @@ impl Plugin for WiresUiPlugin {
                 (
                     (apply_visibility, overlay_visibility).chain(),
                     follow_camera,
+                    update_overlay_look,
                     update_wires,
                     update_pin_markers,
                 )
@@ -102,19 +134,122 @@ impl Plugin for WiresUiPlugin {
     }
 }
 
-fn spawn_overlay(mut commands: Commands, layer: Res<ActiveLayer>) {
-    commands.spawn((
-        Overlay,
-        WiresLayer,
-        layer.visibility(),
-        DespawnOnExit(AppState::InGame),
-        Sprite {
-            color: Color::srgba(0.09, 0.11, 0.16, 0.72),
-            custom_size: Some(Vec2::splat(200_000.0)),
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, WIRES_OVERLAY_Z),
-    ));
+/// Résultat du mode de fusion `overlay` du canevas pour une composante.
+fn blend_overlay(base: f32, top: f32) -> f32 {
+    if base < 0.5 {
+        2.0 * base * top
+    } else {
+        1.0 - 2.0 * (1.0 - base) * (1.0 - top)
+    }
+}
+
+/// Teinte qui, posée à `TINT_ALPHA` sur le fond du thème, donne la même couleur que
+/// `rgba(50, 200, 150)` en mode `overlay` sur ce fond.
+fn tint_color(background: Color) -> Color {
+    let base = background.to_srgba();
+    let channel = |b: f32, top: u8| {
+        let target = blend_overlay(b, f32::from(top) / 255.0);
+        (b + (target - b) / TINT_ALPHA).clamp(0.0, 1.0)
+    };
+    Color::srgba(
+        channel(base.red, OVERLAY_BLEND[0]),
+        channel(base.green, OVERLAY_BLEND[1]),
+        channel(base.blue, OVERLAY_BLEND[2]),
+        TINT_ALPHA,
+    )
+}
+
+/// Couleur et texture du motif selon le réglage de la grille.
+fn pattern_look(settings: &Settings, tile: &Handle<Image>) -> (Color, Option<Handle<Image>>) {
+    if settings.disable_tile_grid {
+        (PATTERN_FLAT, None)
+    } else {
+        (Color::WHITE, Some(tile.clone()))
+    }
+}
+
+/// Texture du motif, répétée sur tout le voile.
+#[derive(Resource, Debug)]
+struct OverlayTile(Handle<Image>);
+
+fn spawn_overlay(
+    mut commands: Commands,
+    layer: Res<ActiveLayer>,
+    settings: Res<Settings>,
+    assets: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+) {
+    let tile: Handle<Image> = assets
+        .load_builder()
+        .with_settings(|s: &mut ImageLoaderSettings| {
+            s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                address_mode_u: ImageAddressMode::Repeat,
+                address_mode_v: ImageAddressMode::Repeat,
+                mag_filter: ImageFilterMode::Linear,
+                min_filter: ImageFilterMode::Linear,
+                ..default()
+            });
+        })
+        .load("sprites/wires/overlay_tile.png");
+    let size = OVERLAY_TILES * TILE_SIZE;
+    let quad = meshes.add(Rectangle::new(size, size));
+    let (pattern_color, texture) = pattern_look(&settings, &tile);
+    commands
+        .spawn((
+            Overlay,
+            WiresLayer,
+            layer.visibility(),
+            DespawnOnExit(AppState::InGame),
+            Transform::from_xyz(0.0, 0.0, WIRES_OVERLAY_Z),
+        ))
+        .with_children(|overlay| {
+            overlay.spawn((
+                OverlayTint,
+                Mesh2d(quad.clone()),
+                MeshMaterial2d(materials.add(ColorMaterial::from(tint_color(
+                    active(&settings).background,
+                )))),
+            ));
+            overlay.spawn((
+                OverlayPattern,
+                Mesh2d(quad),
+                MeshMaterial2d(materials.add(ColorMaterial {
+                    color: pattern_color,
+                    texture,
+                    uv_transform: Affine2::from_scale(Vec2::splat(OVERLAY_TILES)),
+                    ..default()
+                })),
+                Transform::from_xyz(0.0, 0.0, 0.5),
+            ));
+        });
+    commands.insert_resource(OverlayTile(tile));
+}
+
+/// Suit le thème et le réglage `disableTileGrid` quand ils changent en partie.
+fn update_overlay_look(
+    settings: Res<Settings>,
+    tile: Res<OverlayTile>,
+    tint: Single<&MeshMaterial2d<ColorMaterial>, With<OverlayTint>>,
+    pattern: Single<&MeshMaterial2d<ColorMaterial>, With<OverlayPattern>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    let tint_wanted = tint_color(active(&settings).background);
+    if let Some(mut m) = materials.get_mut(&tint.0)
+        && m.color != tint_wanted
+    {
+        m.color = tint_wanted;
+    }
+    let (color, texture) = pattern_look(&settings, &tile.0);
+    if let Some(mut m) = materials.get_mut(&pattern.0)
+        && (m.color != color || m.texture != texture)
+    {
+        m.color = color;
+        m.texture = texture;
+    }
 }
 
 /// Touche E (`switchLayers`), une fois les câbles débloqués.
@@ -190,7 +325,7 @@ fn apply_visibility(layer: Res<ActiveLayer>, mut query: Query<&mut Visibility, W
     }
 }
 
-/// Le voile sombre de la couche wires n'est dessiné qu'en vue normale : en vue
+/// Le voile vert de la couche wires n'est dessiné qu'en vue normale : en vue
 /// d'ensemble, `core.js` ne dessine que `map.drawOverlay`, qui a son propre voile.
 fn overlay_visibility(
     layer: Res<ActiveLayer>,
@@ -216,8 +351,10 @@ fn follow_camera(
     camera: Single<&Transform, (With<MainCamera>, Without<Overlay>)>,
     mut overlay: Single<&mut Transform, With<Overlay>>,
 ) {
-    overlay.translation.x = camera.translation.x;
-    overlay.translation.y = camera.translation.y;
+    // Par pas d'une tuile, pour que le motif reste calé sur la grille.
+    let snapped = (camera.translation.truncate() / TILE_SIZE).round() * TILE_SIZE;
+    overlay.translation.x = snapped.x;
+    overlay.translation.y = snapped.y;
 }
 
 /// Sprite et opacité de chaque câble selon son réseau
@@ -330,5 +467,41 @@ fn update_pin_markers(
             ))
             .id();
         shown.insert(key, (entity, value));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::ThemeId;
+
+    fn rgb(color: Color) -> [u8; 3] {
+        let c = color.to_srgba();
+        [c.red, c.green, c.blue].map(|v| (v * 255.0).round() as u8)
+    }
+
+    /// La teinte posée sur le fond doit donner le vert du mode `overlay` du JS :
+    /// (24, 99, 83) sur le fond sombre, (224, 248, 244) sur le fond clair.
+    #[test]
+    fn tint_matches_canvas_overlay_on_theme_background() {
+        for (theme, expected) in [
+            (ThemeId::Dark, [24, 99, 83]),
+            (ThemeId::Light, [224, 248, 244]),
+        ] {
+            let background = theme.colors().background;
+            let tint = tint_color(background).to_srgba();
+            let base = background.to_srgba();
+            let mixed = Color::srgb(
+                base.red + (tint.red - base.red) * tint.alpha,
+                base.green + (tint.green - base.green) * tint.alpha,
+                base.blue + (tint.blue - base.blue) * tint.alpha,
+            );
+            for (got, want) in rgb(mixed).into_iter().zip(expected) {
+                assert!(
+                    got.abs_diff(want) <= 2,
+                    "{theme:?}: {got} au lieu de {want}"
+                );
+            }
+        }
     }
 }
