@@ -8,9 +8,7 @@
 //! quittant `AppState::InGame`.
 
 use bevy::{
-    asset::RenderAssetUsages,
-    prelude::*,
-    render::render_resource::TextureFormat,
+    asset::RenderAssetUsages, prelude::*, render::render_resource::TextureFormat,
     ui_widgets::Activate,
 };
 use shapez_sim::{SimWorld, building::BuildingKind, units};
@@ -344,10 +342,7 @@ impl PauseStats {
         match stat {
             Stat::Belts => format_big_number_full(self.belts as u64, &divider),
             Stat::Buildings => format_big_number_full(self.buildings as u64, &divider),
-            Stat::Playtime => tf(
-                "global.time.xMinutes",
-                &[("x", &self.minutes.to_string())],
-            ),
+            Stat::Playtime => tf("global.time.xMinutes", &[("x", &self.minutes.to_string())]),
         }
     }
 }
