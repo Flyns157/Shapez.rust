@@ -15,6 +15,8 @@ port:
         help: <pipette> = pipette, X/right click = delete, Ctrl+drag = select, Ctrl+Z/Y = undo/redo, Ctrl+V = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
         fps: "FPS: <fps> (<ms> ms)"
+        speed: Speed x<speed>
+        paused: Paused
     notify:
         screenshotStarted: "Exporting the base…"
         screenshotSaved: "Base exported: <path>"

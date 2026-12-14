@@ -13,6 +13,8 @@ port:
         help: <pipette> = pipette, X/clic droit = supprimer, Ctrl+glisser = sélectionner, Ctrl+Z/Y = annuler/rétablir, Ctrl+V = coller, <createMarker> = repère, <menuOpenShop> = améliorations, <menuOpenStats> = statistiques, <exportScreenshot> = exporter la base
         helpWires: ", <switchLayers> = couche câbles"
         fps: "IPS : <fps> (<ms> ms)"
+        speed: Vitesse x<speed>
+        paused: En pause
     notify:
         screenshotStarted: "Export de la base en cours…"
         screenshotSaved: "Base exportée : <path>"
