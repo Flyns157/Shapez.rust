@@ -1,28 +1,37 @@
-//! Panneaux du HUD : améliorations (F, port de `hud/parts/shop.js`) et
-//! statistiques (G, `hud/parts/statistics.js`).
+//! Dialogue des améliorations (F, port de `hud/parts/shop.js` et `ingame_hud/shop.scss`),
+//! et ouverture des panneaux de la partie (améliorations, statistiques).
 //!
-//! Chaque panneau calcule un petit modèle à chaque image et ne reconstruit ses nœuds
-//! que lorsque ce modèle change.
+//! Le dialogue est un [`ui_kit`](crate::ui_kit) modal : une carte par famille
+//! d'améliorations, avec le palier en chiffres romains, le gain de vitesse, chaque
+//! forme requise (épingle, bouton « i » vers le dialogue des couches, barre de
+//! progression) et le bouton AMÉLIORER. La carte n'est reconstruite que lorsque sa
+//! structure change (palier, épingles, achat possible) ; les compteurs et les barres
+//! suivent le stock à chaque image.
 
 use bevy::{
+    picking::hover::Hovered,
     prelude::*,
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
-use shapez_core::ShapeId;
-use shapez_sim::{
-    analytics::{DataSource, SLICE_SECONDS},
-    placement::SimCommand,
-    units::IMPROVEMENT_ONE,
-    upgrades::UpgradeKind,
-};
+use shapez_core::ShapeDef;
+use shapez_sim::{placement::SimCommand, units::IMPROVEMENT_ONE, upgrades::UpgradeKind};
 
 use crate::{
     AppState,
     camera::CameraSet,
-    i18n::{decimal, t, tf, upgrade_name},
-    keybindings::{Action, just_pressed, tk},
+    hud_scale::ScaledNode,
+    i18n::{format_big_number, t, tf, upgrade_name},
+    keybindings::{Action, just_pressed},
+    settings::Settings,
     shape_textures::ShapeTextures,
+    shape_viewer::ViewShapeDetails,
     sim::Sim,
+    state::MenuOverlay,
+    theme::ThemeId,
+    ui_kit::{
+        ButtonStyle, DialogDismissed, DialogSpec, HoverFade, InGameDialog, Modal, RADIUS,
+        UiPalette, colors, font, spawn_dialog, styled_button, text, upper,
+    },
 };
 
 /// Panneaux ouverts. Un seul à la fois, comme dans le JS.
@@ -38,41 +47,22 @@ impl OpenPanel {
     pub fn is_open(self) -> bool {
         self != Self::None
     }
-}
 
-/// Source affichée par le panneau des statistiques.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
-struct StatsSource(DataSource);
-
-impl Default for StatsSource {
-    fn default() -> Self {
-        Self(DataSource::Produced)
+    /// Touche du panneau : ouvre, ferme, ou passe d'un panneau à l'autre.
+    fn toggle(&mut self, panel: Self) {
+        *self = if *self == panel { Self::None } else { panel };
     }
 }
 
-#[derive(Component, Debug)]
-struct ShopPanel;
-
-#[derive(Component, Debug)]
-struct StatsPanel;
-
-#[derive(Component, Debug, Clone, Copy)]
-struct BuyButton(UpgradeKind);
-
-#[derive(Component, Debug, Clone, Copy)]
-struct SourceButton(DataSource);
-
-/// Icône d'une forme requise : un clic l'épingle ou la désépingle.
-#[derive(Component, Debug, Clone)]
-struct PinButton(&'static str);
-
-/// Modèle affiché, pour ne reconstruire qu'en cas de changement.
-#[derive(Component, Debug, Default, PartialEq)]
-struct Shown(Vec<String>);
-
-/// Touches F, G et Echap des panneaux.
+/// Touches F et G quand aucun panneau n'est ouvert (les entrées de la partie sont
+/// permises). Panneau ouvert, c'est [`panel_keys_open`] qui les traite.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PanelKeys;
+
+/// Racine (voile) d'un dialogue de panneau : le fermer par la croix ou Échap remet
+/// [`OpenPanel`] à `None`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PanelDialog(pub OpenPanel);
 
 #[derive(Debug, Default)]
 pub struct PanelsPlugin;
@@ -80,18 +70,18 @@ pub struct PanelsPlugin;
 impl Plugin for PanelsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<OpenPanel>()
-            .init_resource::<StatsSource>()
-            .add_systems(OnEnter(AppState::InGame), spawn_panels)
             .add_systems(OnExit(AppState::InGame), |mut open: ResMut<OpenPanel>| {
                 *open = OpenPanel::None;
             })
             .add_observer(on_activate)
+            .add_observer(on_dismissed)
             .add_systems(
                 Update,
                 (
                     panel_keys.in_set(PanelKeys).before(CameraSet),
-                    update_shop,
-                    update_stats,
+                    panel_keys_open.after(PanelKeys),
+                    sync_shop,
+                    update_counts,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -126,405 +116,648 @@ pub fn roman(mut n: usize) -> String {
     s
 }
 
+/// Multiplicateur de vitesse à deux décimales (`toFixed(2)` du JS, sans séparateur
+/// traduit).
 fn multiplier(improvement: u64) -> String {
-    format!(
-        "x{}",
-        decimal(improvement as f64 / IMPROVEMENT_ONE as f64, 2)
-    )
+    format!("{:.2}", improvement as f64 / IMPROVEMENT_ONE as f64)
 }
 
-fn panel_node() -> Node {
-    Node {
-        position_type: PositionType::Absolute,
-        top: px(170),
-        left: percent(15),
-        right: percent(15),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(12),
-        padding: UiRect::all(px(16)),
-        display: Display::None,
-        ..default()
+/// Remplace les caractères absents de la police du jeu (Barlow) que les traductions
+/// utilisent ici : la flèche `→` des descriptions et l'espace fine insécable des
+/// unités (`0.40 ⁄ s`). Le JS les obtient par la police de secours du navigateur.
+pub fn glyph_safe(text: &str) -> String {
+    text.replace('\u{2192}', "->").replace('\u{202F}', "")
+}
+
+/// Fond du badge de palier (`.tier[data-tier]` de `shop.scss`), selon le palier
+/// actuel (0 = « NIVEAU I »).
+pub fn tier_color(level: usize) -> Color {
+    match level {
+        0 => Color::srgb_u8(73, 186, 190),
+        1 => Color::srgb_u8(88, 110, 207),
+        2 => Color::srgb_u8(189, 100, 192),
+        3 => Color::srgb_u8(117, 192, 98),
+        4 => Color::srgb_u8(243, 77, 48),
+        5 => Color::srgb_u8(255, 209, 6),
+        6 => Color::srgb_u8(44, 41, 46),
+        _ => colors::GREEN,
     }
 }
 
-fn spawn_panels(mut commands: Commands) {
-    let background = BackgroundColor(Color::srgba(0.08, 0.08, 0.1, 0.94));
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        ShopPanel,
-        Shown::default(),
-        panel_node(),
-        background,
-        GlobalZIndex(10),
-    ));
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        StatsPanel,
-        Shown::default(),
-        panel_node(),
-        background,
-        GlobalZIndex(10),
-    ));
+/// Couleurs propres au dialogue, selon le thème.
+struct ShopColors {
+    card: Color,
+    title: Color,
+    amount_bg: Color,
+    amount_text: Color,
+    progress: Color,
 }
 
-fn panel_keys(
+fn shop_colors(theme: ThemeId) -> ShopColors {
+    match theme {
+        ThemeId::Light => ShopColors {
+            card: Color::srgb_u8(0xee, 0xee, 0xee),
+            title: Color::srgb_u8(0x55, 0x55, 0x5a),
+            amount_bg: Color::srgb_u8(0xe2, 0xe4, 0xe6),
+            amount_text: Color::srgb_u8(0x55, 0x55, 0x5a),
+            progress: Color::srgb_u8(0xbd, 0xbf, 0xca),
+        },
+        // Le JS pose `$darkModeControlsBackground` sur un dialogue plus sombre ; le
+        // dialogue du kit étant plus clair, la carte prend le fond des lignes du kit.
+        ThemeId::Dark => ShopColors {
+            card: crate::ui_kit::DARK.row_bg,
+            title: Color::WHITE,
+            amount_bg: Color::srgb_u8(0x33, 0x34, 0x38),
+            amount_text: Color::WHITE,
+            progress: Color::srgb_u8(0x8c, 0x8d, 0x96),
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Ouverture et fermeture
+
+fn panel_keys(keys: Res<ButtonInput<KeyCode>>, mut open: ResMut<OpenPanel>) {
+    if just_pressed(&keys, Action::MenuOpenShop) {
+        open.toggle(OpenPanel::Shop);
+    } else if just_pressed(&keys, Action::MenuOpenStats) {
+        open.toggle(OpenPanel::Statistics);
+    }
+}
+
+/// Panneau ouvert : son dialogue est modal, donc [`PanelKeys`] ne tourne plus. Ses
+/// touches le referment (ou passent à l'autre panneau), tant qu'aucun dialogue ne
+/// s'est ouvert par-dessus (couches). Échap est traité par le dialogue lui-même.
+fn panel_keys_open(
     keys: Res<ButtonInput<KeyCode>>,
     mut open: ResMut<OpenPanel>,
-    mut shop: Single<&mut Node, (With<ShopPanel>, Without<StatsPanel>)>,
-    mut stats: Single<&mut Node, (With<StatsPanel>, Without<ShopPanel>)>,
+    overlay: Res<MenuOverlay>,
+    panels: Query<(), With<PanelDialog>>,
+    modals: Query<(), With<Modal>>,
 ) {
-    let toggle = |open: &mut OpenPanel, panel| {
-        *open = if *open == panel {
-            OpenPanel::None
-        } else {
-            panel
-        };
-    };
+    if open.is_changed() || !open.is_open() || overlay.is_open() {
+        return;
+    }
+    if panels.is_empty() || modals.iter().count() > 1 {
+        return;
+    }
     if just_pressed(&keys, Action::MenuOpenShop) {
-        toggle(&mut open, OpenPanel::Shop);
+        open.toggle(OpenPanel::Shop);
     } else if just_pressed(&keys, Action::MenuOpenStats) {
-        toggle(&mut open, OpenPanel::Statistics);
-    } else if keys.just_pressed(KeyCode::Escape) && open.is_open() {
+        open.toggle(OpenPanel::Statistics);
+    }
+}
+
+fn on_dismissed(
+    dismissed: On<DialogDismissed>,
+    panels: Query<&PanelDialog>,
+    mut open: ResMut<OpenPanel>,
+) {
+    if let Ok(&PanelDialog(panel)) = panels.get(dismissed.event_target())
+        && *open == panel
+    {
         *open = OpenPanel::None;
     }
-    let display = |visible: bool| {
-        if visible {
-            Display::Flex
-        } else {
-            Display::None
+}
+
+/// Ouvre ou ferme le dialogue du panneau `panel` pour suivre [`OpenPanel`]. Renvoie
+/// la zone de contenu d'un dialogue qui vient d'être ouvert.
+pub fn sync_panel_dialog(
+    commands: &mut Commands,
+    open: OpenPanel,
+    panel: OpenPanel,
+    existing: Option<Entity>,
+    spec: impl FnOnce() -> DialogSpec,
+    palette: &crate::ui_kit::Palette,
+) -> Option<Entity> {
+    match (open == panel, existing) {
+        (true, None) => {
+            let parts = spawn_dialog(commands, palette, spec());
+            commands
+                .entity(parts.root)
+                .insert((PanelDialog(panel), InGameDialog));
+            // Pas de rangée de boutons : elle ne laisserait qu'une marge vide.
+            commands.entity(parts.buttons).insert(Node {
+                display: Display::None,
+                ..default()
+            });
+            Some(parts.content)
         }
-    };
-    let shop_display = display(*open == OpenPanel::Shop);
-    if shop.display != shop_display {
-        shop.display = shop_display;
-    }
-    let stats_display = display(*open == OpenPanel::Statistics);
-    if stats.display != stats_display {
-        stats.display = stats_display;
+        (false, Some(root)) => {
+            commands.entity(root).try_despawn();
+            None
+        }
+        _ => None,
     }
 }
 
-fn on_activate(
-    activate: On<Activate>,
-    buy: Query<&BuyButton>,
-    source_buttons: Query<&SourceButton>,
-    pins: Query<&PinButton>,
-    // Absent hors partie (boutons du menu principal).
-    sim: Option<ResMut<Sim>>,
-    mut source: ResMut<StatsSource>,
-) {
-    let target = activate.event_target();
-    let mut sim = sim;
-    if let Ok(&BuyButton(kind)) = buy.get(target)
-        && let Some(sim) = sim.as_deref_mut()
-    {
-        // Refus silencieux si les formes manquent : le bouton est alors grisé.
-        let _ = sim.apply(SimCommand::UnlockUpgrade(kind));
-    } else if let Ok(&SourceButton(s)) = source_buttons.get(target) {
-        source.0 = s;
-    } else if let Ok(PinButton(key)) = pins.get(target)
-        && let Some(sim) = sim.as_deref_mut()
-    {
-        let def = shapez_core::ShapeDef::from_short_key(key).expect("forme valide");
-        let id = sim.registry.intern(def);
-        sim.marks.toggle_pin(id);
+// ---------------------------------------------------------------------------
+// Dialogue
+
+/// Zone de contenu du dialogue des améliorations.
+#[derive(Component, Debug)]
+struct ShopContent;
+
+/// Carte d'une famille, avec la structure affichée.
+#[derive(Component, Debug, Default, PartialEq)]
+struct ShopCard {
+    kind: Option<UpgradeKind>,
+    shown: Option<CardModel>,
+}
+
+/// Ce qui oblige à reconstruire une carte.
+#[derive(Debug, Clone, PartialEq)]
+struct CardModel {
+    level: usize,
+    /// Pour chaque forme requise : (code court, quantité, épinglée, objectif).
+    requirements: Vec<(&'static str, u64, bool, bool)>,
+    affordable: bool,
+    theme: ThemeId,
+}
+
+#[derive(Component, Debug, Clone, Copy)]
+struct BuyButton(UpgradeKind);
+
+/// Épingle d'une forme requise : un clic l'épingle ou la désépingle.
+#[derive(Component, Debug, Clone, Copy)]
+struct PinButton(ShapeDef);
+
+/// Bouton « i » : ouvre le dialogue des couches.
+#[derive(Component, Debug, Clone, Copy)]
+struct InfoButton(ShapeDef);
+
+/// Texte « 4.2k / 30 » d'une forme requise.
+#[derive(Component, Debug, Clone, Copy)]
+struct AmountLabel {
+    def: ShapeDef,
+    required: u64,
+}
+
+/// Remplissage de la barre de progression d'une forme requise.
+#[derive(Component, Debug, Clone, Copy)]
+struct ProgressFill {
+    def: ShapeDef,
+    required: u64,
+}
+
+fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
+    let hub = &sim.hub;
+    let goal = sim.registry.get(hub.goal().shape).short_key();
+    let requirements = hub
+        .next_tier(kind)
+        .map(|tier| {
+            tier.required
+                .iter()
+                .map(|&(key, amount)| {
+                    let def = ShapeDef::from_short_key(key).expect("forme valide");
+                    let pinned = sim
+                        .registry
+                        .find(&def)
+                        .is_some_and(|id| sim.marks.is_pinned(id));
+                    (key, amount, pinned, key == goal)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    CardModel {
+        level: hub.upgrade_level(kind),
+        requirements,
+        affordable: hub.can_unlock_upgrade(kind, &sim.registry),
+        theme,
     }
 }
 
-fn label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(text),
-        TextFont {
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-        TextColor(color),
-    )
-}
-
-fn icon(handle: Handle<Image>, size: f32) -> impl Bundle {
-    (
-        ImageNode::new(handle),
-        Node {
-            width: px(size),
-            height: px(size),
-            ..default()
-        },
-    )
-}
-
-fn button(marker: impl Bundle, text: impl Into<String>, enabled: bool) -> impl Bundle {
-    let color = if enabled {
-        Color::srgb(0.2, 0.55, 0.3)
-    } else {
-        Color::srgb(0.25, 0.25, 0.28)
-    };
-    (
-        marker,
-        Button,
-        ActivateOnPress,
-        Node {
-            padding: UiRect::axes(px(12), px(6)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(color),
-        children![label(text, 16.0, Color::WHITE)],
-    )
-}
-
-const ENOUGH: Color = Color::srgb(0.5, 0.9, 0.5);
-const MISSING: Color = Color::srgb(0.95, 0.5, 0.45);
-
-fn update_shop(
+#[allow(clippy::too_many_arguments)]
+fn sync_shop(
     mut commands: Commands,
     open: Res<OpenPanel>,
     sim: Res<Sim>,
+    settings: Res<Settings>,
+    ui: UiPalette,
+    assets: Res<AssetServer>,
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
-    panel: Single<(Entity, &mut Shown), With<ShopPanel>>,
+    dialogs: Query<(Entity, &PanelDialog)>,
+    mut cards: Query<(Entity, &mut ShopCard)>,
 ) {
+    let existing = dialogs
+        .iter()
+        .find(|(_, d)| d.0 == OpenPanel::Shop)
+        .map(|(e, _)| e);
+    if let Some(content) = sync_panel_dialog(
+        &mut commands,
+        *open,
+        OpenPanel::Shop,
+        existing,
+        // `.content` : 500 px plus 10 px de marge à droite, et 12 px de bord de carte.
+        || DialogSpec::new(t("ingame.shop.title")).width(500.0 + 10.0 + 24.0),
+        ui.get(),
+    ) {
+        commands.entity(content).insert((
+            ShopContent,
+            ScaledNode::new(|n, s| {
+                n.row_gap = s.px(4.0);
+                n.padding = UiRect::right(s.px(10.0));
+            }),
+        ));
+        for kind in UpgradeKind::ALL {
+            commands.spawn((
+                ShopCard {
+                    kind: Some(kind),
+                    shown: None,
+                },
+                ChildOf(content),
+            ));
+        }
+        return;
+    }
     if *open != OpenPanel::Shop {
         return;
     }
-    // Modèle : niveau et stock de chaque exigence.
-    let hub = &sim.hub;
-    let mut model = Vec::new();
-    for kind in UpgradeKind::ALL {
-        let mut line = format!("{kind:?}:{}", hub.upgrade_level(kind));
-        if let Some(tier) = hub.next_tier(kind) {
-            for &(key, _) in &tier.required {
-                let def = shapez_core::ShapeDef::from_short_key(key).expect("forme valide");
-                let id = sim.registry.find(&def);
-                let have = id.map_or(0, |id| hub.stored(id));
-                let pinned = id.is_some_and(|id| sim.marks.is_pinned(id));
-                line.push_str(&format!(":{have}:{pinned}"));
-            }
+    let theme = settings.theme;
+    for (entity, mut card) in &mut cards {
+        let Some(kind) = card.kind else { continue };
+        let model = card_model(&sim, kind, theme);
+        if card.shown.as_ref() == Some(&model) {
+            continue;
         }
-        model.push(line);
+        card.shown = Some(model.clone());
+        commands.entity(entity).despawn_children();
+        build_card(
+            &mut commands,
+            entity,
+            kind,
+            &model,
+            &sim,
+            &assets,
+            &mut textures,
+            &mut images,
+        );
     }
-    let (entity, mut shown) = panel.into_inner();
-    if shown.0 == model {
-        return;
-    }
-    shown.0 = model;
+}
 
-    let upgrades = hub.upgrades();
-    let current = |kind| match kind {
+#[allow(clippy::too_many_arguments)]
+fn build_card(
+    commands: &mut Commands,
+    card: Entity,
+    kind: UpgradeKind,
+    model: &CardModel,
+    sim: &Sim,
+    assets: &AssetServer,
+    textures: &mut ShapeTextures,
+    images: &mut Assets<Image>,
+) {
+    let c = shop_colors(model.theme);
+    let upgrades = sim.hub.upgrades();
+    let current = match kind {
         UpgradeKind::Belt => upgrades.belt,
         UpgradeKind::Miner => upgrades.miner,
         UpgradeKind::Processors => upgrades.processors,
         UpgradeKind::Painting => upgrades.painting,
     };
-    let mut rows = Vec::new();
-    for kind in UpgradeKind::ALL {
-        let level = hub.upgrade_level(kind);
-        let tier = hub.next_tier(kind);
-        let title = match tier {
-            Some(tier) => tf(
-                "port.shop.tier",
-                &[
-                    ("name", &upgrade_name(kind)),
-                    ("tier", &tf("ingame.shop.tier", &[("x", &roman(level + 1))])),
-                    ("from", &multiplier(current(kind))),
-                    ("to", &multiplier(current(kind) + tier.improvement)),
-                ],
-            ),
-            None => tf(
-                "port.shop.maxTier",
-                &[
-                    ("name", &upgrade_name(kind)),
-                    ("mult", &multiplier(current(kind))),
-                ],
-            ),
-        };
-        let requirements: Vec<(&'static str, Handle<Image>, String, bool)> = tier
-            .map(|tier| {
-                tier.required
-                    .iter()
-                    .map(|&(key, amount)| {
-                        let def = shapez_core::ShapeDef::from_short_key(key).expect("forme valide");
-                        let have = sim.registry.find(&def).map_or(0, |id| hub.stored(id));
-                        let pinned = sim
-                            .registry
-                            .find(&def)
-                            .is_some_and(|id| sim.marks.is_pinned(id));
-                        (
-                            key,
-                            textures.get_or_render(def, &mut images),
-                            if pinned {
-                                format!("{have} / {amount} {}", t("port.shop.pinned"))
-                            } else {
-                                format!("{have} / {amount}")
-                            },
-                            have >= amount,
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        rows.push((
-            kind,
-            title,
-            requirements,
-            hub.can_unlock_upgrade(kind, &sim.registry),
-        ));
-    }
+    let tier = sim.hub.next_tier(kind);
+    let description = match tier {
+        Some(tier) => tf(
+            &format!("shopUpgrades.{}.description", kind.js_id()),
+            &[
+                ("currentMult", &multiplier(current)),
+                ("newMult", &multiplier(current + tier.improvement)),
+            ],
+        ),
+        None => tf(
+            "ingame.shop.maximumLevel",
+            &[("currentMult", &multiplier(current))],
+        ),
+    };
 
-    commands
-        .entity(entity)
-        .despawn_children()
-        .with_children(|p| {
-            p.spawn(label(
-                format!("{} {}", t("ingame.shop.title"), tk("port.shop.help")),
-                22.0,
-                Color::WHITE,
-            ));
-            for (kind, title, requirements, affordable) in rows {
-                p.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
-                    ..default()
-                })
-                .with_children(|row| {
-                    row.spawn(label(title, 18.0, Color::WHITE));
-                    row.spawn(Node {
-                        align_items: AlignItems::Center,
-                        column_gap: px(8),
-                        ..default()
-                    })
-                    .with_children(|line| {
-                        for (key, handle, text, enough) in requirements {
-                            line.spawn((
-                                PinButton(key),
-                                Button,
-                                ActivateOnPress,
-                                icon(handle, 32.0),
-                            ));
-                            line.spawn(label(text, 16.0, if enough { ENOUGH } else { MISSING }));
-                        }
-                        line.spawn(button(
-                            BuyButton(kind),
-                            t("ingame.shop.buttonUnlock"),
-                            affordable,
-                        ));
-                    });
-                });
-            }
-        });
+    // `.upgrade` : grille de deux rangées (titre, puis exigences et bouton).
+    commands.entity(card).insert((
+        Node {
+            flex_direction: FlexDirection::Column,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            // 85 px de contenu plus le rembourrage (`box-sizing: content-box`).
+            n.height = s.px(95.0);
+            n.padding = UiRect::axes(s.px(10.0), s.px(5.0));
+            n.row_gap = s.px(1.0);
+            n.border_radius = BorderRadius::all(s.px(RADIUS));
+        }),
+        BackgroundColor(c.card),
+    ));
+
+    let head = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            ScaledNode::new(|n, s| n.height = s.px(20.0)),
+            ChildOf(card),
+        ))
+        .id();
+    let title = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| n.column_gap = s.px(9.0)),
+            ChildOf(head),
+        ))
+        .id();
+    commands.spawn((
+        Node {
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.min_width = s.px(50.0);
+            n.padding = UiRect::axes(s.px(5.0), s.px(0.0));
+            n.border_radius = BorderRadius::all(s.px(RADIUS));
+        }),
+        BackgroundColor(tier_color(model.level)),
+        children![text(
+            upper(tf("ingame.shop.tier", &[("x", &roman(model.level + 1))])),
+            font::PLAIN,
+            Color::WHITE,
+        )],
+        ChildOf(title),
+    ));
+    commands.spawn((
+        text(upgrade_name(kind), font::PLAIN, c.title),
+        ChildOf(title),
+    ));
+    let description_color = if tier.is_none() {
+        colors::GREEN
+    } else {
+        Color::srgb_u8(0xaa, 0xaa, 0xaa)
+    };
+    commands.spawn((
+        text(glyph_safe(&description), font::PLAIN, description_color),
+        ChildOf(head),
+    ));
+
+    let Some(tier) = tier else {
+        // Niveau maximal : ni exigences ni bouton.
+        return;
+    };
+
+    let body = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            ChildOf(card),
+        ))
+        .id();
+    let requirements = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| n.column_gap = s.px(9.0)),
+            ChildOf(body),
+        ))
+        .id();
+    for (&(key, amount), &(_, _, pinned, is_goal)) in tier.required.iter().zip(&model.requirements)
+    {
+        let def = ShapeDef::from_short_key(key).expect("forme valide");
+        spawn_requirement(
+            commands,
+            requirements,
+            def,
+            amount,
+            pinned,
+            is_goal,
+            &c,
+            assets,
+            textures.get_or_render(def, images),
+        );
+    }
+    let style = if model.affordable {
+        ButtonStyle::Green
+    } else {
+        ButtonStyle::Disabled
+    };
+    commands.spawn((
+        BuyButton(kind),
+        styled_button(style, t("ingame.shop.buttonUnlock"), font::BUTTON * 1.15),
+        ChildOf(body),
+    ));
 }
 
-fn update_stats(
-    mut commands: Commands,
-    open: Res<OpenPanel>,
-    source: Res<StatsSource>,
-    sim: Res<Sim>,
-    mut textures: ResMut<ShapeTextures>,
-    mut images: ResMut<Assets<Image>>,
-    panel: Single<(Entity, &mut Shown), With<StatsPanel>>,
+/// `.requirement` : forme de 40 px, épingle et « i » à droite, barre de progression
+/// dessous ; 70 px de large.
+#[allow(clippy::too_many_arguments)]
+fn spawn_requirement(
+    commands: &mut Commands,
+    parent: Entity,
+    def: ShapeDef,
+    amount: u64,
+    pinned: bool,
+    is_goal: bool,
+    c: &ShopColors,
+    assets: &AssetServer,
+    shape: Handle<Image>,
 ) {
-    if *open != OpenPanel::Statistics {
-        return;
-    }
-    let hub = &sim.hub;
-    let mut entries: Vec<(ShapeId, u64)> = match source.0 {
-        DataSource::Stored => hub.stored_shapes().iter().map(|(&k, &v)| (k, v)).collect(),
-        s => hub.analytics.current_counts(s).into_iter().collect(),
-    };
-    entries.sort_by(|a, b| {
-        b.1.cmp(&a.1).then_with(|| {
-            sim.registry
-                .get(a.0)
-                .short_key()
-                .cmp(&sim.registry.get(b.0).short_key())
-        })
-    });
-    entries.truncate(24);
-    let mut model = vec![format!("{:?}", source.0)];
-    model.extend(entries.iter().map(|(id, n)| format!("{id:?}:{n}")));
-    let (entity, mut shown) = panel.into_inner();
-    if shown.0 == model {
-        return;
-    }
-    shown.0 = model;
-
-    let cells: Vec<(Handle<Image>, String)> = entries
-        .iter()
-        .map(|&(id, n)| {
-            let text = match source.0 {
-                DataSource::Stored => n.to_string(),
-                // Formes sur la dernière tranche de 10 s, ramenées à la minute.
-                _ => tf(
-                    "ingame.statistics.shapesDisplayUnits.minute",
-                    &[("shapes", &(n * 60 / SLICE_SECONDS).to_string())],
-                ),
-            };
-            (
-                textures.get_or_render(*sim.registry.get(id), &mut images),
-                text,
-            )
-        })
-        .collect();
-    let empty = cells.is_empty();
-    let current = source.0;
-
-    commands
-        .entity(entity)
-        .despawn_children()
-        .with_children(|p| {
-            p.spawn(Node {
+    let column = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                column_gap: px(8),
                 ..default()
-            })
-            .with_children(|head| {
-                head.spawn(label(
-                    format!(
-                        "{} {}",
-                        t("ingame.statistics.title"),
-                        tk("port.statistics.help")
-                    ),
-                    22.0,
-                    Color::WHITE,
-                ));
-                for (s, name) in [
-                    (DataSource::Produced, "produced"),
-                    (DataSource::Delivered, "delivered"),
-                    (DataSource::Stored, "stored"),
-                ] {
-                    let name = t(&format!("ingame.statistics.dataSources.{name}.title"));
-                    head.spawn(button(SourceButton(s), name, s == current));
-                }
-            });
-            if empty {
-                p.spawn(label(
-                    t("port.statistics.empty"),
-                    16.0,
-                    Color::srgb(0.7, 0.7, 0.7),
-                ));
-            }
-            p.spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: px(16),
-                row_gap: px(8),
+            },
+            ScaledNode::new(|n, s| n.width = s.px(70.0)),
+            ChildOf(parent),
+        ))
+        .id();
+    commands.spawn((
+        ImageNode::new(shape),
+        Node::default(),
+        ScaledNode::new(|n, s| {
+            n.width = s.px(40.0);
+            n.height = s.px(40.0);
+        }),
+        ChildOf(column),
+    ));
+
+    // Épingle : déjà épinglée → « désépingler » ; objectif courant → repère, inactif.
+    let (icon, rest) = if is_goal {
+        ("ui/icons/current_goal_marker.png", 0.6)
+    } else if pinned {
+        ("ui/icons/unpin_shape.png", 0.6)
+    } else {
+        ("ui/icons/pin.png", 0.6)
+    };
+    let mut pin = commands.spawn((
+        ImageNode::new(assets.load(icon)).with_color(Color::WHITE.with_alpha(rest)),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.width = s.px(12.0);
+            n.height = s.px(12.0);
+            n.top = s.px(2.0);
+            n.right = s.px(2.0);
+        }),
+        ChildOf(column),
+    ));
+    if !is_goal {
+        pin.insert((
+            PinButton(def),
+            Button,
+            ActivateOnPress,
+            Hovered::default(),
+            HoverFade {
+                rest,
+                hover: rest + 0.1,
+            },
+        ));
+    }
+    commands.spawn((
+        InfoButton(def),
+        Button,
+        ActivateOnPress,
+        Hovered::default(),
+        HoverFade {
+            rest: 0.5,
+            hover: 0.6,
+        },
+        ImageNode::new(assets.load("ui/icons/info_button.png"))
+            .with_color(Color::WHITE.with_alpha(0.5)),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.width = s.px(11.0);
+            n.height = s.px(11.0);
+            n.top = s.px(17.0);
+            n.right = s.px(2.5);
+        }),
+        ChildOf(column),
+    ));
+
+    // `.amount` et son `.progressBar`.
+    let bar = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
                 ..default()
-            })
-            .with_children(|grid| {
-                for (handle, text) in cells {
-                    grid.spawn(Node {
-                        width: px(170),
-                        align_items: AlignItems::Center,
-                        column_gap: px(8),
-                        ..default()
-                    })
-                    .with_children(|cell| {
-                        cell.spawn(icon(handle, 36.0));
-                        cell.spawn(label(text, 16.0, Color::WHITE));
-                    });
-                }
-            });
-        });
+            },
+            ScaledNode::new(|n, s| {
+                n.margin = UiRect::top(s.px(4.0));
+                n.min_width = s.px(50.0);
+                n.padding = UiRect::new(s.px(0.0), s.px(0.0), s.px(1.0), s.px(2.0));
+                n.border_radius = BorderRadius::all(s.px(RADIUS));
+            }),
+            BackgroundColor(c.amount_bg),
+            ChildOf(column),
+        ))
+        .id();
+    commands.spawn((
+        ProgressFill {
+            def,
+            required: amount,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            bottom: px(0),
+            width: percent(0),
+            ..default()
+        },
+        ScaledNode::new(|n, s| n.border_radius = BorderRadius::all(s.px(RADIUS))),
+        BackgroundColor(c.progress),
+        ChildOf(bar),
+    ));
+    commands.spawn((
+        AmountLabel {
+            def,
+            required: amount,
+        },
+        text(String::new(), font::SMALL, c.amount_text),
+        ChildOf(bar),
+    ));
+}
+
+/// `renderCountsAndStatus` : compteurs et barres, à chaque image.
+fn update_counts(
+    open: Res<OpenPanel>,
+    sim: Res<Sim>,
+    settings: Res<Settings>,
+    mut labels: Query<(&AmountLabel, &mut Text)>,
+    mut fills: Query<(&ProgressFill, &mut Node, &mut BackgroundColor)>,
+) {
+    if *open != OpenPanel::Shop {
+        return;
+    }
+    let stored = |def: &ShapeDef| sim.registry.find(def).map_or(0, |id| sim.hub.stored(id));
+    for (label, mut text) in &mut labels {
+        let value = format!("{} / {}", big(stored(&label.def)), big(label.required));
+        if text.0 != value {
+            text.0 = value;
+        }
+    }
+    let base = shop_colors(settings.theme).progress;
+    for (fill, mut node, mut background) in &mut fills {
+        let progress = progress(stored(&fill.def), fill.required);
+        let width = percent(progress * 100.0);
+        if node.width != width {
+            node.width = width;
+        }
+        let color = if progress >= 1.0 { colors::GREEN } else { base };
+        if background.0 != color {
+            background.0 = color;
+        }
+    }
+}
+
+/// Part de la quantité requise déjà en stock, plafonnée à 1.
+fn progress(have: u64, required: u64) -> f32 {
+    if required == 0 {
+        1.0
+    } else {
+        (have as f32 / required as f32).min(1.0)
+    }
+}
+
+fn big(n: u64) -> String {
+    format_big_number(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+fn on_activate(
+    activate: On<Activate>,
+    buy: Query<&BuyButton>,
+    pins: Query<&PinButton>,
+    infos: Query<&InfoButton>,
+    // Absent hors partie (boutons du menu principal).
+    sim: Option<ResMut<Sim>>,
+    mut commands: Commands,
+) {
+    let target = activate.event_target();
+    if let Ok(&InfoButton(def)) = infos.get(target) {
+        commands.trigger(ViewShapeDetails(def));
+        return;
+    }
+    let Some(mut sim) = sim else { return };
+    if let Ok(&BuyButton(kind)) = buy.get(target) {
+        // Refus silencieux si les formes manquent : le bouton est alors grisé.
+        let _ = sim.apply(SimCommand::UnlockUpgrade(kind));
+    } else if let Ok(&PinButton(def)) = pins.get(target) {
+        let id = sim.registry.intern(def);
+        sim.marks.toggle_pin(id);
+    }
 }
 
 #[cfg(test)]
@@ -537,5 +770,39 @@ mod tests {
         assert_eq!(roman(4), "IV");
         assert_eq!(roman(14), "XIV");
         assert_eq!(roman(999), "CMXCIX");
+    }
+
+    #[test]
+    fn multiplier_has_two_decimals() {
+        assert_eq!(multiplier(IMPROVEMENT_ONE), "1.00");
+        assert_eq!(multiplier(IMPROVEMENT_ONE * 3 / 2), "1.50");
+    }
+
+    #[test]
+    fn missing_glyphs_are_replaced() {
+        assert_eq!(
+            glyph_safe("×1.00\u{a0}\u{2192}\u{a0}×1.50"),
+            "×1.00\u{a0}->\u{a0}×1.50"
+        );
+        assert_eq!(glyph_safe("0.40\u{202f}\u{2044}\u{202f}s"), "0.40\u{2044}s");
+    }
+
+    #[test]
+    fn progress_is_capped() {
+        assert_eq!(progress(0, 300), 0.0);
+        assert_eq!(progress(150, 300), 0.5);
+        assert_eq!(progress(4200, 30), 1.0);
+        assert_eq!(progress(0, 0), 1.0);
+    }
+
+    #[test]
+    fn panel_keys_toggle_and_switch() {
+        let mut open = OpenPanel::None;
+        open.toggle(OpenPanel::Shop);
+        assert_eq!(open, OpenPanel::Shop);
+        open.toggle(OpenPanel::Statistics);
+        assert_eq!(open, OpenPanel::Statistics);
+        open.toggle(OpenPanel::Statistics);
+        assert_eq!(open, OpenPanel::None);
     }
 }
