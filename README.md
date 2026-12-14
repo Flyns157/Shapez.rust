@@ -251,10 +251,11 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
 | Exporter la base en image | F3 |
+| Afficher ou cacher le compteur d'images par seconde | F4 |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
-rotation, variante, améliorations, statistiques, couche, repère, export, vider et supprimer
-la sélection) se changent dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap,
+rotation, variante, améliorations, statistiques, couche, repère, export, compteur
+d'images, vider et supprimer la sélection) se changent dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap,
 Espace, Tab, les flèches et X restent fixes.
 
 ### 6. Lancer les tests

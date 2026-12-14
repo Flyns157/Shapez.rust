@@ -58,6 +58,7 @@ pub enum Action {
     MenuOpenShop,
     MenuOpenStats,
     ExportScreenshot,
+    ToggleFpsInfo,
     SwitchLayers,
     MapMoveUp,
     MapMoveRight,
@@ -110,6 +111,7 @@ impl Action {
             A::MenuOpenShop,
             A::MenuOpenStats,
             A::ExportScreenshot,
+            A::ToggleFpsInfo,
             A::SwitchLayers,
             A::MapMoveUp,
             A::MapMoveRight,
@@ -133,6 +135,7 @@ impl Action {
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
             Self::ExportScreenshot => "exportScreenshot",
+            Self::ToggleFpsInfo => "toggleFPSInfo",
             Self::SwitchLayers => "switchLayers",
             Self::MapMoveUp => "mapMoveUp",
             Self::MapMoveRight => "mapMoveRight",
@@ -157,6 +160,7 @@ impl Action {
             Self::MenuOpenShop
             | Self::MenuOpenStats
             | Self::ExportScreenshot
+            | Self::ToggleFpsInfo
             | Self::SwitchLayers => Category::Ingame,
             Self::MapMoveUp
             | Self::MapMoveRight
@@ -179,6 +183,7 @@ impl Action {
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
             Self::ExportScreenshot => C::F3,
+            Self::ToggleFpsInfo => C::F4,
             Self::SwitchLayers => C::KeyE,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
@@ -470,7 +475,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 9 + 23 + 5);
+        assert_eq!(seen.len(), 10 + 23 + 5);
     }
 
     #[test]
