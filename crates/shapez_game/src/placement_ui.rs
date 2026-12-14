@@ -22,7 +22,7 @@ use shapez_sim::{
 use crate::{
     AppState,
     buildings_view::building_sprite,
-    camera::{CameraSet, MainCamera, RightDrag, world_to_tile},
+    camera::{CameraSet, MainCamera, RightDrag, Zoom, world_to_tile},
     editing_ui::{EditingSet, Editor},
     i18n::{building_name, t},
     keybindings::{self, Action, just_pressed, tk_with},
@@ -449,7 +449,18 @@ fn place_and_remove(
     mut sim: ResMut<Sim>,
     mut state: ResMut<PlacementState>,
     mut right: ResMut<RightDrag>,
+    zoom: Res<Zoom>,
 ) {
+    // Vue d'ensemble : ni pose ni suppression, et rien en main (`BuildingPlacerLogic`) ;
+    // le clic droit y crée une balise.
+    if zoom.is_overview() {
+        if state.selected.is_some() {
+            state.select(None, settings.rotation_by_building);
+        }
+        state.drag_last = None;
+        *right = RightDrag::Idle;
+        return;
+    }
     // Les clics vont au panneau ouvert ou à l'édition de masse, pas à la carte.
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if panel.is_open() || editor.is_busy() || editor.swallow || ctrl || state.over_ui {

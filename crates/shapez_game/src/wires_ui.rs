@@ -18,10 +18,11 @@ use shapez_sim::{
 use crate::{
     AppState,
     buildings_view::{BuildingView, WIRES_OVERLAY_Z, WIRES_Z, wire_sprite_path},
-    camera::{CameraSet, MainCamera, TILE_SIZE, tile_to_world},
+    camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     editing_ui::{EditingSet, Editor},
     keybindings::{Action, just_pressed},
     placement_ui::PlacementState,
+    screenshot::Exporting,
     shape_textures::ShapeTextures,
     shop::OpenPanel,
     signal_edit::SignalEdit,
@@ -87,7 +88,7 @@ impl Plugin for WiresUiPlugin {
             .add_systems(
                 PostUpdate,
                 (
-                    apply_visibility,
+                    (apply_visibility, overlay_visibility).chain(),
                     follow_camera,
                     update_wires,
                     update_pin_markers,
@@ -185,6 +186,28 @@ fn apply_visibility(layer: Res<ActiveLayer>, mut query: Query<&mut Visibility, W
     }
 }
 
+/// Le voile sombre de la couche wires n'est dessiné qu'en vue normale : en vue
+/// d'ensemble, `core.js` ne dessine que `map.drawOverlay`, qui a son propre voile.
+fn overlay_visibility(
+    layer: Res<ActiveLayer>,
+    zoom: Res<Zoom>,
+    exporting: Option<Res<Exporting>>,
+    mut overlay: Single<&mut Visibility, With<Overlay>>,
+) {
+    let wanted = if is_overview(&zoom, exporting.as_deref()) {
+        Visibility::Hidden
+    } else {
+        layer.visibility()
+    };
+    overlay.set_if_neq(wanted);
+}
+
+/// Vue d'ensemble affichée à la place de la vue normale (un export dessine toujours
+/// la vue normale).
+fn is_overview(zoom: &Zoom, exporting: Option<&Exporting>) -> bool {
+    zoom.is_overview() && exporting.is_none()
+}
+
 fn follow_camera(
     camera: Single<&Transform, (With<MainCamera>, Without<Overlay>)>,
     mut overlay: Single<&mut Transform, With<Overlay>>,
@@ -242,9 +265,12 @@ fn update_pin_markers(
     mut images: ResMut<Assets<Image>>,
     mut shown: Local<HashMap<(BuildingId, usize), (Entity, Item)>>,
     alive: Query<(), With<PinMarker>>,
+    zoom: Res<Zoom>,
+    exporting: Option<Res<Exporting>>,
 ) {
     let mut wanted: HashMap<(BuildingId, usize), (Item, Vec2)> = HashMap::new();
-    if layer.0 == Layer::Wires {
+    // Pas de marqueurs en vue d'ensemble : `WiredPinsSystem.drawChunk` n'y est pas appelé.
+    if layer.0 == Layer::Wires && !is_overview(&zoom, exporting.as_deref()) {
         for (id, building) in sim.buildings.iter() {
             for (k, pin) in building.world_pins().iter().enumerate() {
                 let Some(value) = sim.wiring.pin_value(id, k) else {

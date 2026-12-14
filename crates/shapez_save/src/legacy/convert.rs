@@ -451,11 +451,16 @@ pub fn to_world(data: &Value) -> Result<(SimWorld, Vec<ImportWarning>), ImportEr
                 .and_then(Value::as_f64)
                 .filter(|z| z.is_finite() && *z > 0.0)
                 .unwrap_or(1.0);
+            let layer = match w.get("layer").and_then(Value::as_str) {
+                Some("wires") => Layer::Wires,
+                _ => Layer::Regular,
+            };
             world.marks.waypoints.push(Waypoint {
                 label: label.to_owned(),
                 x: (x / TILE_SIZE) as f32,
                 y: (y / TILE_SIZE) as f32,
                 zoom: zoom as f32,
+                layer,
             });
         }
     }
@@ -557,7 +562,10 @@ pub fn from_world(world: &SimWorld, saved_at_ms: u64) -> Value {
             "label": w.label,
             "center": { "x": f64::from(w.x) * TILE_SIZE, "y": f64::from(w.y) * TILE_SIZE },
             "zoomLevel": w.zoom,
-            "layer": "regular",
+            "layer": match w.layer {
+                Layer::Regular => "regular",
+                Layer::Wires => "wires",
+            },
         })
     }));
     let pinned: Vec<String> = world
