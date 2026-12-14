@@ -187,6 +187,7 @@ impl Plugin for UiKitPlugin {
                 sync_toggles,
                 sync_sliders,
                 cleanup_overlay_dialogs,
+                focus_on_open,
             ),
         )
         .add_observer(on_activate);
@@ -400,6 +401,22 @@ pub fn key_badge(label: impl Into<String>) -> impl Bundle {
 
 // ---------------------------------------------------------------------------
 // Dialogues
+
+/// Champ de saisie qui prend le focus clavier à l'image suivante : le clic qui a ouvert
+/// le dialogue retire le focus en remontant jusqu'à la fenêtre.
+#[derive(Component, Debug)]
+pub struct FocusOnOpen;
+
+fn focus_on_open(
+    mut commands: Commands,
+    fields: Query<Entity, With<FocusOnOpen>>,
+    mut focus: ResMut<bevy::input_focus::InputFocus>,
+) {
+    for field in &fields {
+        focus.set(field, bevy::input_focus::FocusCause::Auto);
+        commands.entity(field).remove::<FocusOnOpen>();
+    }
+}
 
 /// Racine d'un dialogue modal : voile plein écran et carte centrée. Tant qu'il en
 /// existe un, la partie ne reçoit plus d'entrées ([`game_input_allowed`]).

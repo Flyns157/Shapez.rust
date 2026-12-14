@@ -60,6 +60,8 @@ enum When {
     Rotating,
     /// Vue d'ensemble de la carte.
     Overview,
+    /// Rien en main ni sélectionné, hors vue d'ensemble.
+    IdleNotOverview,
     /// Hors vue d'ensemble, sans plan à poser.
     NotOverview,
     /// Des bâtiments sont sélectionnés sur la carte.
@@ -96,13 +98,9 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
     vec![
         ("moveMap", move_mouse, When::Idle),
         ("moveMap", wasd.to_vec(), When::Placing),
-        (
-            "createMarker",
-            vec![K::Key(Action::CreateMarker)],
-            When::Overview,
-        ),
+        ("createMarker", vec![K::RightMouse], When::Overview),
         ("stopPlacement", vec![K::RightMouse], When::Placing),
-        ("delete", vec![K::RightMouse], When::Idle),
+        ("delete", vec![K::RightMouse], When::IdleNotOverview),
         ("pipette", vec![K::Key(Action::Pipette)], When::NotOverview),
         (
             "selectBuildings",
@@ -313,6 +311,7 @@ fn update_key_hints(
                 editor.blueprint.is_some() || state.selected.is_some_and(|k| k.is_rotatable())
             }
             When::Overview => overview && editor.blueprint.is_none(),
+            When::IdleNotOverview => !placing && !selection && !overview,
             When::NotOverview => !overview && editor.blueprint.is_none(),
             When::Selection => selection,
             When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),

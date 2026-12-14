@@ -14,7 +14,7 @@
 
 use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
-    input_focus::{FocusCause, InputFocus, tab_navigation::TabIndex},
+    input_focus::{InputFocus, tab_navigation::TabIndex},
     picking::hover::Hovered,
     prelude::*,
     render::render_resource::TextureFormat,
@@ -37,7 +37,7 @@ use crate::{
     sim::NextGame,
     theme::ThemeId,
     ui_kit::{
-        self, ButtonStyle, DialogClose, DialogSpec, HoverFade, Palette, colors, font,
+        self, ButtonStyle, DialogClose, DialogSpec, FocusOnOpen, HoverFade, Palette, colors, font,
         styled_button, text,
     },
 };
@@ -86,7 +86,6 @@ impl Plugin for MainMenuPlugin {
                     scroll_saves,
                     invert_dark_icons,
                     refresh_flag,
-                    focus_on_open,
                 )
                     .run_if(in_state(AppState::MainMenu)),
             );
@@ -1016,22 +1015,6 @@ fn show_info(commands: &mut Commands, palette: &Palette, title: String, body: St
         ),
         ChildOf(parts.buttons),
     ));
-}
-
-/// Le champ prend le focus clavier à l'image suivante : le clic qui a ouvert le dialogue
-/// retire le focus en remontant jusqu'à la fenêtre.
-#[derive(Component, Debug)]
-struct FocusOnOpen;
-
-fn focus_on_open(
-    mut commands: Commands,
-    fields: Query<Entity, With<FocusOnOpen>>,
-    mut focus: ResMut<InputFocus>,
-) {
-    for field in &fields {
-        focus.set(field, FocusCause::Auto);
-        commands.entity(field).remove::<FocusOnOpen>();
-    }
 }
 
 /// Dialogue « Renommer la sauvegarde » : champ texte, ANNULER rouge (Échap), OK vert

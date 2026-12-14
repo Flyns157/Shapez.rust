@@ -28,6 +28,7 @@ use crate::{
     silhouettes::{self, OVERLAY_RES},
     sim::{Sim, SimEventMsg, SimEventsSet},
     theme::{Theme, ThemeId, active},
+    wires_ui::ActiveLayer,
 };
 
 const CHUNK_WORLD_SIZE: f32 = CHUNK_SIZE as f32 * TILE_SIZE;
@@ -37,6 +38,8 @@ const ITEM_DIAMETER: f32 = 20.0;
 const MARGIN_CHUNKS: i32 = 1;
 /// Diamètre des gisements en vue d'ensemble à la taille des ressources par défaut.
 const PATCH_DIAMETER: f32 = ITEM_DIAMETER * 4.0;
+/// `map.wires.overlayColor` des thèmes : `rgba(97, 161, 152, 0.75)`.
+const WIRES_OVERVIEW_TINT: [u8; 4] = [97, 161, 152, 191];
 
 /// `map.chunkBorders` du thème (`themes/*.json`), en RGBA.
 fn chunk_border_color(theme: ThemeId) -> [u8; 4] {
@@ -185,13 +188,16 @@ fn chunk_image(chunk: &ChunkResources, theme: &Theme, style: ChunkStyle) -> Imag
 
 /// Vue d'ensemble d'un chunk (`generateOverlayBuffer`), 3 × 3 pixels par tuile : fond
 /// `chunkOverview.empty`, ou `filled` s'il contient un bâtiment, ressources opaques,
-/// puis silhouettes des bâtiments de la couche normale.
+/// puis silhouettes des bâtiments de la couche normale. Sur la couche wires, un voile
+/// `map.wires.overlayColor` recouvre le tout et les silhouettes de cette couche s'y
+/// ajoutent.
 fn overview_image(
     chunk: &ChunkResources,
     pos: ChunkPos,
     buildings: &Buildings,
     theme: &Theme,
     style: ChunkStyle,
+    layer: Layer,
 ) -> Image {
     let n = CHUNK_SIZE as usize * OVERLAY_RES;
     let origin = pos.origin();
@@ -246,6 +252,26 @@ fn overview_image(
             }
         }
     }
+    if layer == Layer::Wires {
+        for k in (0..data.len()).step_by(4) {
+            let px = [data[k], data[k + 1], data[k + 2], data[k + 3]];
+            data[k..k + 4].copy_from_slice(&blend_over(px, WIRES_OVERVIEW_TINT));
+        }
+        for (x, y) in tiles() {
+            let Some((_, building)) = buildings.building_at_layer(tile(x, y), Layer::Wires) else {
+                continue;
+            };
+            let [r, g, b] = silhouettes::color(building, theme);
+            let (px, py) = (x as usize * OVERLAY_RES, y as usize * OVERLAY_RES);
+            let matrix = silhouettes::matrix(building).unwrap_or([1; 9]);
+            for (k, &on) in matrix.iter().enumerate() {
+                if on != 0 {
+                    let i = ((py + k / OVERLAY_RES) * n + px + k % OVERLAY_RES) * 4;
+                    data[i..i + 4].copy_from_slice(&[r, g, b, 0xff]);
+                }
+            }
+        }
+    }
     rgba_image(n, data)
 }
 
@@ -294,6 +320,7 @@ fn sync_visible_chunks(
     camera: Single<&Transform, With<MainCamera>>,
     settings: Res<Settings>,
     exporting: Option<Res<Exporting>>,
+    layer: Res<ActiveLayer>,
 ) {
     let half = Vec2::new(window.width(), window.height()) / (2.0 * zoom.0);
     let (min, max) = visible_range(camera.translation.truncate(), half);
@@ -329,7 +356,14 @@ fn sync_visible_chunks(
         }
         let chunk = sim.map.chunk(pos).clone();
         let background = images.add(chunk_image(&chunk, theme, style));
-        let overview_image = images.add(overview_image(&chunk, pos, &sim.buildings, theme, style));
+        let overview_image = images.add(overview_image(
+            &chunk,
+            pos,
+            &sim.buildings,
+            theme,
+            style,
+            layer.0,
+        ));
         let origin = pos.origin();
         let center = Vec2::new(
             (origin.x as f32 + CHUNK_SIZE as f32 / 2.0) * TILE_SIZE,
@@ -357,6 +391,7 @@ fn sync_visible_chunks(
                     &mut textures,
                     &mut images,
                     overview,
+                    layer.0,
                     style,
                     zoom.0,
                 );
@@ -373,6 +408,7 @@ fn spawn_resource_icons(
     textures: &mut ShapeTextures,
     images: &mut Assets<Image>,
     overview: bool,
+    layer: Layer,
     style: ChunkStyle,
     zoom: f32,
 ) {
@@ -384,7 +420,7 @@ fn spawn_resource_icons(
     } else {
         Visibility::Inherited
     };
-    let over = if overview {
+    let over = if overview && layer == Layer::Regular {
         Visibility::Inherited
     } else {
         Visibility::Hidden
@@ -447,15 +483,20 @@ fn spawn_resource_icons(
     }
 }
 
-/// Redessine la vue d'ensemble des chunks chargés dont un bâtiment a changé.
+/// Redessine la vue d'ensemble des chunks chargés dont un bâtiment a changé, ou de
+/// tous quand la couche change (le JS garde un tampon par couche).
 fn refresh_overviews(
     mut events: MessageReader<SimEventMsg>,
     mut sim: ResMut<Sim>,
     settings: Res<Settings>,
+    layer: Res<ActiveLayer>,
     chunks: Query<&ChunkView>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let mut dirty = HashSet::new();
+    if layer.is_changed() {
+        dirty.extend(chunks.iter().map(|v| v.pos));
+    }
     for SimEventMsg(event) in events.read() {
         if let SimEvent::BuildingPlaced { building, .. }
         | SimEvent::BuildingChanged { building, .. }
@@ -477,25 +518,27 @@ fn refresh_overviews(
     let style = ChunkStyle::of(&settings);
     for view in chunks.iter().filter(|v| dirty.contains(&v.pos)) {
         let chunk = sim.map.chunk(view.pos).clone();
-        let image = overview_image(&chunk, view.pos, &sim.buildings, theme, style);
+        let image = overview_image(&chunk, view.pos, &sim.buildings, theme, style, layer.0);
         let _ = images.insert(&view.overview, image);
     }
 }
 
-/// Bascule entre vue normale et vue d'ensemble quand le zoom franchit le seuil.
+/// Bascule entre vue normale et vue d'ensemble quand le zoom franchit le seuil ; les
+/// gisements de la vue d'ensemble ne sont dessinés que sur la couche normale.
 fn apply_overview(
     zoom: Res<Zoom>,
     exporting: Option<Res<Exporting>>,
+    layer: Res<ActiveLayer>,
     mut chunks: Query<(&ChunkView, &mut Sprite)>,
     mut icons: Query<&mut Visibility, (With<ResourceIcon>, Without<PatchIcon>)>,
     mut patches: Query<&mut Visibility, (With<PatchIcon>, Without<ResourceIcon>)>,
-    mut was_overview: Local<Option<bool>>,
+    mut was: Local<Option<(bool, Layer)>>,
 ) {
     let overview = zoom.is_overview() && exporting.is_none();
-    if *was_overview == Some(overview) {
+    if *was == Some((overview, layer.0)) {
         return;
     }
-    *was_overview = Some(overview);
+    *was = Some((overview, layer.0));
     for (view, mut sprite) in &mut chunks {
         sprite.image = if overview {
             view.overview.clone()
@@ -504,7 +547,12 @@ fn apply_overview(
         };
     }
     let (normal, over) = if overview {
-        (Visibility::Hidden, Visibility::Inherited)
+        let patches = if layer.0 == Layer::Regular {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        (Visibility::Hidden, patches)
     } else {
         (Visibility::Inherited, Visibility::Hidden)
     };
@@ -655,14 +703,16 @@ mod tests {
         let style = ChunkStyle::of(&settings);
         assert_eq!(style.borders, None);
         let plain = chunk_image(&chunk, theme, style);
-        let plain_over = overview_image(&chunk, pos, &world.buildings, theme, style);
+        let plain_over =
+            overview_image(&chunk, pos, &world.buildings, theme, style, Layer::Regular);
 
         settings.display_chunk_borders = true;
         let style = ChunkStyle::of(&settings);
         let border = chunk_border_color(ThemeId::Light);
         assert_eq!(style.borders, Some(border));
         let bordered = chunk_image(&chunk, theme, style);
-        let bordered_over = overview_image(&chunk, pos, &world.buildings, theme, style);
+        let bordered_over =
+            overview_image(&chunk, pos, &world.buildings, theme, style, Layer::Regular);
         // Dans la vue d'ensemble, ressources et bâtiments recouvrent la bordure.
         let [r, g, b] = theme.overview_empty;
         let empty = [r, g, b, 0xff];
@@ -688,6 +738,46 @@ mod tests {
         assert_eq!(
             ChunkStyle::of(&settings).borders,
             Some(chunk_border_color(ThemeId::Dark))
+        );
+    }
+
+    #[test]
+    fn wires_overview_is_tinted_and_shows_wires() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::{BuildingKind, Variant},
+            placement::{Placement, SimCommand},
+        };
+        let mut world = shapez_sim::SimWorld::new_game(7);
+        let pos = ChunkPos::new(3, -4);
+        let origin = pos.origin();
+        let wire =
+            Placement::new(BuildingKind::Wire, origin, Rotation::R0).with_variant(Variant::Default);
+        world.apply(SimCommand::Place(wire)).expect("câble posé");
+        let chunk = world.map.chunk(pos).clone();
+        let theme = ThemeId::Light.colors();
+        let style = ChunkStyle::of(&Settings::default());
+        let regular = overview_image(&chunk, pos, &world.buildings, theme, style, Layer::Regular);
+        let wires = overview_image(&chunk, pos, &world.buildings, theme, style, Layer::Wires);
+        // Sur la couche normale, le câble ne se voit pas ; sur la couche wires, sa
+        // silhouette (barre verticale) se pose sur le voile.
+        let [r, g, b] = theme.overview_filled;
+        assert_eq!(pixel(&regular, 1, 1), [r, g, b, 0xff]);
+        let [r, g, b] = silhouettes::color(
+            world
+                .buildings
+                .building_at_layer(origin, Layer::Wires)
+                .unwrap()
+                .1,
+            theme,
+        );
+        assert_eq!(pixel(&wires, 1, 1), [r, g, b, 0xff]);
+        // Ailleurs, le fond est voilé.
+        let tinted = blend_over(pixel(&regular, 20, 20), WIRES_OVERVIEW_TINT);
+        assert_eq!(pixel(&wires, 20, 20), tinted);
+        assert_eq!(
+            pixel(&wires, 0, 1),
+            blend_over(pixel(&regular, 0, 1), WIRES_OVERVIEW_TINT)
         );
     }
 

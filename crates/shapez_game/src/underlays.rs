@@ -14,7 +14,8 @@ use shapez_sim::{
 use crate::{
     AppState,
     buildings_view::{BELT_Z, direction_angle},
-    camera::{TILE_SIZE, tile_to_world},
+    camera::{TILE_SIZE, Zoom, tile_to_world},
+    screenshot::Exporting,
     sim::{Sim, SimEventMsg, SimEventsSet},
 };
 
@@ -36,12 +37,18 @@ impl Plugin for UnderlaysPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            sync_underlays
+            (sync_underlays, hide_in_overview)
+                .chain()
                 .after(SimEventsSet)
                 .run_if(in_state(AppState::InGame)),
         );
     }
 }
+
+/// Sprite de sous-couche : il fait partie des bâtiments et disparaît avec eux en vue
+/// d'ensemble (où le JS ne dessine que `drawOverlay`).
+#[derive(Component, Debug)]
+struct Underlay;
 
 /// Sous-couches locales d'un bâtiment : `(position, direction)`.
 fn underlays(building: &Building) -> Vec<(TilePos, Direction)> {
@@ -146,6 +153,8 @@ fn sync_underlays(
             let entity = commands
                 .spawn((
                     DespawnOnExit(AppState::InGame),
+                    Underlay,
+                    Visibility::Hidden,
                     Sprite {
                         image: image.clone(),
                         rect: Some(rect),
@@ -157,5 +166,22 @@ fn sync_underlays(
                 .id();
             shown.insert((id, k), entity);
         }
+    }
+}
+
+/// Masque les sous-couches en vue d'ensemble, sauf pendant un export (qui dessine la
+/// vue normale).
+fn hide_in_overview(
+    zoom: Res<Zoom>,
+    exporting: Option<Res<Exporting>>,
+    mut underlays: Query<&mut Visibility, With<Underlay>>,
+) {
+    let shown = if zoom.is_overview() && exporting.is_none() {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut visibility in &mut underlays {
+        visibility.set_if_neq(shown);
     }
 }
