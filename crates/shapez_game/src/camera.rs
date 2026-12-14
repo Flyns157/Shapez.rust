@@ -1,5 +1,6 @@
-//! Caméra de jeu : déplacement (clavier, glisser), zoom vers le curseur
-//! (port simplifié de `src/js/game/camera.js`).
+//! Caméra de jeu : déplacement (clavier, glisser, bord de l'écran), zoom vers le
+//! curseur (port simplifié de `src/js/game/camera.js`). Réglages appliqués :
+//! `scrollWheelSensitivity`, `zoomToCursor`, `movementSpeed`, `enableMousePan`.
 
 use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -9,6 +10,8 @@ use bevy::{
 use crate::{
     AppState,
     keybindings::{Action, pressed},
+    settings::Settings,
+    shop::OpenPanel,
 };
 
 /// Taille d'une tuile en unités monde (`globalConfig.tileSize`).
@@ -18,6 +21,43 @@ pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 3.0;
 /// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`).
 pub const OVERVIEW_ZOOM: f32 = 0.9;
+/// Vitesse du déplacement au clavier, en pixels d'écran par seconde.
+const KEYBOARD_SPEED: f32 = 800.0;
+/// Bande du bord de l'écran qui déplace la carte (`panAreaPixels`).
+const EDGE_PAN_PIXELS: f32 = 2.0;
+/// Vitesse du déplacement au bord, en pixels d'écran par seconde (`0.5 * dt` en ms).
+const EDGE_PAN_SPEED: f32 = 500.0;
+/// Facteur d'un cran de molette à la sensibilité normale.
+const WHEEL_STEP: f32 = 0.2;
+
+/// Facteur de zoom pour `steps` crans de molette (positif = rapprocher) : chaque cran
+/// multiplie par `1 + 0,2 × sensibilité`, comme `1 + 0.15 * sensibilité` du JS mais
+/// avec le pas qu'avait déjà le portage à la sensibilité normale.
+pub fn wheel_factor(sensitivity: f32, steps: f32) -> f32 {
+    (1.0 + WHEEL_STEP * sensitivity).powf(steps)
+}
+
+/// Direction du déplacement au bord de l'écran (Y vers le haut, comme le monde), pour
+/// un curseur en coordonnées de fenêtre (Y vers le bas). Nulle hors de la fenêtre.
+pub fn edge_pan_direction(cursor: Vec2, size: Vec2) -> Vec2 {
+    if cursor.x < 0.0 || cursor.y < 0.0 || cursor.x > size.x || cursor.y > size.y {
+        return Vec2::ZERO;
+    }
+    let mut dir = Vec2::ZERO;
+    if cursor.x < EDGE_PAN_PIXELS {
+        dir.x -= 1.0;
+    }
+    if cursor.x > size.x - EDGE_PAN_PIXELS {
+        dir.x += 1.0;
+    }
+    if cursor.y < EDGE_PAN_PIXELS {
+        dir.y += 1.0;
+    }
+    if cursor.y > size.y - EDGE_PAN_PIXELS {
+        dir.y -= 1.0;
+    }
+    dir
+}
 
 /// Niveau de zoom au sens du JS : 1 = une tuile fait 32 pixels.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -80,7 +120,7 @@ impl Plugin for CameraPlugin {
             .add_systems(OnExit(AppState::InGame), reset_camera)
             .add_systems(
                 Update,
-                (keyboard_pan, drag_pan, wheel_zoom, apply_zoom)
+                (keyboard_pan, edge_pan, drag_pan, wheel_zoom, apply_zoom)
                     .chain()
                     .in_set(CameraSet)
                     .run_if(in_state(AppState::InGame)),
@@ -100,6 +140,7 @@ fn keyboard_pan(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     mut camera: Single<&mut Transform, With<MainCamera>>,
 ) {
     // Ctrl+lettre est un raccourci (annuler, copier…), pas un déplacement.
@@ -121,8 +162,37 @@ fn keyboard_pan(
     }
     if dir != Vec2::ZERO {
         // Vitesse constante à l'écran, quel que soit le zoom.
-        let speed = 800.0 / zoom.0;
+        let speed = KEYBOARD_SPEED * settings.movement_speed.value() / zoom.0;
         camera.translation += (dir.normalize() * speed * time.delta_secs()).extend(0.0);
+    }
+}
+
+/// Déplacement quand le curseur touche le bord de la fenêtre (`enableMousePan`), à la
+/// vitesse du réglage `movementSpeed`, pas pendant un glisser ni sous un panneau.
+#[allow(clippy::too_many_arguments)]
+fn edge_pan(
+    settings: Res<Settings>,
+    time: Res<Time>,
+    zoom: Res<Zoom>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    panel: Option<Res<OpenPanel>>,
+    window: Single<&Window>,
+    mut camera: Single<&mut Transform, With<MainCamera>>,
+) {
+    if !settings.enable_mouse_pan
+        || !window.focused
+        || panel.is_some_and(|p| p.is_open())
+        || buttons.any_pressed([MouseButton::Middle, MouseButton::Right])
+    {
+        return;
+    }
+    let Some(cursor) = window.cursor_position() else {
+        return;
+    };
+    let dir = edge_pan_direction(cursor, Vec2::new(window.width(), window.height()));
+    if dir != Vec2::ZERO {
+        let speed = EDGE_PAN_SPEED * settings.movement_speed.value() / zoom.0;
+        camera.translation += (dir * speed * time.delta_secs()).extend(0.0);
     }
 }
 
@@ -150,6 +220,7 @@ fn drag_pan(
 fn wheel_zoom(
     mut wheel: MessageReader<MouseWheel>,
     mut zoom: ResMut<Zoom>,
+    settings: Res<Settings>,
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform, &mut Transform), With<MainCamera>>,
 ) {
@@ -164,13 +235,18 @@ fn wheel_zoom(
         return;
     }
     let old = zoom.0;
-    let new = (old * 1.2_f32.powf(steps)).clamp(MIN_ZOOM, MAX_ZOOM);
+    let sensitivity = settings.scroll_wheel_sensitivity.value();
+    let new = (old * wheel_factor(sensitivity, steps)).clamp(MIN_ZOOM, MAX_ZOOM);
     if new == old {
         return;
     }
     zoom.0 = new;
 
-    // Garde le point sous le curseur fixe à l'écran.
+    // Garde le point sous le curseur fixe à l'écran ; sans `zoomToCursor`, le zoom se
+    // fait autour du centre de l'écran, qui ne bouge donc pas.
+    if !settings.zoom_to_cursor {
+        return;
+    }
     let (camera, global, mut transform) = camera.into_inner();
     if let Some(cursor) = window.cursor_position()
         && let Ok(world) = camera.viewport_to_world_2d(global, cursor)
@@ -198,5 +274,34 @@ mod tests {
         let w = tile_to_world(3.0, -2.0);
         assert_eq!(w, Vec2::new(96.0, 64.0));
         assert_eq!(world_to_tile(w), Vec2::new(3.0, -2.0));
+    }
+
+    #[test]
+    fn wheel_sensitivity_scales_each_notch() {
+        use crate::settings::ScrollWheelSensitivity as S;
+        // Sensibilité normale : le pas d'avant les réglages.
+        assert!((wheel_factor(S::Regular.value(), 1.0) - 1.2).abs() < 1e-6);
+        assert!((wheel_factor(S::Regular.value(), -2.0) - 1.0 / 1.44).abs() < 1e-6);
+        assert!((wheel_factor(S::SuperFast.value(), 1.0) - 1.8).abs() < 1e-6);
+        assert!((wheel_factor(S::SuperSlow.value(), 1.0) - 1.05).abs() < 1e-6);
+        assert_eq!(wheel_factor(S::Fast.value(), 0.0), 1.0);
+    }
+
+    #[test]
+    fn edge_pan_only_within_two_pixels_of_the_border() {
+        let size = Vec2::new(1280.0, 720.0);
+        assert_eq!(
+            edge_pan_direction(Vec2::new(640.0, 360.0), size),
+            Vec2::ZERO
+        );
+        assert_eq!(edge_pan_direction(Vec2::new(1.0, 360.0), size), Vec2::NEG_X);
+        assert_eq!(edge_pan_direction(Vec2::new(1279.0, 360.0), size), Vec2::X);
+        // Haut de la fenêtre : la caméra monte (Y monde vers le haut).
+        assert_eq!(edge_pan_direction(Vec2::new(640.0, 0.5), size), Vec2::Y);
+        assert_eq!(
+            edge_pan_direction(Vec2::new(0.0, 720.0), size),
+            Vec2::new(-1.0, -1.0)
+        );
+        assert_eq!(edge_pan_direction(Vec2::new(-5.0, 360.0), size), Vec2::ZERO);
     }
 }

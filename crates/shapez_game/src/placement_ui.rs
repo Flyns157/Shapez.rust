@@ -2,12 +2,20 @@
 //! (Q), pose au clic, glisser de convoyeurs et de câbles, suppression (X ou clic
 //! droit) sur la couche affichée.
 //! Port simplifié de `hud/parts/building_placer.js` et `building_placer_logic.js`.
+//!
+//! Réglages appliqués : `alwaysMultiplace`, `rotationByBuilding`,
+//! `clearCursorOnDeleteWhilePlacing`, `enableTunnelSmartplace` (port de
+//! `systems/underground_belt.js`, absent de `shapez_sim`) et `pickMinerOnPatch`.
+
+use std::collections::HashMap;
 
 use bevy::prelude::*;
 use shapez_core::{Direction, Rotation, TilePos};
 use shapez_sim::{
-    building::{BuildingKind, Layer, Variant},
-    placement::{Placement, SimCommand},
+    building::{
+        Building, BuildingKind, Layer, Variant, belt_variant, tunnel_range, tunnel_variant,
+    },
+    placement::{Buildings, Placement, SimCommand},
     unlocks::{available_variants, is_unlocked},
 };
 
@@ -18,6 +26,7 @@ use crate::{
     editing_ui::{EditingSet, Editor},
     i18n::{building_name, t},
     keybindings::{self, Action, just_pressed, tk_with},
+    settings::Settings,
     shop::OpenPanel,
     sim::Sim,
     theme::ThemedText,
@@ -98,6 +107,13 @@ pub struct PlacementState {
     drag_last: Option<TilePos>,
     /// Le curseur survole la barre des bâtiments : la carte ignore les clics.
     pub over_ui: bool,
+    /// Rotation partagée (`currentBaseRotationGeneral`).
+    general_rotation: Rotation,
+    /// Rotation retenue pour chaque bâtiment (`preferredBaseRotations`), avec le
+    /// réglage `rotationByBuilding`.
+    preferred_rotations: HashMap<BuildingKind, Rotation>,
+    /// Bâtiment à qui appartient `rotation` en ce moment.
+    rotation_owner: Option<BuildingKind>,
 }
 
 /// Variante sélectionnée parmi celles déverrouillées.
@@ -107,6 +123,38 @@ fn current_variant(kind: BuildingKind, index: usize, sim: &Sim) -> Variant {
 }
 
 impl PlacementState {
+    /// Change le bâtiment en main. Avec `rotationByBuilding`, la rotation du bâtiment
+    /// quitté est retenue et celle du nouveau reprise (ou la rotation générale s'il
+    /// n'en a pas) ; sinon tous les bâtiments partagent la même.
+    pub fn select(&mut self, kind: Option<BuildingKind>, by_building: bool) {
+        self.selected = kind;
+        self.sync_rotation(by_building);
+    }
+
+    /// Range la rotation courante chez son propriétaire et prend celle du bâtiment en
+    /// main ; utile aussi quand un autre module a vidé `selected` directement.
+    fn sync_rotation(&mut self, by_building: bool) {
+        if !by_building {
+            self.rotation_owner = None;
+            self.general_rotation = self.rotation;
+            return;
+        }
+        if self.rotation_owner == self.selected {
+            return;
+        }
+        match self.rotation_owner {
+            Some(owner) => {
+                self.preferred_rotations.insert(owner, self.rotation);
+            }
+            None => self.general_rotation = self.rotation,
+        }
+        self.rotation = self
+            .selected
+            .and_then(|k| self.preferred_rotations.get(&k).copied())
+            .unwrap_or(self.general_rotation);
+        self.rotation_owner = self.selected;
+    }
+
     fn placement_at(&self, sim: &Sim, tile: TilePos) -> Option<Placement> {
         let kind = self.selected?;
         let variant = current_variant(kind, self.variant_index, sim);
@@ -126,6 +174,79 @@ impl PlacementState {
         }
         Some(p)
     }
+}
+
+/// Bâtiments qui restent en main après la pose (`getStayInPlacementMode`).
+fn stays_in_placement_mode(kind: BuildingKind) -> bool {
+    matches!(
+        kind,
+        BuildingKind::Belt | BuildingKind::UndergroundBelt | BuildingKind::Wire
+    )
+}
+
+/// Le bâtiment reste-t-il en main après une pose réussie ? Oui pour les convoyeurs,
+/// tunnels et câbles, avec Maj (`placeMultiple`) ou avec le réglage
+/// `alwaysMultiplace`.
+fn keep_after_place(kind: BuildingKind, shift: bool, always_multiplace: bool) -> bool {
+    stays_in_placement_mode(kind) || shift || always_multiplace
+}
+
+/// Convoyeurs devenus inutiles entre un tunnel de sortie et son entrée
+/// (`UndergroundBeltSystem.onEntityManuallyPlaced`) : on cherche l'entrée de même
+/// niveau et de même sens la plus éloignée, puis, si toutes les tuiles entre les deux
+/// sont des convoyeurs droits dans ce sens, on les retire.
+fn smartplace_removals(buildings: &Buildings, receiver: &Building) -> Vec<TilePos> {
+    if receiver.kind != BuildingKind::UndergroundBelt
+        || receiver.rotation_variant != tunnel_variant::RECEIVER
+    {
+        return Vec::new();
+    }
+    let back = Direction::Bottom.rotated(receiver.rotation);
+    let tier2 = receiver.variant == Variant::Tier2;
+    let mut pos = receiver.origin;
+    let mut entrance = None;
+    for i in 0..tunnel_range(receiver.variant) {
+        pos = pos.step(back);
+        if let Some((_, other)) = buildings.building_at(pos)
+            && other.kind == BuildingKind::UndergroundBelt
+            && (other.variant == Variant::Tier2) == tier2
+            && other.rotation_variant == tunnel_variant::SENDER
+            && other.rotation == receiver.rotation
+        {
+            entrance = Some(i);
+        }
+    }
+    let Some(distance) = entrance else {
+        return Vec::new();
+    };
+    let mut tiles = Vec::new();
+    let mut pos = receiver.origin;
+    for _ in 0..distance {
+        pos = pos.step(back);
+        match buildings.building_at(pos) {
+            Some((_, b))
+                if b.kind == BuildingKind::Belt
+                    && b.rotation_variant == belt_variant::STRAIGHT
+                    && b.rotation == receiver.rotation =>
+            {
+                tiles.push(pos);
+            }
+            _ => return Vec::new(),
+        }
+    }
+    tiles
+}
+
+/// Bâtiment pris par la pipette sur une case sans bâtiment : l'extracteur s'il y a une
+/// ressource dessous (`pickMinerOnPatch`, couche normale seulement).
+fn pipette_on_empty_tile(
+    pick_miner_on_patch: bool,
+    layer: Layer,
+    has_resource: bool,
+    miner_unlocked: bool,
+) -> Option<BuildingKind> {
+    (pick_miner_on_patch && layer == Layer::Regular && has_resource && miner_unlocked)
+        .then_some(BuildingKind::Miner)
 }
 
 #[derive(Component, Debug)]
@@ -183,17 +304,20 @@ fn track_cursor(
 
 fn selection_keys(
     keys: Res<ButtonInput<KeyCode>>,
-    sim: Res<Sim>,
+    mut sim: ResMut<Sim>,
     layer: Res<ActiveLayer>,
+    settings: Res<Settings>,
     mut state: ResMut<PlacementState>,
 ) {
+    let by_building = settings.rotation_by_building;
+    state.sync_rotation(by_building);
     for &kind in toolbar(layer.0) {
         if just_pressed(&keys, Action::Building(kind)) && is_unlocked(kind, &sim.hub) {
             // Retaper la même touche désélectionne, comme dans le JS.
             if state.selected == Some(kind) {
-                state.selected = None;
+                state.select(None, by_building);
             } else {
-                state.selected = Some(kind);
+                state.select(Some(kind), by_building);
                 state.variant_index = 0;
             }
         }
@@ -218,20 +342,37 @@ fn selection_keys(
             .and_then(|t| sim.buildings.building_at_layer(t, layer.0))
             .map(|(_, b)| *b)
             .filter(|b| b.kind.is_rotatable() && is_unlocked(b.kind, &sim.hub));
+        let on_empty = state
+            .cursor_tile
+            .filter(|&t| sim.buildings.at_layer(t, layer.0).is_none());
         match picked {
             Some(b) => {
-                state.selected = Some(b.kind);
+                state.select(Some(b.kind), by_building);
                 state.variant_index = available_variants(b.kind, &sim.hub)
                     .iter()
                     .position(|v| *v == b.variant)
                     .unwrap_or(0);
                 state.rotation = b.rotation;
             }
-            None => state.selected = None,
+            None => {
+                let miner = on_empty.and_then(|tile| {
+                    let has_resource =
+                        settings.pick_miner_on_patch && sim.map.resource_at(tile).is_some();
+                    pipette_on_empty_tile(
+                        settings.pick_miner_on_patch,
+                        layer.0,
+                        has_resource,
+                        is_unlocked(BuildingKind::Miner, &sim.hub),
+                    )
+                });
+                // L'extracteur chaînable est la seule variante une fois débloqué.
+                state.select(miner, by_building);
+                state.variant_index = 0;
+            }
         }
     }
     if keys.just_pressed(KeyCode::Escape) {
-        state.selected = None;
+        state.select(None, by_building);
     }
 }
 
@@ -258,12 +399,52 @@ fn tile_line(from: TilePos, to: TilePos) -> Vec<TilePos> {
     out
 }
 
+/// Applique une commande ; elle rejoint l'action en cours, annulable d'un bloc.
+/// Renvoie le dernier bâtiment posé.
+fn apply_command(sim: &mut Sim, editor: &mut Editor, command: SimCommand) -> Option<Building> {
+    let tx = sim.apply_all([command]);
+    let placed = tx.placed.last().map(|(_, b)| *b);
+    editor.pending.merge(tx);
+    placed
+}
+
+/// Pose voulue par le joueur : retire les convoyeurs devenus inutiles sous un tunnel
+/// (`enableTunnelSmartplace`) et repose le bâtiment en main s'il ne doit pas y rester.
+fn place_building(
+    sim: &mut Sim,
+    editor: &mut Editor,
+    state: &mut PlacementState,
+    settings: &Settings,
+    shift: bool,
+    p: Placement,
+) {
+    let Some(building) = apply_command(sim, editor, SimCommand::Place(p)) else {
+        return;
+    };
+    if settings.enable_tunnel_smartplace {
+        for tile in smartplace_removals(&sim.buildings, &building) {
+            apply_command(
+                sim,
+                editor,
+                SimCommand::Remove {
+                    tile,
+                    layer: Layer::Regular,
+                },
+            );
+        }
+    }
+    if !keep_after_place(building.kind, shift, settings.always_multiplace) {
+        state.select(None, settings.rotation_by_building);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn place_and_remove(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     panel: Res<OpenPanel>,
     layer: Res<ActiveLayer>,
+    settings: Res<Settings>,
     mut editor: ResMut<Editor>,
     mut sim: ResMut<Sim>,
     mut state: ResMut<PlacementState>,
@@ -278,11 +459,7 @@ fn place_and_remove(
         }
         return;
     }
-    // Chaque pose ou suppression rejoint l'action en cours, annulable d'un bloc.
-    let mut apply = |sim: &mut Sim, command: SimCommand| {
-        let tx = sim.apply_all([command]);
-        editor.pending.merge(tx);
-    };
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let Some(tile) = state.cursor_tile else {
         return;
     };
@@ -291,12 +468,19 @@ fn place_and_remove(
     // même image, auquel cas `pressed` est déjà faux.
     let held = |b: MouseButton| mouse.pressed(b) || mouse.just_pressed(b);
     if mouse.just_pressed(MouseButton::Right) {
+        let on_building = sim.buildings.at_layer(tile, layer.0).is_some();
         *right = if state.selected.is_some() {
-            // Avec un bâtiment en main, le clic droit le repose seulement
-            // (`clearCursorOnDeleteWhilePlacing`, vrai par défaut).
-            state.selected = None;
-            RightDrag::Idle
-        } else if sim.buildings.at_layer(tile, layer.0).is_some() {
+            if settings.clear_cursor_on_delete_while_placing || !on_building {
+                // Avec un bâtiment en main, le clic droit le repose
+                // (`clearCursorOnDeleteWhilePlacing`, vrai par défaut) ; sans ce
+                // réglage, il supprime, et ne repose le bâtiment que sur une case
+                // vide.
+                state.select(None, settings.rotation_by_building);
+                RightDrag::Idle
+            } else {
+                RightDrag::Delete
+            }
+        } else if on_building {
             RightDrag::Delete
         } else {
             RightDrag::Pan
@@ -312,8 +496,9 @@ fn place_and_remove(
             let from = state.drag_last.unwrap_or(tile);
             for t in tile_line(from, tile) {
                 if sim.buildings.at_layer(t, layer.0).is_some() {
-                    apply(
+                    apply_command(
                         &mut sim,
+                        &mut editor,
                         SimCommand::Remove {
                             tile: t,
                             layer: layer.0,
@@ -339,7 +524,7 @@ fn place_and_remove(
         .filter(|_| !mouse.just_pressed(MouseButton::Left))
     else {
         if let Some(p) = state.placement_at(&sim, tile) {
-            apply(&mut sim, SimCommand::Place(p));
+            place_building(&mut sim, &mut editor, &mut state, &settings, shift, p);
         }
         state.drag_last = Some(tile);
         return;
@@ -373,12 +558,15 @@ fn place_and_remove(
                 .is_some_and(|(_, b)| b.kind == BuildingKind::Belt)
                 && let Some(p) = state.placement_at(&sim, current)
             {
-                apply(&mut sim, SimCommand::Place(p));
+                apply_command(&mut sim, &mut editor, SimCommand::Place(p));
             }
         }
         current = current.step(dir);
         if let Some(p) = state.placement_at(&sim, current) {
-            apply(&mut sim, SimCommand::Place(p));
+            place_building(&mut sim, &mut editor, &mut state, &settings, shift, p);
+        }
+        if state.selected.is_none() {
+            break;
         }
     }
     state.drag_last = Some(tile);
@@ -501,5 +689,106 @@ mod tests {
             assert!((pair[1].x - pair[0].x).abs() <= 1 && (pair[1].y - pair[0].y).abs() <= 1);
         }
         assert_eq!(tile_line(TilePos::new(2, 2), TilePos::new(2, 2)).len(), 1);
+    }
+
+    #[test]
+    fn rotation_is_remembered_per_building_with_the_setting() {
+        let mut state = PlacementState::default();
+        state.select(Some(BuildingKind::Cutter), true);
+        state.rotation = Rotation::R90;
+        state.select(Some(BuildingKind::Miner), true);
+        // L'extracteur n'a pas de rotation retenue : rotation générale (0°).
+        assert_eq!(state.rotation, Rotation::R0);
+        state.rotation = Rotation::R180;
+        state.select(Some(BuildingKind::Cutter), true);
+        assert_eq!(state.rotation, Rotation::R90);
+        // Un autre module vide la main : la rotation du découpeur reste la sienne.
+        state.selected = None;
+        state.sync_rotation(true);
+        assert_eq!(state.rotation, Rotation::R0);
+        state.select(Some(BuildingKind::Miner), true);
+        assert_eq!(state.rotation, Rotation::R180);
+
+        // Sans le réglage : une seule rotation pour tous.
+        let mut state = PlacementState::default();
+        state.select(Some(BuildingKind::Cutter), false);
+        state.rotation = Rotation::R90;
+        state.select(Some(BuildingKind::Miner), false);
+        assert_eq!(state.rotation, Rotation::R90);
+    }
+
+    #[test]
+    fn only_belts_tunnels_and_wires_stay_in_hand_by_default() {
+        assert!(keep_after_place(BuildingKind::Belt, false, false));
+        assert!(keep_after_place(
+            BuildingKind::UndergroundBelt,
+            false,
+            false
+        ));
+        assert!(keep_after_place(BuildingKind::Wire, false, false));
+        assert!(!keep_after_place(BuildingKind::Cutter, false, false));
+        assert!(keep_after_place(BuildingKind::Cutter, true, false));
+        assert!(keep_after_place(BuildingKind::Cutter, false, true));
+    }
+
+    #[test]
+    fn pipette_picks_the_miner_on_a_resource() {
+        assert_eq!(
+            pipette_on_empty_tile(true, Layer::Regular, true, true),
+            Some(BuildingKind::Miner)
+        );
+        assert_eq!(
+            pipette_on_empty_tile(false, Layer::Regular, true, true),
+            None
+        );
+        assert_eq!(pipette_on_empty_tile(true, Layer::Wires, true, true), None);
+        assert_eq!(
+            pipette_on_empty_tile(true, Layer::Regular, false, true),
+            None
+        );
+        assert_eq!(
+            pipette_on_empty_tile(true, Layer::Regular, true, false),
+            None
+        );
+    }
+
+    fn put(b: &mut Buildings, kind: BuildingKind, tile: TilePos, rotation_variant: u8) {
+        let mut p = Placement::new(kind, tile, Rotation::R0);
+        p.rotation_variant = rotation_variant;
+        b.place(p, &mut Vec::new()).unwrap();
+    }
+
+    #[test]
+    fn smartplace_removes_straight_belts_between_tunnels() {
+        // Entrée en (0, 3), convoyeurs vers le haut en (0, 2) et (0, 1), sortie en (0, 0).
+        let mut b = Buildings::default();
+        let tunnel = BuildingKind::UndergroundBelt;
+        put(&mut b, tunnel, TilePos::new(0, 3), tunnel_variant::SENDER);
+        for y in 1..=2 {
+            put(
+                &mut b,
+                BuildingKind::Belt,
+                TilePos::new(0, y),
+                belt_variant::STRAIGHT,
+            );
+        }
+        put(&mut b, tunnel, TilePos::new(0, 0), tunnel_variant::RECEIVER);
+        let receiver = *b.building_at(TilePos::new(0, 0)).unwrap().1;
+        assert_eq!(
+            smartplace_removals(&b, &receiver),
+            vec![TilePos::new(0, 1), TilePos::new(0, 2)]
+        );
+        // L'entrée n'est pas concernée.
+        let sender = *b.building_at(TilePos::new(0, 3)).unwrap().1;
+        assert!(smartplace_removals(&b, &sender).is_empty());
+
+        // Un convoyeur tourné entre les deux : on ne touche à rien.
+        put(
+            &mut b,
+            BuildingKind::Belt,
+            TilePos::new(0, 2),
+            belt_variant::LEFT,
+        );
+        assert!(smartplace_removals(&b, &receiver).is_empty());
     }
 }

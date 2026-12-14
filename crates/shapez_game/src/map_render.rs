@@ -1,5 +1,7 @@
 //! Rendu de la carte par chunk : fond, ressources et vue d'ensemble au dézoom
-//! (port de `systems/map_resources.js` et `map_chunk_view.js`).
+//! (port de `systems/map_resources.js` et `map_chunk_view.js`). Réglages appliqués :
+//! `displayChunkBorders`, `disableTileGrid`, `lowQualityMapResources`,
+//! `mapResourcesScale` ; tout changement de réglage redessine les chunks.
 
 use std::collections::{HashMap, HashSet};
 
@@ -25,7 +27,7 @@ use crate::{
     shape_textures::ShapeTextures,
     silhouettes::{self, OVERLAY_RES},
     sim::{Sim, SimEventMsg, SimEventsSet},
-    theme::{Theme, active},
+    theme::{Theme, ThemeId, active},
 };
 
 const CHUNK_WORLD_SIZE: f32 = CHUNK_SIZE as f32 * TILE_SIZE;
@@ -33,6 +35,81 @@ const CHUNK_WORLD_SIZE: f32 = CHUNK_SIZE as f32 * TILE_SIZE;
 const ITEM_DIAMETER: f32 = 20.0;
 /// Chunks gardés en plus autour de l'écran, pour éviter de les recréer sans cesse.
 const MARGIN_CHUNKS: i32 = 1;
+/// Diamètre des gisements en vue d'ensemble à la taille des ressources par défaut.
+const PATCH_DIAMETER: f32 = ITEM_DIAMETER * 4.0;
+
+/// `map.chunkBorders` du thème (`themes/*.json`), en RGBA.
+fn chunk_border_color(theme: ThemeId) -> [u8; 4] {
+    match theme {
+        // rgba(0, 30, 50, 0.03)
+        ThemeId::Light => [0, 30, 50, 8],
+        // rgba(127, 190, 255, 0.04)
+        ThemeId::Dark => [127, 190, 255, 10],
+    }
+}
+
+/// Réglages qui changent l'aspect des chunks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ChunkStyle {
+    /// Couleur des bordures de chunk, `None` si elles sont masquées.
+    borders: Option<[u8; 4]>,
+    /// Seulement une icône par gisement en vue normale.
+    low_quality: bool,
+    /// Diamètre des gisements en vue d'ensemble, `None` s'ils sont masqués.
+    patch_diameter: Option<f32>,
+}
+
+impl ChunkStyle {
+    fn of(settings: &Settings) -> Self {
+        Self {
+            borders: settings
+                .display_chunk_borders
+                .then(|| chunk_border_color(settings.theme)),
+            low_quality: settings.low_quality_map_resources,
+            patch_diameter: overview_patch_diameter(settings.map_resources_scale),
+        }
+    }
+}
+
+/// Diamètre d'un gisement en vue d'ensemble pour le réglage `mapResourcesScale`
+/// (entre 0 et 1) : proportionnel à `0.2 + 2 × taille` comme dans `map_chunk_aggregate.js`, avec
+/// la taille d'avant le réglage pour la valeur par défaut (0,5). Sous 0,05, rien.
+pub(crate) fn overview_patch_diameter(scale: f32) -> Option<f32> {
+    (scale > 0.05).then(|| PATCH_DIAMETER * (0.2 + 2.0 * scale) / 1.2)
+}
+
+/// Diamètre d'une icône de gisement en basse qualité (`min(80, 40 / zoom)`).
+pub(crate) fn low_quality_diameter(zoom: f32) -> f32 {
+    (40.0 / zoom).min(80.0)
+}
+
+/// `src` posé sur `dst` (« source over »), en RGBA non prémultiplié.
+fn blend_over(dst: [u8; 4], src: [u8; 4]) -> [u8; 4] {
+    let (sa, da) = (f32::from(src[3]) / 255.0, f32::from(dst[3]) / 255.0);
+    let out_a = sa + da * (1.0 - sa);
+    if out_a <= 0.0 {
+        return [0, 0, 0, 0];
+    }
+    let mut out = [0; 4];
+    for i in 0..3 {
+        let c = (f32::from(src[i]) * sa + f32::from(dst[i]) * da * (1.0 - sa)) / out_a;
+        out[i] = c.round() as u8;
+    }
+    out[3] = (out_a * 255.0).round() as u8;
+    out
+}
+
+/// Peint la bordure d'un chunk (`fillRect(0, 0, w, 1)` puis `fillRect(0, 1, 1, h)`) :
+/// première ligne et première colonne d'une image carrée de `n` pixels.
+fn paint_border(data: &mut [u8], n: usize, color: [u8; 4]) {
+    let row = (0..n).map(|x| (x, 0));
+    let column = (1..n).map(|y| (0, y));
+    for (x, y) in row.chain(column) {
+        let k = (y * n + x) * 4;
+        let px = blend_over([data[k], data[k + 1], data[k + 2], data[k + 3]], color);
+        data[k..k + 4].copy_from_slice(&px);
+    }
+}
 
 #[derive(Resource, Debug, Default)]
 struct VisibleChunks(HashMap<ChunkPos, Entity>);
@@ -48,6 +125,11 @@ struct ChunkView {
 /// Icône d'une ressource sur une tuile (vue normale).
 #[derive(Component, Debug)]
 struct ResourceIcon;
+
+/// Icône d'un gisement en vue normale avec `lowQualityMapResources` ; sa taille suit
+/// le zoom.
+#[derive(Component, Debug)]
+struct LowQualityIcon;
 
 /// Icône d'un gisement de formes (vue d'ensemble).
 #[derive(Component, Debug)]
@@ -67,6 +149,7 @@ impl Plugin for MapRenderPlugin {
                     sync_visible_chunks,
                     refresh_overviews,
                     apply_overview,
+                    size_low_quality_icons,
                     update_grid,
                 )
                     .chain()
@@ -77,8 +160,9 @@ impl Plugin for MapRenderPlugin {
     }
 }
 
-/// Image 16 × 16 (un pixel par tuile) : ressources à 50 % d'opacité.
-fn chunk_image(chunk: &ChunkResources, theme: &Theme) -> Image {
+/// Image 16 × 16 (un pixel par tuile) : ressources à 50 % d'opacité, puis la bordure
+/// du chunk si elle est demandée (une tuile de large, comme le tampon du JS).
+fn chunk_image(chunk: &ChunkResources, theme: &Theme, style: ChunkStyle) -> Image {
     let n = CHUNK_SIZE as usize;
     let mut data = Vec::with_capacity(n * n * 4);
     for y in 0..CHUNK_SIZE {
@@ -93,6 +177,9 @@ fn chunk_image(chunk: &ChunkResources, theme: &Theme) -> Image {
             data.extend_from_slice(&px);
         }
     }
+    if let Some(color) = style.borders {
+        paint_border(&mut data, n, color);
+    }
     rgba_image(n, data)
 }
 
@@ -104,6 +191,7 @@ fn overview_image(
     pos: ChunkPos,
     buildings: &Buildings,
     theme: &Theme,
+    style: ChunkStyle,
 ) -> Image {
     let n = CHUNK_SIZE as usize * OVERLAY_RES;
     let origin = pos.origin();
@@ -116,6 +204,9 @@ fn overview_image(
         theme.overview_empty
     };
     let mut data: Vec<u8> = [r, g, b, 0xff].repeat(n * n);
+    if let Some(color) = style.borders {
+        paint_border(&mut data, n, color);
+    }
     let mut paint = |px: usize, py: usize, [r, g, b]: [u8; 3]| {
         let i = (py * n + px) * 4;
         data[i..i + 4].copy_from_slice(&[r, g, b, 0xff]);
@@ -207,7 +298,8 @@ fn sync_visible_chunks(
     let half = Vec2::new(window.width(), window.height()) / (2.0 * zoom.0);
     let (min, max) = visible_range(camera.translation.truncate(), half);
     let theme = active(&settings);
-    // Un changement de thème redessine tous les chunks.
+    let style = ChunkStyle::of(&settings);
+    // Un changement de réglage (thème, bordures, ressources) redessine tous les chunks.
     let retheme = settings.is_changed();
     // Pendant un export, toute la base reste chargée.
     let export = exporting.map(|e| e.area);
@@ -236,8 +328,8 @@ fn sync_visible_chunks(
             continue;
         }
         let chunk = sim.map.chunk(pos).clone();
-        let background = images.add(chunk_image(&chunk, theme));
-        let overview_image = images.add(overview_image(&chunk, pos, &sim.buildings, theme));
+        let background = images.add(chunk_image(&chunk, theme, style));
+        let overview_image = images.add(overview_image(&chunk, pos, &sim.buildings, theme, style));
         let origin = pos.origin();
         let center = Vec2::new(
             (origin.x as f32 + CHUNK_SIZE as f32 / 2.0) * TILE_SIZE,
@@ -259,19 +351,30 @@ fn sync_visible_chunks(
         ));
         if !chunk.is_empty() {
             entity.with_children(|parent| {
-                spawn_resource_icons(parent, &chunk, &mut textures, &mut images, overview);
+                spawn_resource_icons(
+                    parent,
+                    &chunk,
+                    &mut textures,
+                    &mut images,
+                    overview,
+                    style,
+                    zoom.0,
+                );
             });
         }
         visible.0.insert(pos, entity.id());
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_resource_icons(
     parent: &mut ChildSpawnerCommands,
     chunk: &ChunkResources,
     textures: &mut ShapeTextures,
     images: &mut Assets<Image>,
     overview: bool,
+    style: ChunkStyle,
+    zoom: f32,
 ) {
     let half = CHUNK_SIZE as f32 / 2.0;
     // Position locale au chunk (centre du chunk = origine).
@@ -287,7 +390,27 @@ fn spawn_resource_icons(
         Visibility::Hidden
     };
 
+    if style.low_quality {
+        // Basse qualité : une icône par gisement, formes et couleurs.
+        for patch in chunk.patches() {
+            parent.spawn((
+                ResourceIcon,
+                LowQualityIcon,
+                Sprite {
+                    image: textures.resource(patch.resource, images),
+                    custom_size: Some(Vec2::splat(low_quality_diameter(zoom))),
+                    color: Color::WHITE.with_alpha(0.5),
+                    ..default()
+                },
+                Transform::from_translation(local(patch.center.0 as f32, patch.center.1 as f32)),
+                normal,
+            ));
+        }
+    }
     for x in 0..CHUNK_SIZE {
+        if style.low_quality {
+            break;
+        }
         for y in 0..CHUNK_SIZE {
             let Some(resource) = chunk.get(x, y) else {
                 continue;
@@ -305,13 +428,16 @@ fn spawn_resource_icons(
             ));
         }
     }
+    let Some(patch_diameter) = style.patch_diameter else {
+        return;
+    };
     for patch in chunk.patches() {
         if let MapResource::Shape(_) = patch.resource {
             parent.spawn((
                 PatchIcon,
                 Sprite {
                     image: textures.resource(patch.resource, images),
-                    custom_size: Some(Vec2::splat(ITEM_DIAMETER * 4.0)),
+                    custom_size: Some(Vec2::splat(patch_diameter)),
                     ..default()
                 },
                 Transform::from_translation(local(patch.center.0 as f32, patch.center.1 as f32)),
@@ -348,9 +474,10 @@ fn refresh_overviews(
         return;
     }
     let theme = active(&settings);
+    let style = ChunkStyle::of(&settings);
     for view in chunks.iter().filter(|v| dirty.contains(&v.pos)) {
         let chunk = sim.map.chunk(view.pos).clone();
-        let image = overview_image(&chunk, view.pos, &sim.buildings, theme);
+        let image = overview_image(&chunk, view.pos, &sim.buildings, theme, style);
         let _ = images.insert(&view.overview, image);
     }
 }
@@ -383,6 +510,16 @@ fn apply_overview(
     };
     icons.iter_mut().for_each(|mut v| *v = normal);
     patches.iter_mut().for_each(|mut v| *v = over);
+}
+
+/// Les icônes de gisement en basse qualité gardent une taille lisible au dézoom.
+fn size_low_quality_icons(zoom: Res<Zoom>, mut icons: Query<&mut Sprite, With<LowQualityIcon>>) {
+    let wanted = Some(Vec2::splat(low_quality_diameter(zoom.0)));
+    for mut sprite in &mut icons {
+        if sprite.custom_size != wanted {
+            sprite.custom_size = wanted;
+        }
+    }
 }
 
 /// Côtés de la grille, en tuiles : de quoi couvrir un écran 8K au zoom le plus faible
@@ -443,7 +580,8 @@ fn spawn_grid(
 }
 
 /// Suit la caméra par pas d'une tuile, prend la couleur du thème, et disparaît en vue
-/// d'ensemble et pendant l'export (l'image exportée n'a pas de grille, comme dans le JS).
+/// d'ensemble, pendant l'export (l'image exportée n'a pas de grille, comme dans le JS)
+/// et avec le réglage `disableTileGrid`.
 fn update_grid(
     zoom: Res<Zoom>,
     camera: Single<&Transform, (With<MainCamera>, Without<TileGrid>)>,
@@ -462,7 +600,7 @@ fn update_grid(
     let Ok((mut transform, mut visibility, material)) = grid.single_mut() else {
         return;
     };
-    let shown = if zoom.is_overview() || exporting.is_some() {
+    let shown = if zoom.is_overview() || exporting.is_some() || settings.disable_tile_grid {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -497,5 +635,87 @@ mod tests {
         let (min, max) = visible_range(Vec2::ZERO, Vec2::new(640.0, 360.0));
         assert_eq!((min.x, max.x), (-2 - MARGIN_CHUNKS, 1 + MARGIN_CHUNKS));
         assert_eq!((min.y, max.y), (-1 - MARGIN_CHUNKS, MARGIN_CHUNKS));
+    }
+
+    fn pixel(image: &Image, x: usize, y: usize) -> [u8; 4] {
+        let n = image.width() as usize;
+        let data = image.data.as_ref().unwrap();
+        let k = (y * n + x) * 4;
+        [data[k], data[k + 1], data[k + 2], data[k + 3]]
+    }
+
+    #[test]
+    fn chunk_borders_follow_the_setting() {
+        let mut world = shapez_sim::SimWorld::new_game(7);
+        // Loin du hub : pas de bâtiment, le fond est `chunkOverview.empty`.
+        let pos = ChunkPos::new(3, -4);
+        let chunk = world.map.chunk(pos).clone();
+        let theme = ThemeId::Light.colors();
+        let mut settings = Settings::default();
+        let style = ChunkStyle::of(&settings);
+        assert_eq!(style.borders, None);
+        let plain = chunk_image(&chunk, theme, style);
+        let plain_over = overview_image(&chunk, pos, &world.buildings, theme, style);
+
+        settings.display_chunk_borders = true;
+        let style = ChunkStyle::of(&settings);
+        let border = chunk_border_color(ThemeId::Light);
+        assert_eq!(style.borders, Some(border));
+        let bordered = chunk_image(&chunk, theme, style);
+        let bordered_over = overview_image(&chunk, pos, &world.buildings, theme, style);
+        // Dans la vue d'ensemble, ressources et bâtiments recouvrent la bordure.
+        let [r, g, b] = theme.overview_empty;
+        let empty = [r, g, b, 0xff];
+        for (image, base, under) in [
+            (&bordered, &plain, false),
+            (&bordered_over, &plain_over, true),
+        ] {
+            let n = image.width() as usize;
+            for y in 0..n {
+                for x in 0..n {
+                    let covered = under && pixel(base, x, y) != empty;
+                    let expected = if (x == 0 || y == 0) && !covered {
+                        blend_over(pixel(base, x, y), border)
+                    } else {
+                        pixel(base, x, y)
+                    };
+                    assert_eq!(pixel(image, x, y), expected, "({x}, {y})");
+                }
+            }
+        }
+        // En sombre, la couleur du thème sombre.
+        settings.theme = ThemeId::Dark;
+        assert_eq!(
+            ChunkStyle::of(&settings).borders,
+            Some(chunk_border_color(ThemeId::Dark))
+        );
+    }
+
+    #[test]
+    fn blend_over_mixes_by_alpha() {
+        assert_eq!(blend_over([0, 0, 0, 0], [10, 20, 30, 40]), [10, 20, 30, 40]);
+        assert_eq!(blend_over([200, 0, 0, 255], [0, 0, 0, 0]), [200, 0, 0, 255]);
+        assert_eq!(blend_over([0, 0, 0, 255], [255, 255, 255, 255]), [255; 4]);
+        assert_eq!(
+            blend_over([0, 0, 0, 255], [255, 255, 255, 128]),
+            [128, 128, 128, 255]
+        );
+    }
+
+    #[test]
+    fn resource_sizes_follow_the_settings() {
+        // Taille par défaut : celle d'avant le réglage.
+        assert_eq!(overview_patch_diameter(0.5), Some(PATCH_DIAMETER));
+        assert!(overview_patch_diameter(1.0).unwrap() > PATCH_DIAMETER);
+        assert!(overview_patch_diameter(0.1).unwrap() < PATCH_DIAMETER);
+        assert_eq!(overview_patch_diameter(0.0), None);
+        assert_eq!(low_quality_diameter(1.0), 40.0);
+        assert_eq!(low_quality_diameter(0.25), 80.0);
+        assert_eq!(low_quality_diameter(2.0), 20.0);
+
+        let mut settings = Settings::default();
+        assert!(!ChunkStyle::of(&settings).low_quality);
+        settings.low_quality_map_resources = true;
+        assert!(ChunkStyle::of(&settings).low_quality);
     }
 }

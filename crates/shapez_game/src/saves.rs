@@ -1,16 +1,23 @@
-//! Sauvegarde de la partie en cours : autosave périodique écrite en tâche de fond,
-//! et sauvegarde à la sortie (retour au menu ou fermeture de la fenêtre).
+//! Sauvegarde de la partie en cours : autosave périodique écrite en tâche de fond
+//! (intervalle du réglage `autosaveInterval`, désactivable), et sauvegarde à la sortie
+//! (retour au menu ou fermeture de la fenêtre).
+
+use std::time::Duration;
 
 use bevy::{prelude::*, tasks::IoTaskPool};
 use shapez_save::{SaveMeta, encode, storage::SaveDir};
 
 use crate::{
     AppState,
+    settings::{AutosaveInterval, Settings},
     sim::{CurrentSave, Sim, SimLifecycle},
 };
 
-/// Intervalle de l'autosave (réglage par défaut du jeu d'origine : 2 minutes).
-pub const AUTOSAVE_SECONDS: f32 = 120.0;
+/// Période de l'autosave pour le réglage, `None` s'il est désactivé.
+pub fn autosave_period(interval: AutosaveInterval) -> Option<Duration> {
+    let seconds = interval.value();
+    (seconds > 0.0).then(|| Duration::from_secs_f32(seconds))
+}
 
 /// Dossier des sauvegardes ; `None` si la plateforme n'en fournit pas.
 #[derive(Resource, Debug, Clone)]
@@ -30,8 +37,8 @@ impl Plugin for SavesPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Saves(SaveDir::default_location()))
             .init_resource::<LastSave>()
-            .insert_resource(AutosaveTimer(Timer::from_seconds(
-                AUTOSAVE_SECONDS,
+            .insert_resource(AutosaveTimer(Timer::new(
+                autosave_period(AutosaveInterval::default()).unwrap_or(Duration::MAX),
                 TimerMode::Repeating,
             )))
             .add_systems(
@@ -71,15 +78,17 @@ fn snapshot(sim: &Sim) -> Result<Vec<u8>, String> {
     encode(sim, &SaveMeta::of(sim)).map_err(|e| e.to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn autosave(
     time: Res<Time<Real>>,
+    settings: Res<Settings>,
     mut timer: ResMut<AutosaveTimer>,
     saves: Res<Saves>,
     sim: Res<Sim>,
     current: Option<Res<CurrentSave>>,
     mut last: ResMut<LastSave>,
 ) {
-    if !timer.0.tick(time.delta()).just_finished() {
+    if !autosave_due(&mut timer.0, settings.autosave_interval, time.delta()) {
         return;
     }
     let (Some(dir), Some(current)) = (saves.0.clone(), current) else {
@@ -102,6 +111,19 @@ fn autosave(
             last.0 = Some(Err(e));
         }
     }
+}
+
+/// Fait avancer le minuteur ; `true` quand une sauvegarde est due. Un changement
+/// d'intervalle repart de zéro ; désactivé, le minuteur ne tourne pas.
+fn autosave_due(timer: &mut Timer, interval: AutosaveInterval, delta: Duration) -> bool {
+    let Some(period) = autosave_period(interval) else {
+        return false;
+    };
+    if timer.duration() != period {
+        timer.set_duration(period);
+        timer.reset();
+    }
+    timer.tick(delta).just_finished()
 }
 
 /// Écriture synchrone : l'application ou la partie se ferme juste après.
@@ -141,5 +163,43 @@ fn save_on_app_exit(
         && let Some(sim) = sim
     {
         save_now(&saves, &sim, current.as_deref());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn autosave_follows_the_interval_setting() {
+        assert_eq!(
+            autosave_period(AutosaveInterval::TwoMinutes),
+            Some(Duration::from_secs(120))
+        );
+        assert_eq!(
+            autosave_period(AutosaveInterval::TwentyMinutes),
+            Some(Duration::from_secs(1200))
+        );
+        assert_eq!(autosave_period(AutosaveInterval::Disabled), None);
+
+        let mut timer = Timer::new(Duration::from_secs(120), TimerMode::Repeating);
+        let step = Duration::from_secs(30);
+        assert!(!autosave_due(&mut timer, AutosaveInterval::OneMinute, step));
+        assert!(autosave_due(&mut timer, AutosaveInterval::OneMinute, step));
+        // Désactivé : jamais de sauvegarde.
+        for _ in 0..100 {
+            assert!(!autosave_due(&mut timer, AutosaveInterval::Disabled, step));
+        }
+        // Le minuteur repart de zéro avec le nouvel intervalle.
+        assert!(!autosave_due(
+            &mut timer,
+            AutosaveInterval::FiveMinutes,
+            Duration::from_secs(299)
+        ));
+        assert!(autosave_due(
+            &mut timer,
+            AutosaveInterval::FiveMinutes,
+            Duration::from_secs(1)
+        ));
     }
 }
