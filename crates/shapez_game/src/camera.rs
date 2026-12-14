@@ -4,8 +4,12 @@
 
 use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
-    picking::{hover::HoverMap, pointer::PointerId},
+    picking::{
+        hover::{HoverMap, Hovered},
+        pointer::PointerId,
+    },
     prelude::*,
+    ui_widgets::ScrollArea,
 };
 
 use crate::{
@@ -322,11 +326,17 @@ fn drag_pan(
 
 fn wheel_zoom(
     mut wheel: MessageReader<MouseWheel>,
+    scroll_areas: Query<&Hovered, With<ScrollArea>>,
     mut zoom: ResMut<Zoom>,
     settings: Res<Settings>,
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform, &mut Transform), With<MainCamera>>,
 ) {
+    // La molette sur une liste qui défile (balises…) la fait défiler sans zoomer.
+    if scroll_areas.iter().any(Hovered::get) {
+        wheel.clear();
+        return;
+    }
     let steps: f32 = wheel
         .read()
         .map(|ev| match ev.unit {
