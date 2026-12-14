@@ -14,6 +14,7 @@ port:
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, X/right click = delete
         help: <pipette> = pipette, X/right click = delete, Ctrl+drag = select, Ctrl+Z/Y = undo/redo, Ctrl+V = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
+        fps: "FPS: <fps> (<ms> ms)"
     notify:
         screenshotStarted: "Exporting the base…"
         screenshotSaved: "Base exported: <path>"

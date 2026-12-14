@@ -804,6 +804,7 @@ mod tests {
                 "menuOpenShop",
                 "menuOpenStats",
                 "exportScreenshot",
+                "toggleFPSInfo",
                 "switchLayers"
             ]
         );

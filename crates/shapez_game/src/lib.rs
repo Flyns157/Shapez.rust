@@ -12,6 +12,7 @@ pub mod changelog;
 pub mod color_blind;
 pub mod editing_ui;
 pub mod files;
+pub mod fps_counter;
 pub mod gallery;
 pub mod hud_scale;
 pub mod hud_ui;
@@ -106,6 +107,7 @@ impl Plugin for GamePlugin {
             toolbar_ui::ToolbarUiPlugin,
             hud_scale::HudScalePlugin,
             hud_ui::HudUiPlugin,
+            fps_counter::FpsCounterPlugin,
         ))
         // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
         // (`reference-ui/LOTS.md` dans les fichiers du projet).
@@ -124,10 +126,8 @@ impl Plugin for GamePlugin {
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.
         if std::env::var_os("SHAPEZ_STRESS").is_some() {
-            app.add_plugins((
-                bevy::diagnostic::FrameTimeDiagnosticsPlugin::default(),
-                bevy::diagnostic::LogDiagnosticsPlugin::default(),
-            ));
+            // `FrameTimeDiagnosticsPlugin` est ajouté par le compteur d'images.
+            app.add_plugins(bevy::diagnostic::LogDiagnosticsPlugin::default());
         }
     }
 }
