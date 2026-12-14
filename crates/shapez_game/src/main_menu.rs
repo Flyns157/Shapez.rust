@@ -75,7 +75,7 @@ pub struct MainMenuPlugin;
 impl Plugin for MainMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MenuState>()
-            .add_systems(Startup, load_logo)
+            .add_systems(Startup, (load_logo, load_name_fonts))
             .add_systems(OnEnter(AppState::MainMenu), (reset_menu_state, spawn_menu))
             .add_observer(on_activate)
             .add_systems(
@@ -1095,7 +1095,7 @@ fn on_activate(
     buttons: Query<&MenuButton>,
     inputs: Query<&EditableText>,
     saves: Res<Saves>,
-    assets: Res<AssetServer>,
+    name_fonts: Res<NameFonts>,
     mut settings: ResMut<Settings>,
     launch: Res<LaunchLanguage>,
     mut focus: ResMut<InputFocus>,
@@ -1140,7 +1140,12 @@ fn on_activate(
             state.dirty = true;
         }
         MenuButton::Language => {
-            spawn_language_dialog(&mut commands, palette, &assets, shown_language(&settings));
+            spawn_language_dialog(
+                &mut commands,
+                palette,
+                &name_fonts,
+                shown_language(&settings),
+            );
         }
         MenuButton::PickLanguage { id, dialog } => {
             commands.entity(*dialog).try_despawn();
@@ -1286,7 +1291,7 @@ fn on_activate(
 fn spawn_language_dialog(
     commands: &mut Commands,
     palette: &Palette,
-    assets: &AssetServer,
+    name_fonts: &NameFonts,
     current: &str,
 ) {
     let parts = ui_kit::spawn_dialog(
@@ -1316,11 +1321,11 @@ fn spawn_language_dialog(
             (palette.choice_bg, palette.text)
         };
         let label = commands.spawn(text(language.name, font::PLAIN, fg)).id();
-        if let Some(file) = language_font(language.font) {
+        if let Some(handle) = name_fonts.get(language.font) {
             commands.entity(label).insert(TextFont {
                 font: bevy::text::FontSource::List(vec![
                     bevy::text::FontSource::default(),
-                    bevy::text::FontSource::Handle(assets.load(file)),
+                    bevy::text::FontSource::Handle(handle),
                 ]),
                 font_size: bevy::text::FontSize::Px(font::PLAIN),
                 ..default()
@@ -1351,15 +1356,58 @@ fn spawn_language_dialog(
     }
 }
 
-/// Police Noto d'une langue à autre écriture, si elle a été téléchargée
-/// (`cargo xtask import-assets --fonts`) ; sinon le nom s'affiche avec la police du jeu.
-fn language_font(font: Option<&str>) -> Option<String> {
-    let path = format!("fonts-noto/{}", font?);
-    let present = cfg!(target_arch = "wasm32")
-        || std::path::Path::new(&crate::asset_dir())
-            .join(&path)
-            .exists();
-    present.then_some(path)
+/// Polices des noms de langue en écriture non latine : sous-ensembles des polices Noto
+/// réduits à ces noms (`fonts/README.md`), embarqués pour qu'ils s'affichent même sans
+/// `cargo xtask import-assets --fonts`. Clé : la police complète de [`Language::font`].
+///
+/// [`Language::font`]: crate::i18n::Language::font
+const NAME_FONTS: [(&str, &[u8]); 6] = [
+    (
+        "NotoSansSC-Regular.otf",
+        include_bytes!("../fonts/NotoSansSC-Regular-names.otf"),
+    ),
+    (
+        "NotoSansTC-Regular.otf",
+        include_bytes!("../fonts/NotoSansTC-Regular-names.otf"),
+    ),
+    (
+        "NotoSansJP-Regular.otf",
+        include_bytes!("../fonts/NotoSansJP-Regular-names.otf"),
+    ),
+    (
+        "NotoSansKR-Regular.otf",
+        include_bytes!("../fonts/NotoSansKR-Regular-names.otf"),
+    ),
+    (
+        "NotoSans-Regular.ttf",
+        include_bytes!("../fonts/NotoSans-Regular-names.ttf"),
+    ),
+    (
+        "NotoSansHebrew-Regular.ttf",
+        include_bytes!("../fonts/NotoSansHebrew-Regular-names.ttf"),
+    ),
+];
+
+/// Polices de [`NAME_FONTS`] chargées.
+#[derive(Resource, Debug, Default)]
+struct NameFonts(Vec<(&'static str, Handle<Font>)>);
+
+impl NameFonts {
+    fn get(&self, font: Option<&str>) -> Option<Handle<Font>> {
+        let font = font?;
+        self.0
+            .iter()
+            .find(|(file, _)| *file == font)
+            .map(|(_, handle)| handle.clone())
+    }
+}
+
+fn load_name_fonts(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
+    let loaded = NAME_FONTS
+        .iter()
+        .map(|&(file, bytes)| (file, fonts.add(Font::from_bytes(bytes.to_vec()))))
+        .collect();
+    commands.insert_resource(NameFonts(loaded));
 }
 
 /// Niveau d'une sauvegarde pour le dialogue de suppression (« ? » si illisible).
