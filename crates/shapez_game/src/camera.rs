@@ -4,12 +4,15 @@
 
 use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
+    picking::{hover::HoverMap, pointer::PointerId},
     prelude::*,
 };
 
 use crate::{
     AppState,
+    editing_ui::Editor,
     keybindings::{Action, pressed},
+    placement_ui::PlacementState,
     settings::Settings,
     shop::OpenPanel,
 };
@@ -109,6 +112,13 @@ pub enum RightDrag {
     Idle,
 }
 
+/// Le clic gauche maintenu déplace la carte (`Camera.combinedSingleTouchStartHandler`) :
+/// décidé à l'appui, quand rien d'autre ne prend le clic (bâtiment ou plan en main,
+/// Ctrl pour la sélection, interface sous le curseur), puis abandonné si un levier ou
+/// un émetteur de signal l'a pris (`Editor::swallow`).
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct LeftDrag(pub bool);
+
 #[derive(Debug, Default)]
 pub struct CameraPlugin;
 
@@ -116,11 +126,19 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Zoom>()
             .init_resource::<RightDrag>()
+            .init_resource::<LeftDrag>()
             .add_systems(OnEnter(AppState::InGame), reset_camera)
             .add_systems(OnExit(AppState::InGame), reset_camera)
             .add_systems(
                 Update,
-                (keyboard_pan, edge_pan, drag_pan, wheel_zoom, apply_zoom)
+                (
+                    keyboard_pan,
+                    left_drag,
+                    edge_pan,
+                    drag_pan,
+                    wheel_zoom,
+                    apply_zoom,
+                )
                     .chain()
                     .in_set(CameraSet)
                     .run_if(in_state(AppState::InGame)),
@@ -175,6 +193,7 @@ fn edge_pan(
     time: Res<Time>,
     zoom: Res<Zoom>,
     buttons: Res<ButtonInput<MouseButton>>,
+    left: Res<LeftDrag>,
     panel: Option<Res<OpenPanel>>,
     window: Single<&Window>,
     mut camera: Single<&mut Transform, With<MainCamera>>,
@@ -182,6 +201,7 @@ fn edge_pan(
     if !settings.enable_mouse_pan
         || !window.focused
         || panel.is_some_and(|p| p.is_open())
+        || left.0
         || buttons.any_pressed([MouseButton::Middle, MouseButton::Right])
     {
         return;
@@ -196,17 +216,79 @@ fn edge_pan(
     }
 }
 
-/// Glisser la carte au bouton du milieu, ou au clic droit commencé sur une case vide.
-/// La carte suit le curseur (position dans la fenêtre), comme dans le JS.
+/// Ce qui, à l'appui du clic gauche, le prend avant la caméra.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct LeftPress {
+    /// Un panneau (améliorations, statistiques…) est ouvert.
+    pub panel_open: bool,
+    /// Le curseur est sur l'interface (barre, boutons, liste des balises, dialogue).
+    pub over_ui: bool,
+    /// Un bâtiment est en main : le clic le pose (`HUDBuildingPlacerLogic`).
+    pub building_in_hand: bool,
+    /// Un plan est en main : le clic le colle (`HUDBlueprintPlacer`).
+    pub blueprint_in_hand: bool,
+    /// Ctrl : le clic commence une sélection (`HUDMassSelector`).
+    pub ctrl: bool,
+}
+
+impl LeftPress {
+    /// Le clic gauche déplace la carte quand personne d'autre ne le prend.
+    pub fn pans(self) -> bool {
+        !(self.panel_open
+            || self.over_ui
+            || self.building_in_hand
+            || self.blueprint_in_hand
+            || self.ctrl)
+    }
+}
+
+/// Décide à l'appui du clic gauche s'il déplace la carte, et l'arrête au relâchement ou
+/// dès qu'un levier ou un émetteur de signal a pris le clic.
+#[allow(clippy::too_many_arguments)]
+fn left_drag(
+    buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    panel: Option<Res<OpenPanel>>,
+    placement: Option<Res<PlacementState>>,
+    editor: Option<Res<Editor>>,
+    hover: Option<Res<HoverMap>>,
+    ui_nodes: Query<(), With<Node>>,
+    mut left: ResMut<LeftDrag>,
+) {
+    if buttons.just_pressed(MouseButton::Left) {
+        // Tout nœud d'interface sous la souris (les fonds transparents qui couvrent
+        // l'écran sont `Pickable::IGNORE` et n'y figurent pas).
+        let over_node = hover
+            .as_ref()
+            .and_then(|h| h.get(&PointerId::Mouse))
+            .is_some_and(|hits| hits.keys().any(|&e| ui_nodes.contains(e)));
+        let press = LeftPress {
+            panel_open: panel.is_some_and(|p| p.is_open()),
+            over_ui: over_node || placement.as_ref().is_some_and(|p| p.over_ui),
+            building_in_hand: placement.as_ref().is_some_and(|p| p.selected.is_some()),
+            blueprint_in_hand: editor.as_ref().is_some_and(|e| e.blueprint.is_some()),
+            ctrl: keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
+        };
+        left.0 = press.pans();
+    } else if !buttons.pressed(MouseButton::Left) || editor.is_some_and(|e| e.swallow) {
+        left.0 = false;
+    }
+}
+
+/// Glisser la carte au clic gauche ou au bouton du milieu, ou au clic droit commencé
+/// sur une case vide. La carte suit le curseur (position dans la fenêtre), comme dans
+/// le JS.
 fn drag_pan(
     buttons: Res<ButtonInput<MouseButton>>,
     window: Single<&Window>,
     zoom: Res<Zoom>,
+    left: Res<LeftDrag>,
     right: Res<RightDrag>,
     mut last: Local<Option<Vec2>>,
     mut camera: Single<&mut Transform, With<MainCamera>>,
 ) {
-    let panning = buttons.pressed(MouseButton::Middle)
+    let panning = (buttons.pressed(MouseButton::Left) && left.0)
+        || buttons.pressed(MouseButton::Middle)
         || (buttons.pressed(MouseButton::Right) && *right == RightDrag::Pan);
     let cursor = window.cursor_position();
     if panning && let (Some(previous), Some(current)) = (*last, cursor) {
@@ -268,6 +350,36 @@ fn apply_zoom(zoom: Res<Zoom>, mut projection: Single<&mut Projection, With<Main
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn left_click_pans_only_when_nothing_else_takes_it() {
+        assert!(LeftPress::default().pans());
+        let taken = [
+            LeftPress {
+                panel_open: true,
+                ..default()
+            },
+            LeftPress {
+                over_ui: true,
+                ..default()
+            },
+            LeftPress {
+                building_in_hand: true,
+                ..default()
+            },
+            LeftPress {
+                blueprint_in_hand: true,
+                ..default()
+            },
+            LeftPress {
+                ctrl: true,
+                ..default()
+            },
+        ];
+        for press in taken {
+            assert!(!press.pans(), "{press:?}");
+        }
+    }
 
     #[test]
     fn tile_world_roundtrip() {
