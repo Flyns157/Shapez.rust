@@ -22,6 +22,7 @@ complet du projet est dans [`docs/plan-rust-bevy.md`](docs/plan-rust-bevy.md).
 - [Compiler pour Windows depuis Linux](#compiler-pour-windows-depuis-linux)
 - [Variables d'environnement](#variables-denvironnement)
 - [Sauvegardes](#sauvegardes)
+  - [Importer et exporter](#importer-et-exporter)
 - [Paramètres](#paramètres)
 - [Organisation du code](#organisation-du-code)
 - [Oracle JS](#oracle-js)
@@ -407,6 +408,33 @@ données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
 | Linux | `~/.local/share/shapez-rs/saves` |
 | macOS | `~/Library/Application Support/shapez-rs/saves` |
 | Windows | `%APPDATA%\shapez-rs\data\saves` |
+
+### Importer et exporter
+
+Le bouton **Importer** du menu principal ouvre le sélecteur de fichiers du système. Il
+accepte :
+
+- une sauvegarde de shapez-rs (`.shapezsave`) : elle est vérifiée (signature, somme de
+  contrôle, contenu) puis copiée dans le dossier des sauvegardes ;
+- une sauvegarde du **jeu d'origine** (`.bin`, exportée depuis shapez 1 ou copiée depuis
+  son dossier de sauvegardes) : elle est décodée, vérifiée puis convertie. Sont repris
+  les bâtiments (avec le signal des émetteurs constants, l'état des leviers et le contenu
+  des stockages), le niveau, les améliorations, le stock du hub, les repères et les
+  formes épinglées. Les items en transit, les statistiques et ce qui vient de mods ne le
+  sont pas : le dialogue de fin d'import liste ce qui a été laissé de côté.
+
+Un fichier abîmé, modifié ou d'un format inconnu est refusé avec un message, sans rien
+écrire. Les sauvegardes antérieures au format 1006 du jeu d'origine (très anciennes versions)
+doivent d'abord être ouvertes puis réexportées depuis shapez.
+
+L'icône d'export d'une sauvegarde demande le format, **shapez-rs** (`.shapezsave`) ou
+**jeu d'origine** (`.bin`, lisible par l'import de shapez 1.5), puis où enregistrer le
+fichier. La conversion se fait aussi en ligne de commande :
+
+```sh
+cargo run --release -p shapez_save --example convert -- partie.bin partie.shapezsave
+cargo run --release -p shapez_save --example convert -- --bin partie.shapezsave partie.bin
+```
 
 ## Paramètres
 

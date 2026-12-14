@@ -271,6 +271,18 @@ impl HubGoals {
         *self.gained.entry(reward).or_insert(0) += 1;
     }
 
+    /// Place la partie au niveau `level` (chargement d'une sauvegarde du jeu d'origine,
+    /// `HubGoals.deserialize`) : les récompenses des niveaux précédents sont accordées
+    /// et l'objectif recalculé.
+    pub fn restore_level(&mut self, level: u32, registry: &mut ShapeRegistry) {
+        self.level = level.max(1);
+        self.gained.clear();
+        for def in LEVELS.iter().take(self.level as usize - 1) {
+            *self.gained.entry(def.reward).or_insert(0) += 1;
+        }
+        self.compute_next_goal(registry);
+    }
+
     /// `computeNextGoal`.
     fn compute_next_goal(&mut self, registry: &mut ShapeRegistry) {
         self.goal = Self::goal_of_level(self.level, self.seed, registry);

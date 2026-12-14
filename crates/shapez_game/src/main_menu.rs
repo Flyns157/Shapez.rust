@@ -7,13 +7,10 @@
 //! - le fond est uni (`#bbc2cf`, comme le CSS sous la vidéo) avec la vignette forte de
 //!   l'original ; l'usine floutée animée n'est pas reprise ;
 //! - pas de liens sociaux ni de bannières (shapez 2, puzzlez, DLC), ni de logo tobspr ;
-//! - IMPORTER n'ouvre pas de sélecteur de fichiers : le dialogue indique le dossier des
-//!   sauvegardes où copier un fichier `.shapezsave` ;
-//! - exporter copie la sauvegarde dans le dossier Téléchargements ;
+//! - IMPORTER accepte aussi les `.shapezsave` du portage, et exporter propose les deux
+//!   formats (voir [`crate::save_files`]) ;
 //! - le nom d'une sauvegarde est son nom de fichier : renommer renomme le fichier ;
 //! - la galerie des formes du portage a un lien en bas à gauche, à côté de l'historique.
-
-use std::path::PathBuf;
 
 use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -26,13 +23,15 @@ use bevy::{
 };
 use shapez_save::{
     decode,
-    storage::{EXTENSION, SaveDir, SaveEntry},
+    legacy::SaveFormat,
+    storage::{SaveDir, SaveEntry},
 };
 
 use crate::{
     AppState,
     hud_scale::ScaledNode,
     i18n::{LANGUAGES, current_language, language_by_id, t, tf},
+    save_files::{self, FileOutcome, FileTask},
     saves::Saves,
     settings::{LaunchLanguage, Settings},
     sim::NextGame,
@@ -75,6 +74,7 @@ pub struct MainMenuPlugin;
 impl Plugin for MainMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MenuState>()
+            .init_resource::<FileTask>()
             .add_systems(Startup, (load_logo, load_name_fonts))
             .add_systems(OnEnter(AppState::MainMenu), (reset_menu_state, spawn_menu))
             .add_observer(on_activate)
@@ -82,6 +82,7 @@ impl Plugin for MainMenuPlugin {
                 Update,
                 (
                     refresh_saves,
+                    finish_file_dialog,
                     scroll_saves,
                     invert_dark_icons,
                     refresh_flag,
@@ -973,33 +974,34 @@ fn rename_save(dir: &SaveDir, old: &str, new: &str) -> Result<(), RenameError> {
     dir.delete(old).map_err(|e| RenameError::Io(e.to_string()))
 }
 
-/// Dossier où exporter : Téléchargements, sinon le dossier personnel.
-fn export_dir() -> Option<PathBuf> {
-    let dirs = directories::UserDirs::new()?;
-    Some(
-        dirs.download_dir()
-            .map_or_else(|| dirs.home_dir().to_path_buf(), PathBuf::from),
-    )
-}
-
-/// Copie la sauvegarde dans `target`, sans écraser un fichier existant
-/// (`nom.shapezsave`, puis `nom (2).shapezsave`…).
-fn export_save(dir: &SaveDir, name: &str, target: &std::path::Path) -> Result<PathBuf, String> {
-    let bytes = dir.read(name).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(target).map_err(|e| e.to_string())?;
-    let path = (1..)
-        .map(|n| {
-            let file = if n == 1 {
-                format!("{name}.{EXTENSION}")
-            } else {
-                format!("{name} ({n}).{EXTENSION}")
-            };
-            target.join(file)
-        })
-        .find(|p| !p.exists())
-        .expect("un nom libre finit par exister");
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    Ok(path)
+/// Relève le résultat du sélecteur de fichiers (import ou export) et l'annonce.
+fn finish_file_dialog(
+    mut files: ResMut<FileTask>,
+    saves: Res<Saves>,
+    settings: Res<Settings>,
+    mut state: ResMut<MenuState>,
+    mut commands: Commands,
+) {
+    let Some(outcome) = files.poll() else {
+        return;
+    };
+    let palette = ui_kit::palette(settings.theme);
+    let (title, body) = match outcome {
+        FileOutcome::Cancelled => return,
+        FileOutcome::Imported { file_name, result } => {
+            state.dirty = true;
+            save_files::import_report(saves.0.as_ref(), &file_name, result)
+        }
+        FileOutcome::Exported(Ok(path)) => (
+            t("port.mainMenu.exportedTitle"),
+            tf("port.mainMenu.exportedText", &[("path", &path)]),
+        ),
+        FileOutcome::Exported(Err(e)) => (
+            t("port.mainMenu.exportFailedTitle"),
+            tf("port.mainMenu.exportFailedText", &[("error", &e)]),
+        ),
+    };
+    show_info(&mut commands, palette, title, body);
 }
 
 /// Dialogue d'information avec un bouton OK (`showInfo`).
@@ -1114,6 +1116,7 @@ fn on_activate(
     mut next_game: ResMut<NextGame>,
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
+    mut files: ResMut<FileTask>,
     mut commands: Commands,
 ) {
     let Ok(action) = buttons.get(activate.event_target()) else {
@@ -1134,21 +1137,7 @@ fn on_activate(
             exit.write(AppExit::Success);
         }
         MenuButton::Import => {
-            let folder = dir.map_or_else(
-                || t("port.menu.noSaveFolder"),
-                |d| d.root().display().to_string(),
-            );
-            show_info(
-                &mut commands,
-                palette,
-                t("mainMenu.importSavegame"),
-                tf(
-                    "port.mainMenu.importText",
-                    &[("folder", &folder), ("extension", EXTENSION)],
-                ),
-            );
-            // La liste est relue au retour du dialogue comme à chaque ouverture.
-            state.dirty = true;
+            save_files::start_import(&mut files);
         }
         MenuButton::Language => {
             spawn_language_dialog(
@@ -1233,25 +1222,44 @@ fn on_activate(
             }
         }
         MenuButton::Export(name) => {
-            let result = match (dir, export_dir()) {
-                (Some(d), Some(target)) => export_save(d, name, &target),
-                (None, _) => Err(t("port.menu.noSaveFolder")),
-                (_, None) => Err(t("port.mainMenu.noExportFolder")),
+            if files.is_busy() {
+                return;
+            }
+            let native = match dir.map(|d| d.read(name)) {
+                Some(Ok(bytes)) => bytes,
+                Some(Err(e)) => {
+                    show_info(
+                        &mut commands,
+                        palette,
+                        t("port.mainMenu.exportFailedTitle"),
+                        tf(
+                            "port.mainMenu.exportFailedText",
+                            &[("error", &e.to_string())],
+                        ),
+                    );
+                    return;
+                }
+                None => return,
             };
-            let (title, body) = match result {
-                Ok(path) => (
-                    t("port.mainMenu.exportedTitle"),
-                    tf(
-                        "port.mainMenu.exportedText",
-                        &[("path", &path.display().to_string())],
-                    ),
-                ),
-                Err(e) => (
-                    t("port.mainMenu.exportFailedTitle"),
-                    tf("port.mainMenu.exportFailedText", &[("error", &e)]),
-                ),
-            };
-            show_info(&mut commands, palette, title, body);
+            let formats = [SaveFormat::Native, SaveFormat::Original];
+            let dialog = ui_kit::spawn_choice_dialog(
+                &mut commands,
+                palette,
+                t("port.mainMenu.exportTitle"),
+                vec![
+                    t("port.mainMenu.formatNative"),
+                    t("port.mainMenu.formatOriginal"),
+                ],
+                None,
+            );
+            let name = name.clone();
+            commands.entity(dialog).observe(
+                move |made: On<ui_kit::ChoiceMade>, mut files: ResMut<FileTask>| {
+                    if let Some(&format) = formats.get(made.index) {
+                        save_files::start_export(&mut files, &name, native.clone(), format);
+                    }
+                },
+            );
         }
         MenuButton::Delete(name) => {
             let level = saves_level(dir, name);
@@ -1498,20 +1506,6 @@ mod tests {
         assert!(decode(&dir.read("ma base").unwrap()).is_ok());
         assert_eq!(rename_save(&dir, "ma base", "ma base"), Ok(()));
         let _ = fs::remove_dir_all(dir.root());
-    }
-
-    #[test]
-    fn export_never_overwrites() {
-        let dir = temp_dir("export-src");
-        let target = temp_dir("export-dst");
-        write_game(&dir, "base");
-        let first = export_save(&dir, "base", target.root()).unwrap();
-        let second = export_save(&dir, "base", target.root()).unwrap();
-        assert_eq!(first.file_name().unwrap(), "base.shapezsave");
-        assert_eq!(second.file_name().unwrap(), "base (2).shapezsave");
-        assert_eq!(fs::read(&first).unwrap(), dir.read("base").unwrap());
-        let _ = fs::remove_dir_all(dir.root());
-        let _ = fs::remove_dir_all(target.root());
     }
 
     #[test]

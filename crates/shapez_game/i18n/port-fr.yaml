@@ -77,12 +77,30 @@ port:
     # chaque lot remplit la sienne, sans toucher aux autres.
     # --- L1 menu principal
     mainMenu:
-        importText: "Pour importer une sauvegarde, copiez son fichier .<extension> dans le dossier des sauvegardes :<br><br><folder><br><br>Elle apparaîtra dans la liste."
+        saveFilter: Sauvegardes shapez
+        importedAs: "Elle s’appelle « <name> » (niveau <level>)."
+        importConverted: "Elle venait du jeu d’origine (.bin) et a été convertie au format de Shapez.rust."
+        importWarnings: "Certaines parties n’ont pas pu être reprises :"
+        importNotASave: "Ce fichier n’est ni une sauvegarde de Shapez.rust (.shapezsave) ni une sauvegarde de shapez (.bin)."
+        importDamaged: "Le fichier est abîmé ou a été modifié (<detail>)."
+        importEmpty: La sauvegarde ne contient pas de partie.
+        importTooOld: "Cette sauvegarde vient d’une version trop ancienne de shapez (format <version>). Ouvrez-la dans shapez, puis exportez-la à nouveau avant de l’importer."
+        importTooNew: "Cette sauvegarde vient d’une version de shapez plus récente que la 1.5 (format <version>)."
+        importInvalid: "Le contenu de la sauvegarde est invalide : <detail>"
+        warnMods: "mods de la partie d’origine, non pris en charge : <list>"
+        warnBuildings: "bâtiments absents de Shapez.rust, ignorés : <list>"
+        warnOverlapping: "<count> bâtiment(s) posé(s) sur une case déjà occupée, ignoré(s)"
+        warnItems: "<count> item(s) sur les convoyeurs et dans les machines, non repris"
+        warnShapes: "<count> forme(s) illisible(s), ignorée(s)"
+        warnUpgrades: "améliorations inconnues, ignorées : <list>"
+        warnHub: "la partie n’avait pas de hub : il a été reposé au centre"
+        exportTitle: Exporter la sauvegarde
+        formatNative: Shapez.rust (.shapezsave)
+        formatOriginal: shapez, jeu d’origine (.bin)
         exportedTitle: Sauvegarde exportée
-        exportedText: "La sauvegarde a été copiée dans :<br><br><path>"
+        exportedText: "La sauvegarde a été écrite dans :<br><br><path>"
         exportFailedTitle: Export impossible
         exportFailedText: "La sauvegarde n’a pas pu être exportée :<br><br><error>"
-        noExportFolder: aucun dossier de téléchargements trouvé
         nameTaken: Une sauvegarde nommée « <name> » existe déjà.
         renameFailed: "La sauvegarde n’a pas pu être renommée :<br><br><error>"
     # --- L2 écran des options

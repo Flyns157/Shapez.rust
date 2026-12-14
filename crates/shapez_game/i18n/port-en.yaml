@@ -79,12 +79,30 @@ port:
     # chaque lot remplit la sienne, sans toucher aux autres.
     # --- L1 menu principal
     mainMenu:
-        importText: "To import a savegame, copy its .<extension> file into the savegames folder:<br><br><folder><br><br>It will show up in the list."
+        saveFilter: shapez savegames
+        importedAs: "It is named “<name>” (level <level>)."
+        importConverted: "It came from the original game (.bin) and was converted to the Shapez.rust format."
+        importWarnings: "Some parts could not be carried over:"
+        importNotASave: "This file is neither a Shapez.rust savegame (.shapezsave) nor a shapez savegame (.bin)."
+        importDamaged: "The file is damaged or was modified (<detail>)."
+        importEmpty: The savegame contains no game.
+        importTooOld: "This savegame comes from a too old version of shapez (format <version>). Open it in shapez, then export it again before importing it."
+        importTooNew: "This savegame comes from a version of shapez newer than 1.5 (format <version>)."
+        importInvalid: "The savegame content is invalid: <detail>"
+        warnMods: "mods of the original game, not supported: <list>"
+        warnBuildings: "buildings missing from Shapez.rust, skipped: <list>"
+        warnOverlapping: "<count> building(s) placed on an occupied tile, skipped"
+        warnItems: "<count> item(s) on belts and in machines, not carried over"
+        warnShapes: "<count> unreadable shape(s), skipped"
+        warnUpgrades: "unknown upgrades, skipped: <list>"
+        warnHub: "the game had no hub: it was placed back in the center"
+        exportTitle: Export savegame
+        formatNative: Shapez.rust (.shapezsave)
+        formatOriginal: shapez, original game (.bin)
         exportedTitle: Savegame exported
-        exportedText: "The savegame was copied to:<br><br><path>"
+        exportedText: "The savegame was written to:<br><br><path>"
         exportFailedTitle: Export failed
         exportFailedText: "The savegame could not be exported:<br><br><error>"
-        noExportFolder: no downloads folder found
         nameTaken: A savegame named "<name>" already exists.
         renameFailed: "The savegame could not be renamed:<br><br><error>"
     # --- L2 écran des options
