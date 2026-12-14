@@ -6,6 +6,8 @@ Copyright (C) tobspr Games et les contributeurs listés dans le fichier CONTRIBU
 distribué sous licence GNU GPL version 3.
 
 Les algorithmes de simulation sont portés depuis le code JavaScript d'origine (src/js/ du dépôt d'origine).
+Le décodeur des sauvegardes `.bin` (crates/shapez_save/src/legacy/lz.rs) porte LZ-String 1.4.4
+(Copyright (c) 2013 Pieroxy, WTFPL version 2), tel qu'inclus dans src/js/core/lzstring.js.
 Les sprites, sons, polices et traductions copiés par `cargo xtask import-assets`
 proviennent de res_raw/, res/ et translations/ du dépôt d'origine, sous la même licence.
 La musique d'origine n'est importée qu'avec `--music` : ses droits sont à vérifier

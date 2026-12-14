@@ -27,6 +27,7 @@ pub mod mods_screen;
 pub mod overlays;
 pub mod pause_menu;
 pub mod placement_ui;
+pub mod save_files;
 pub mod saves;
 pub mod screenshot;
 pub mod settings;

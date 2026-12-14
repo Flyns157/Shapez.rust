@@ -1256,6 +1256,18 @@ impl Factory {
         self.receivers.storages.get(id)
     }
 
+    /// Remplace le contenu d'un stockage (import d'une sauvegarde) ; `false` si `id`
+    /// n'est pas un stockage.
+    pub fn set_storage(&mut self, id: BuildingId, storage: Storage) -> bool {
+        match self.receivers.storages.get_mut(id) {
+            Some(s) => {
+                *s = storage;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn reader(&self, id: BuildingId) -> Option<&Reader> {
         self.readers.get(id)
     }

@@ -242,6 +242,12 @@ impl SimWorld {
         self.time
     }
 
+    /// Fixe la date de jeu (import d'une sauvegarde) ; le compteur de ticks suit.
+    pub fn restore_time(&mut self, time: u64) {
+        self.tick = time / TICK;
+        self.time = self.tick * TICK;
+    }
+
     /// Fait avancer le monde d'un tick.
     pub fn tick(&mut self) {
         let upgrades = self.hub.upgrades();

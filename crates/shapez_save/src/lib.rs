@@ -17,6 +17,7 @@
 //! erreur au lieu de paniquer.
 
 pub mod disk;
+pub mod legacy;
 pub mod migrations;
 pub mod storage;
 
