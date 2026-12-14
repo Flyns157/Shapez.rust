@@ -31,9 +31,9 @@ const OVERLAY_Z: f32 = 8.0;
 enum Look {
     Item(Item),
     Image(&'static str, Vec2),
-    Text(String, [u8; 3]),
-    /// Texte du hub : taille en pixels du JS, et ancrage (gauche ou centre).
-    Label(String, [u8; 3], f32, Align),
+    /// Texte : taille en unités monde, ancrage (gauche ou centre) et graisse (le
+    /// `bold` du `context.font` JS).
+    Label(String, [u8; 3], f32, Align, bool),
     /// Forme à un diamètre donné, en unités monde.
     Shape(Item, f32),
 }
@@ -45,7 +45,7 @@ enum Align {
     Center,
 }
 
-/// Texte du hub, rastérisé à la taille qu'il a à l'écran : sa police suit le zoom (par
+/// Texte d'overlay, rastérisé à la taille qu'il a à l'écran : sa police suit le zoom (par
 /// pas de 0,5) et son échelle l'inverse, pour rester net à tous les zooms.
 #[derive(Component, Debug)]
 struct ZoomedLabel {
@@ -53,7 +53,8 @@ struct ZoomedLabel {
     size: f32,
 }
 
-/// Facteur de rastérisation des [`ZoomedLabel`] pour un zoom.
+/// Facteur de rastérisation des [`ZoomedLabel`] pour un zoom : sans lui, un texte de
+/// 10 px rastérisé une fois puis agrandi par la caméra devient flou.
 fn label_factor(zoom: f32) -> f32 {
     ((zoom * 2.0).ceil() / 2.0).max(0.5)
 }
@@ -156,7 +157,13 @@ fn wanted_parts(sim: &Sim) -> HashMap<(BuildingId, u8), Part> {
                 out.insert(
                     (id, 2),
                     part(
-                        Look::Text(format_big_number(storage.count), [0x64, 0x66, 0x6e]),
+                        Look::Label(
+                            format_big_number(storage.count),
+                            [0x64, 0x66, 0x6e],
+                            px(10.0),
+                            Align::Center,
+                            true,
+                        ),
                         below,
                         OVERLAY_Z + 0.2,
                     ),
@@ -176,7 +183,7 @@ fn wanted_parts(sim: &Sim) -> HashMap<(BuildingId, u8), Part> {
                 out.insert(
                     (id, 1),
                     part(
-                        Look::Text(text, [0x33, 0x34, 0x39]),
+                        Look::Label(text, [0x33, 0x34, 0x39], px(10.0), Align::Center, true),
                         origin - Vec2::new(0.0, px(0.12 * 32.0 - 3.0)),
                         OVERLAY_Z + 0.1,
                     ),
@@ -223,26 +230,27 @@ fn hub_parts(
         let p = origin + Vec2::new(x, y) * SCALE;
         tile_to_world(p.x / 32.0, p.y / 32.0)
     };
-    let mut label = |slot: u8, text: String, color, size: f32, align, x: f32, baseline: f32| {
-        // Ancré au milieu de la hauteur : le centre d'une ligne de Barlow est environ
-        // 0,3 em au-dessus de la ligne de base.
-        let pos = at(x, baseline - 0.3 * size);
-        out.insert(
-            (id, slot),
-            Part {
-                look: Look::Label(text, color, px(size * SCALE), align),
-                pos,
-                z: OVERLAY_Z + 0.1,
-                pulse: false,
-            },
-        );
-    };
+    let mut label =
+        |slot: u8, text: String, color, size: f32, bold: bool, align, x: f32, baseline: f32| {
+            // Ancré au milieu de la hauteur : le centre d'une ligne de Barlow est environ
+            // 0,3 em au-dessus de la ligne de base.
+            let pos = at(x, baseline - 0.3 * size);
+            out.insert(
+                (id, slot),
+                Part {
+                    look: Look::Label(text, color, px(size * SCALE), align, bold),
+                    pos,
+                    z: OVERLAY_Z + 0.1,
+                    pulse: false,
+                },
+            );
+        };
 
     let goal = sim.hub.goal();
     if goal.throughput_only {
         let text = t("ingame.statistics.shapesDisplayUnits.second")
             .replace("<shapes>", &big(goal.required));
-        label(1, text, GRAY, 12.0, Align::Left, 70.0, 61.0);
+        label(1, text, GRAY, 12.0, false, Align::Left, 70.0, 61.0);
     } else {
         let delivered = sim.hub.goal_delivered();
         let size = match delivered {
@@ -250,9 +258,27 @@ fn hub_parts(
             1000..=9999 => 20.0,
             _ => 16.0,
         };
-        label(1, big(delivered), GRAY, size, Align::Left, 70.0, 61.0);
+        label(
+            1,
+            big(delivered),
+            GRAY,
+            size,
+            false,
+            Align::Left,
+            70.0,
+            61.0,
+        );
         let required = format!("/ {}", big(goal.required));
-        label(2, required, LIGHT_GRAY, 13.0, Align::Left, 70.0, 74.0);
+        label(
+            2,
+            required,
+            LIGHT_GRAY,
+            13.0,
+            false,
+            Align::Left,
+            70.0,
+            74.0,
+        );
     }
     let reward = reward_name(goal.reward).to_uppercase();
     let size = if reward.chars().count() > 12 {
@@ -260,12 +286,13 @@ fn hub_parts(
     } else {
         10.0
     };
-    label(3, reward, RED, size, Align::Center, 64.0, 105.0);
+    label(3, reward, RED, size, false, Align::Center, 64.0, 105.0);
     label(
         4,
         sim.hub.level.to_string(),
         WHITE,
         10.0,
+        false,
         Align::Center,
         27.0,
         32.0,
@@ -275,19 +302,20 @@ fn hub_parts(
         t("buildings.hub.levelShortcut"),
         WHITE,
         6.0,
+        false,
         Align::Center,
         27.0,
         22.0,
     );
     let deliver = t("buildings.hub.deliver").to_uppercase();
-    label(6, deliver, GRAY, 10.0, Align::Center, 64.0, 30.0);
+    label(6, deliver, GRAY, 10.0, false, Align::Center, 64.0, 30.0);
     let unlock = t("buildings.hub.toUnlock").to_uppercase();
     let size = if unlock.chars().count() > 15 {
         8.0
     } else {
         10.0
     };
-    label(7, unlock, GRAY, size, Align::Center, 64.0, 92.0);
+    label(7, unlock, GRAY, size, false, Align::Center, 64.0, 92.0);
 
     out.insert(
         (id, 0),
@@ -348,21 +376,17 @@ fn sync_overlays(
     for (key, part) in wanted {
         let transform = Transform::from_translation(part.pos.extend(part.z));
         let mut entity = match &part.look {
-            Look::Text(text, [r, g, b]) => commands.spawn((
-                Text2d::new(text.clone()),
-                TextFont {
-                    font_size: FontSize::Px(px(10.0)),
-                    ..default()
-                },
-                TextColor(Color::srgb_u8(*r, *g, *b)),
-                transform,
-            )),
-            Look::Label(text, [r, g, b], size, align) => {
+            Look::Label(text, [r, g, b], size, align, bold) => {
                 let factor = label_factor(zoom.0);
                 commands.spawn((
                     Text2d::new(text.clone()),
                     TextFont {
                         font_size: FontSize::Px(size * factor),
+                        weight: if *bold {
+                            FontWeight::BOLD
+                        } else {
+                            FontWeight::NORMAL
+                        },
                         ..default()
                     },
                     TextColor(Color::srgb_u8(*r, *g, *b)),
