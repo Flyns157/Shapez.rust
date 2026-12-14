@@ -149,6 +149,38 @@ impl ChoiceField for LanguageField {
     }
 }
 
+/// Seuil de la vue carte (`mapViewZoom`, propre au portage) : zoom sous lequel la vue
+/// d'ensemble remplace la vue normale, de 20 % à 100 % par pas de 10 %.
+struct MapViewZoomField;
+
+const MAP_VIEW_ZOOMS: [f32; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+
+impl ChoiceField for MapViewZoomField {
+    fn labels(&self) -> Vec<String> {
+        MAP_VIEW_ZOOMS.iter().map(|&z| percent_label(z)).collect()
+    }
+
+    /// Choix le plus proche de la valeur enregistrée (un fichier édité à la main peut
+    /// en contenir une autre).
+    fn index(&self, settings: &Settings) -> usize {
+        MAP_VIEW_ZOOMS
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                (*a - settings.map_view_zoom)
+                    .abs()
+                    .total_cmp(&(*b - settings.map_view_zoom).abs())
+            })
+            .map_or(0, |(i, _)| i)
+    }
+
+    fn select(&self, settings: &mut Settings, index: usize) {
+        if let Some(&zoom) = MAP_VIEW_ZOOMS.get(index) {
+            settings.map_view_zoom = zoom;
+        }
+    }
+}
+
 struct ThemeField;
 
 impl ChoiceField for ThemeField {
@@ -296,6 +328,7 @@ static SETTINGS: &[Def] = {
         ),
         def("pickMinerOnPatch", Advanced, toggle!(pick_miner_on_patch)),
         def("mapResourcesScale", Advanced, range!(map_resources_scale)),
+        def("mapViewZoom", Advanced, Kind::Choice(&MapViewZoomField)),
         def(
             "refreshRate",
             Performance,
@@ -315,6 +348,18 @@ static SETTINGS: &[Def] = {
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
     ]
 };
+
+/// Réglages absents du jeu d'origine : leurs textes sont sous `port.settings.labels`.
+const PORT_SETTINGS: &[&str] = &["mapViewZoom"];
+
+/// Texte `field` (`title`, `description`) du réglage `id`.
+fn label(id: &str, field: &str) -> String {
+    if PORT_SETTINGS.contains(&id) {
+        t(&format!("port.settings.labels.{id}.{field}"))
+    } else {
+        t(&format!("settings.labels.{id}.{field}"))
+    }
+}
 
 /// Réglages d'une catégorie, avec leur indice dans [`SETTINGS`].
 fn settings_of(category: Category) -> impl Iterator<Item = (usize, &'static Def)> {
@@ -641,8 +686,8 @@ fn spawn_row(
     let control = ui_kit::spawn_setting_row(
         list,
         palette,
-        t(&format!("settings.labels.{}.title", def.id)),
-        t(&format!("settings.labels.{}.description", def.id)),
+        label(def.id, "title"),
+        label(def.id, "description"),
     );
     let mut commands = list.commands();
     match def.kind {
@@ -759,7 +804,7 @@ fn on_activate(
             let dialog = ui_kit::spawn_choice_dialog(
                 &mut commands,
                 palette,
-                t(&format!("settings.labels.{}.title", def.id)),
+                label(def.id, "title"),
                 field.labels(),
                 Some(field.index(&settings)),
             );
@@ -856,9 +901,10 @@ mod tests {
             ]
         );
         let advanced = ids(Category::Advanced);
-        assert_eq!(advanced.len(), 14);
+        assert_eq!(advanced.len(), 15);
         assert_eq!(advanced[0], "autosaveInterval");
         assert_eq!(advanced[13], "mapResourcesScale");
+        assert_eq!(advanced[14], "mapViewZoom");
     }
 
     #[test]
@@ -897,6 +943,33 @@ mod tests {
                 *field(&mut settings) = !get(&settings);
                 assert!(!seen.contains(&settings), "{} en double", def.id);
                 seen.push(settings);
+            }
+        }
+    }
+
+    #[test]
+    fn map_view_zoom_defaults_to_the_original_threshold() {
+        let settings = Settings::default();
+        assert_eq!(settings.map_view_zoom, crate::camera::OVERVIEW_ZOOM);
+        assert_eq!(
+            MAP_VIEW_ZOOMS[MapViewZoomField.index(&settings)],
+            crate::camera::OVERVIEW_ZOOM
+        );
+        let odd = Settings {
+            map_view_zoom: 0.43,
+            ..Settings::default()
+        };
+        assert_eq!(MAP_VIEW_ZOOMS[MapViewZoomField.index(&odd)], 0.4);
+    }
+
+    #[test]
+    fn port_settings_have_their_own_texts() {
+        crate::i18n::tests::use_test_translations();
+        for &id in PORT_SETTINGS {
+            assert!(SETTINGS.iter().any(|d| d.id == id), "{id}");
+            for field in ["title", "description"] {
+                let key = format!("port.settings.labels.{id}.{field}");
+                assert_ne!(t(&key), key);
             }
         }
     }

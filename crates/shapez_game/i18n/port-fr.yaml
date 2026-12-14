@@ -60,6 +60,10 @@ port:
         on: Activé
         off: Désactivé
         hertz: "<amount> Hz"
+        labels:
+            mapViewZoom:
+                title: Seuil de la vue carte
+                description: "Niveau de zoom en dessous duquel la vue normale laisse place à la vue carte. Une valeur basse garde plus longtemps les bâtiments et les objets visibles en dézoomant, mais demande plus de ressources. Par défaut : 90 %."
     gallery:
         title: Galerie des formes (Échap = menu)
         cutLeft: découpe gauche
