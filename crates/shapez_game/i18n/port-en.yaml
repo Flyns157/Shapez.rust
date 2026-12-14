@@ -62,6 +62,10 @@ port:
         on: On
         off: Off
         hertz: "<amount> Hz"
+        labels:
+            mapViewZoom:
+                title: Map view threshold
+                description: "Zoom level below which the normal view switches to the map view. A lower value keeps buildings and items visible further out, but needs more resources. Default: 90%."
     gallery:
         title: Shape gallery (Esc = menu)
         cutLeft: cut left
