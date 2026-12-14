@@ -150,7 +150,9 @@ fn spawn_panels(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             flex_direction: FlexDirection::Column,
-            align_items: AlignItems::End,
+            // Les lignes prennent toute la largeur : nom à gauche, crayon au bord droit
+            // (`display: grid; grid-template-columns: 1fr auto`).
+            align_items: AlignItems::Stretch,
             ..default()
         },
         ScaledNode::new(|n, s| {
@@ -584,24 +586,37 @@ fn update_waypoints(
                     if hub {
                         icon.insert(HubCompass);
                     }
-                    for part in parts {
-                        match part {
-                            Part::Shape(shape) => {
-                                row.spawn((
-                                    ImageNode::new(shape).with_color(Color::WHITE.with_alpha(0.7)),
-                                    Node::default(),
-                                    ScaledNode::new(|n, s| {
-                                        n.width = s.px(15.0);
-                                        n.height = s.px(15.0);
-                                    }),
-                                    Pickable::IGNORE,
-                                ));
-                            }
-                            Part::Text(text) => {
-                                row.spawn((label(text, 10.0, color, true), Pickable::IGNORE));
+                    // Colonne `1fr` : le nom (ou la forme) occupe la place libre, calé à
+                    // gauche, et pousse le crayon au bord droit.
+                    row.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|cell| {
+                        for part in parts {
+                            match part {
+                                Part::Shape(shape) => {
+                                    cell.spawn((
+                                        ImageNode::new(shape)
+                                            .with_color(Color::WHITE.with_alpha(0.7)),
+                                        Node::default(),
+                                        ScaledNode::new(|n, s| {
+                                            n.width = s.px(15.0);
+                                            n.height = s.px(15.0);
+                                        }),
+                                        Pickable::IGNORE,
+                                    ));
+                                }
+                                Part::Text(text) => {
+                                    cell.spawn((label(text, 10.0, color, true), Pickable::IGNORE));
+                                }
                             }
                         }
-                    }
+                    });
                     if let Some(i) = index {
                         row.spawn((
                             EditButton(i),
