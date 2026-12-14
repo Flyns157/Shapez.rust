@@ -199,15 +199,13 @@ fn spawn_menu(mut commands: Commands, icons: Res<PauseIcons>, settings: Res<Sett
             ))
             .with_children(|row| {
                 for action in Action::ALL {
-                    row.spawn((
-                        action,
-                        icon_button(icons.get(action), 35.0),
-                        // `opacity: 0.8`, `&:hover { opacity: 0.6 }`.
-                        HoverFade {
+                    // `opacity: 0.8`, `&:hover { opacity: 0.6 }` : remplace l'atténuation
+                    // par défaut de `icon_button`.
+                    row.spawn((action, icon_button(icons.get(action), 35.0)))
+                        .insert(HoverFade {
                             rest: 0.8,
                             hover: 0.6,
-                        },
-                    ));
+                        });
                 }
             });
             // `.statsElement` : 30 px des bords, une colonne par compteur.
