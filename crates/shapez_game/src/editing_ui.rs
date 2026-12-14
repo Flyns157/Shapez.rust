@@ -113,8 +113,13 @@ impl Plugin for EditingUiPlugin {
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
-                PostUpdate,
-                (draw_selection, draw_blueprint).run_if(in_state(AppState::InGame)),
+                // Dans `Update`, pas `PostUpdate` : Bevy y ajoute un `Mesh2d` à chaque `Sprite`
+                // apparu, par une commande qui échoue (et plante le jeu) si l'entité a été
+                // supprimée entre-temps par un autre système de `PostUpdate`.
+                Update,
+                (draw_selection, draw_blueprint)
+                    .after(crate::placement_ui::PlacementSet)
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }

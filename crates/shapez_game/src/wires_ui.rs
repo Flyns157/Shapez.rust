@@ -21,7 +21,7 @@ use crate::{
     camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     editing_ui::{EditingSet, Editor},
     keybindings::{Action, just_pressed},
-    placement_ui::PlacementState,
+    placement_ui::{PlacementSet, PlacementState},
     screenshot::Exporting,
     shape_textures::ShapeTextures,
     shop::OpenPanel,
@@ -86,13 +86,17 @@ impl Plugin for WiresUiPlugin {
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
-                PostUpdate,
+                // Dans `Update`, pas `PostUpdate` : Bevy y ajoute un `Mesh2d` à chaque `Sprite`
+                // apparu, par une commande qui échoue (et plante le jeu) si l'entité a été
+                // supprimée entre-temps par un autre système de `PostUpdate`.
+                Update,
                 (
                     (apply_visibility, overlay_visibility).chain(),
                     follow_camera,
                     update_wires,
                     update_pin_markers,
                 )
+                    .after(PlacementSet)
                     .run_if(in_state(AppState::InGame)),
             );
     }
@@ -250,7 +254,7 @@ fn update_wires(
             conflict,
         ));
         sprite.color = Color::WHITE.with_alpha(if lit { 1.0 } else { 0.5 });
-        commands.entity(entity).insert(wanted);
+        commands.entity(entity).try_insert(wanted);
     }
 }
 

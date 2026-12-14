@@ -19,6 +19,7 @@ use crate::{
     AppState,
     camera::{TILE_SIZE, Zoom, tile_to_world},
     i18n::{decimal, format_big_number, reward_name, t},
+    placement_ui::PlacementSet,
     shape_textures::ShapeTextures,
     sim::Sim,
 };
@@ -83,9 +84,13 @@ pub struct OverlaysPlugin;
 impl Plugin for OverlaysPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
-            PostUpdate,
+            // Dans `Update`, pas `PostUpdate` : Bevy y ajoute un `Mesh2d` à chaque `Sprite`
+            // apparu, par une commande qui échoue (et plante le jeu) si l'entité a été
+            // supprimée entre-temps par un autre système de `PostUpdate`.
+            Update,
             (sync_overlays, animate_pulses, zoom_labels, hide_in_overview)
                 .chain()
+                .after(PlacementSet)
                 .run_if(in_state(AppState::InGame)),
         );
     }
