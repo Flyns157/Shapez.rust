@@ -1,18 +1,33 @@
-//! Écran des paramètres (port partiel de `states/settings.js`) : langue, volumes,
-//! plein écran, thème, aide daltonien et accès aux contrôles. Tout s'applique tout de
-//! suite, sauf la langue, prise en compte au prochain lancement (`restartRequired`).
+//! Écran des options (port de `states/settings.js` et `css/states/settings.scss`) :
+//! en-tête « ← OPTIONS », barre latérale des catégories (Général, Interface utilisateur,
+//! Performance, Avancé), accès aux contrôles, aux mods et à « À propos », pied de version,
+//! et une ligne par réglage de `profile/application_settings.js`, dans le même ordre.
+//!
+//! Les réglages s'enregistrent dès qu'ils changent (`settings::save_settings`). La langue
+//! n'est prise en compte qu'au prochain lancement : le dialogue `restartRequired`
+//! l'annonce, comme dans le jeu d'origine.
 
 use bevy::{
     prelude::*,
-    ui_widgets::{Activate, ActivateOnPress, Button},
+    ui_widgets::{
+        Activate, ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb, ValueChange,
+    },
 };
 
 use crate::{
     AppState,
+    hud_scale::ScaledNode,
     i18n::{LANGUAGES, language_by_id, t, tf},
-    settings::{LaunchLanguage, Settings, VOLUME_STEP, clamp_volume},
+    settings::{
+        AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
+        ScrollWheelSensitivity, Settings, UiScale,
+    },
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
+    ui_kit::{
+        self, ButtonStyle, DialogClose, DialogSpec, InGameDialog, Palette, RADIUS, UiPalette,
+        colors, font,
+    },
 };
 
 #[derive(Debug, Default)]
@@ -22,32 +37,84 @@ impl Plugin for SettingsUiPlugin {
     fn build(&self, app: &mut App) {
         // L'écran s'ouvre depuis le menu principal (état `Settings`) ou par-dessus la
         // partie (overlay `Settings` du menu pause).
-        app.add_systems(Update, sync_screen)
+        app.init_resource::<View>()
+            .add_systems(Update, sync_screen)
             .add_systems(
                 Update,
-                (back_on_escape, refresh)
+                (back_on_escape, rebuild, update_percentages)
+                    .chain()
                     .after(sync_screen)
                     .run_if(Screen::Settings.shown()),
             )
-            .add_observer(on_activate);
+            .add_observer(on_activate)
+            .add_observer(on_toggle)
+            .add_observer(on_slide);
     }
 }
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    Language(i32),
-    SoundVolume(i32),
-    MusicVolume(i32),
-    Fullscreen,
-    Theme(i32),
-    ColorBlind,
-    Keybindings,
-    Back,
+// ---------------------------------------------------------------------------
+// Catalogue des réglages
+
+/// Catégories de la barre latérale (`enumCategories`), dans l'ordre du JS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Category {
+    #[default]
+    General,
+    UserInterface,
+    Performance,
+    Advanced,
 }
 
-/// Conteneur des lignes, reconstruit quand les paramètres changent.
-#[derive(Component, Debug)]
-struct Rows;
+impl Category {
+    const ALL: [Self; 4] = [
+        Self::General,
+        Self::UserInterface,
+        Self::Performance,
+        Self::Advanced,
+    ];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::UserInterface => "userInterface",
+            Self::Performance => "performance",
+            Self::Advanced => "advanced",
+        }
+    }
+}
+
+/// Réglage à liste de choix : libellés, valeur courante et choix.
+trait ChoiceField: Sync {
+    fn labels(&self) -> Vec<String>;
+    fn index(&self, settings: &Settings) -> usize;
+    fn select(&self, settings: &mut Settings, index: usize);
+}
+
+/// Réglage dont les valeurs implémentent [`EnumChoice`].
+struct EnumField<T> {
+    get: fn(&Settings) -> T,
+    field: fn(&mut Settings) -> &mut T,
+}
+
+impl<T: EnumChoice + Sync> ChoiceField for EnumField<T> {
+    fn labels(&self) -> Vec<String> {
+        T::ALL.iter().map(|v| v.label()).collect()
+    }
+
+    fn index(&self, settings: &Settings) -> usize {
+        let current = (self.get)(settings);
+        T::ALL.iter().position(|&v| v == current).unwrap_or(0)
+    }
+
+    fn select(&self, settings: &mut Settings, index: usize) {
+        if let Some(&value) = T::ALL.get(index) {
+            *(self.field)(settings) = value;
+        }
+    }
+}
+
+/// Langue : celle du système (`auto-detect` du JS) puis les langues du jeu.
+struct LanguageField;
 
 /// Langues proposées, `None` = langue du système.
 fn language_choices() -> Vec<Option<&'static str>> {
@@ -63,23 +130,277 @@ fn language_label(id: Option<&str>) -> String {
     }
 }
 
-fn percent_label(volume: f32) -> String {
+impl ChoiceField for LanguageField {
+    fn labels(&self) -> Vec<String> {
+        language_choices().into_iter().map(language_label).collect()
+    }
+
+    fn index(&self, settings: &Settings) -> usize {
+        language_choices()
+            .iter()
+            .position(|c| *c == settings.language.as_deref())
+            .unwrap_or(0)
+    }
+
+    fn select(&self, settings: &mut Settings, index: usize) {
+        if let Some(choice) = language_choices().get(index) {
+            settings.language = choice.map(str::to_owned);
+        }
+    }
+}
+
+struct ThemeField;
+
+impl ChoiceField for ThemeField {
+    fn labels(&self) -> Vec<String> {
+        ThemeId::ALL
+            .iter()
+            .map(|theme| t(&format!("settings.labels.theme.themes.{}", theme.id())))
+            .collect()
+    }
+
+    fn index(&self, settings: &Settings) -> usize {
+        ThemeId::ALL
+            .iter()
+            .position(|&theme| theme == settings.theme)
+            .unwrap_or(0)
+    }
+
+    fn select(&self, settings: &mut Settings, index: usize) {
+        if let Some(&theme) = ThemeId::ALL.get(index) {
+            settings.theme = theme;
+        }
+    }
+}
+
+/// Contrôle d'une ligne : interrupteur (`BoolSetting`), curseur (`RangeSetting`) ou
+/// liste de choix (`EnumSetting`).
+#[derive(Clone, Copy)]
+enum Kind {
+    Toggle {
+        get: fn(&Settings) -> bool,
+        field: fn(&mut Settings) -> &mut bool,
+    },
+    Range {
+        get: fn(&Settings) -> f32,
+        field: fn(&mut Settings) -> &mut f32,
+    },
+    Choice(&'static dyn ChoiceField),
+}
+
+/// Un réglage de l'écran : identifiant du JS (clés `settings.labels.<id>`), catégorie et
+/// contrôle.
+struct Def {
+    id: &'static str,
+    category: Category,
+    kind: Kind,
+}
+
+macro_rules! toggle {
+    ($field:ident) => {
+        Kind::Toggle {
+            get: |s| s.$field,
+            field: |s| &mut s.$field,
+        }
+    };
+}
+
+macro_rules! range {
+    ($field:ident) => {
+        Kind::Range {
+            get: |s| s.$field,
+            field: |s| &mut s.$field,
+        }
+    };
+}
+
+macro_rules! choice {
+    ($ty:ty, $field:ident) => {
+        Kind::Choice(&EnumField::<$ty> {
+            get: |s| s.$field,
+            field: |s| &mut s.$field,
+        })
+    };
+}
+
+const fn def(id: &'static str, category: Category, kind: Kind) -> Def {
+    Def { id, category, kind }
+}
+
+/// Tous les réglages affichés, dans l'ordre de `initializeSettings` (JS) : chaque
+/// catégorie les montre dans cet ordre.
+static SETTINGS: &[Def] = {
+    use Category::*;
+    &[
+        def("language", General, Kind::Choice(&LanguageField)),
+        def("uiScale", UserInterface, choice!(UiScale, ui_scale)),
+        def("soundVolume", General, range!(sound_volume)),
+        def("musicVolume", General, range!(music_volume)),
+        def("fullscreen", General, toggle!(fullscreen)),
+        def("enableColorBlindHelper", General, toggle!(color_blind)),
+        def("offerHints", UserInterface, toggle!(offer_hints)),
+        def("theme", UserInterface, Kind::Choice(&ThemeField)),
+        def(
+            "autosaveInterval",
+            Advanced,
+            choice!(AutosaveInterval, autosave_interval),
+        ),
+        def(
+            "scrollWheelSensitivity",
+            Advanced,
+            choice!(ScrollWheelSensitivity, scroll_wheel_sensitivity),
+        ),
+        def(
+            "movementSpeed",
+            Advanced,
+            choice!(MovementSpeed, movement_speed),
+        ),
+        def("enableMousePan", Advanced, toggle!(enable_mouse_pan)),
+        def(
+            "shapeTooltipAlwaysOn",
+            Advanced,
+            toggle!(shape_tooltip_always_on),
+        ),
+        def("alwaysMultiplace", Advanced, toggle!(always_multiplace)),
+        def("zoomToCursor", Advanced, toggle!(zoom_to_cursor)),
+        def(
+            "clearCursorOnDeleteWhilePlacing",
+            Advanced,
+            toggle!(clear_cursor_on_delete_while_placing),
+        ),
+        def(
+            "enableTunnelSmartplace",
+            Advanced,
+            toggle!(enable_tunnel_smartplace),
+        ),
+        def("vignette", UserInterface, toggle!(vignette)),
+        def(
+            "compactBuildingInfo",
+            UserInterface,
+            toggle!(compact_building_info),
+        ),
+        def(
+            "disableCutDeleteWarnings",
+            Advanced,
+            toggle!(disable_cut_delete_warnings),
+        ),
+        def(
+            "rotationByBuilding",
+            Advanced,
+            toggle!(rotation_by_building),
+        ),
+        def(
+            "displayChunkBorders",
+            Advanced,
+            toggle!(display_chunk_borders),
+        ),
+        def("pickMinerOnPatch", Advanced, toggle!(pick_miner_on_patch)),
+        def("mapResourcesScale", Advanced, range!(map_resources_scale)),
+        def(
+            "refreshRate",
+            Performance,
+            choice!(RefreshRate, refresh_rate),
+        ),
+        def(
+            "lowQualityMapResources",
+            Performance,
+            toggle!(low_quality_map_resources),
+        ),
+        def("disableTileGrid", Performance, toggle!(disable_tile_grid)),
+        def(
+            "lowQualityTextures",
+            Performance,
+            toggle!(low_quality_textures),
+        ),
+        def("simplifiedBelts", Performance, toggle!(simplified_belts)),
+    ]
+};
+
+/// Réglages d'une catégorie, avec leur indice dans [`SETTINGS`].
+fn settings_of(category: Category) -> impl Iterator<Item = (usize, &'static Def)> {
+    SETTINGS
+        .iter()
+        .enumerate()
+        .filter(move |(_, d)| d.category == category)
+}
+
+fn percent_label(value: f32) -> String {
     tf(
         "settings.rangeSliderPercentage",
-        &[("amount", &((volume * 100.0).round() as i32).to_string())],
+        &[("amount", &((value * 100.0).round() as i32).to_string())],
     )
 }
+
+/// Pied de la barre latérale : « version @ build » (`renderBuildText`).
+fn version_label() -> String {
+    let badge = if cfg!(debug_assertions) {
+        "dev"
+    } else {
+        "prod"
+    };
+    format!(
+        "{} @ {} @ shapez.rust",
+        env!("CARGO_PKG_VERSION"),
+        t(&format!("settings.versionBadges.{badge}"))
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Construction de l'écran
+
+/// Catégorie affichée, et demande de reconstruction (après un choix dans une liste).
+#[derive(Resource, Debug, Default)]
+struct View {
+    category: Category,
+    dirty: bool,
+}
+
+/// Racine de l'écran ; retient ce qui a servi à le construire.
+#[derive(Component, Debug)]
+struct SettingsScreen {
+    built: Option<(Category, ThemeId)>,
+}
+
+/// Liste défilante des réglages.
+#[derive(Component, Debug)]
+struct SettingsList;
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Back,
+    Category(Category),
+    Keybindings,
+    Mods,
+    About,
+    /// Ouvre le dialogue de choix du réglage `SETTINGS[i]`.
+    Choose(usize),
+}
+
+/// Interrupteur ou curseur du réglage `SETTINGS[i]`.
+#[derive(Component, Debug, Clone, Copy)]
+struct Widget(usize);
+
+/// Pourcentage affiché à gauche du curseur `SETTINGS[i]`.
+#[derive(Component, Debug, Clone, Copy)]
+struct PercentText(usize);
 
 /// Crée ou retire l'écran selon l'état et l'overlay.
 fn sync_screen(
     mut commands: Commands,
     state: Res<State<AppState>>,
     overlay: Res<MenuOverlay>,
-    screens: Query<Entity, With<Rows>>,
+    screens: Query<Entity, With<SettingsScreen>>,
+    mut view: ResMut<View>,
+    ui: UiPalette,
 ) {
     let visible = Screen::Settings.visible(*state.get(), *overlay);
     if visible && screens.is_empty() {
-        spawn_screen(&mut commands);
+        // Comme le JS, l'écran s'ouvre sur la première catégorie.
+        *view = View::default();
+        commands.spawn((
+            SettingsScreen { built: None },
+            ui_kit::screen_root(ui.get()),
+        ));
     } else if !visible {
         for screen in &screens {
             commands.entity(screen).despawn();
@@ -87,228 +408,402 @@ fn sync_screen(
     }
 }
 
-fn spawn_screen(commands: &mut Commands) {
-    commands.spawn((
-        Rows,
-        // Opaque et au-dessus du HUD quand l'écran couvre la partie.
-        BackgroundColor(Color::srgb(0.13, 0.13, 0.15)),
-        GlobalZIndex(500),
-        Node {
-            width: percent(100),
-            height: percent(100),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            row_gap: px(14),
-            ..default()
-        },
-    ));
-}
-
-fn label(text: impl Into<String>, size: f32) -> impl Bundle {
-    (
-        Text::new(text),
-        TextFont {
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-    )
-}
-
-fn button(action: Action, text: impl Into<String>, width: f32) -> impl Bundle {
-    (
-        action,
-        Button,
-        ActivateOnPress,
-        Node {
-            width: px(width),
-            min_height: px(40),
-            padding: UiRect::axes(px(10), px(4)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(Color::srgb(0.2, 0.2, 0.25)),
-        children![label(text, 18.0)],
-    )
-}
-
-/// Ligne « titre : [-] valeur [+] ».
-fn stepper(p: &mut ChildSpawnerCommands, title: String, value: String, less: Action, more: Action) {
-    p.spawn(Node {
-        column_gap: px(10),
-        align_items: AlignItems::Center,
-        ..default()
-    })
-    .with_children(|row| {
-        row.spawn((
-            label(title, 18.0),
-            Node {
-                width: px(220),
-                ..default()
-            },
-        ));
-        row.spawn(button(less, "<", 44.0));
-        row.spawn((
-            label(value, 18.0),
-            Node {
-                width: px(220),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            TextLayout::justify(Justify::Center),
-        ));
-        row.spawn(button(more, ">", 44.0));
-    });
-}
-
-/// Ligne « titre : [activé / désactivé] ».
-fn toggle(p: &mut ChildSpawnerCommands, title: String, on: bool, action: Action) {
-    p.spawn(Node {
-        column_gap: px(10),
-        align_items: AlignItems::Center,
-        ..default()
-    })
-    .with_children(|row| {
-        row.spawn((
-            label(title, 18.0),
-            Node {
-                width: px(220),
-                ..default()
-            },
-        ));
-        row.spawn(button(
-            action,
-            t(if on {
-                "port.settings.on"
-            } else {
-                "port.settings.off"
-            }),
-            328.0,
-        ));
-    });
-}
-
-fn refresh(
+/// (Re)construit le contenu quand la catégorie, le thème ou une valeur de liste change.
+fn rebuild(
     mut commands: Commands,
+    mut screen: Single<(Entity, &mut SettingsScreen, &mut BackgroundColor)>,
+    mut view: ResMut<View>,
     settings: Res<Settings>,
-    rows: Single<Entity, With<Rows>>,
-    mut built: Local<bool>,
     state: Res<State<AppState>>,
-    launch: Res<LaunchLanguage>,
+    lists: Query<&ScrollPosition, With<SettingsList>>,
 ) {
-    if state.is_changed() {
-        *built = false;
-    }
-    if *built && !settings.is_changed() {
+    let key = (view.category, settings.theme);
+    let (root, ref mut screen, ref mut background) = *screen;
+    if screen.built == Some(key) && !view.dirty {
         return;
     }
-    *built = true;
-    let restart = settings.language != launch.0;
-    commands
-        .entity(*rows)
-        .despawn_children()
-        .with_children(|p| {
-            p.spawn(label(t("settings.title"), 36.0));
-            stepper(
-                p,
-                t("settings.labels.language.title"),
-                language_label(settings.language.as_deref()),
-                Action::Language(-1),
-                Action::Language(1),
-            );
-            stepper(
-                p,
-                t("settings.labels.soundVolume.title"),
-                percent_label(settings.sound_volume),
-                Action::SoundVolume(-1),
-                Action::SoundVolume(1),
-            );
-            stepper(
-                p,
-                t("settings.labels.musicVolume.title"),
-                percent_label(settings.music_volume),
-                Action::MusicVolume(-1),
-                Action::MusicVolume(1),
-            );
-            toggle(
-                p,
-                t("settings.labels.fullscreen.title"),
-                settings.fullscreen,
-                Action::Fullscreen,
-            );
-            stepper(
-                p,
-                t("settings.labels.theme.title"),
-                t(&format!(
-                    "settings.labels.theme.themes.{}",
-                    settings.theme.id()
-                )),
-                Action::Theme(-1),
-                Action::Theme(1),
-            );
-            toggle(
-                p,
-                t("settings.labels.enableColorBlindHelper.title"),
-                settings.color_blind,
-                Action::ColorBlind,
-            );
-            p.spawn(button(Action::Keybindings, t("keybindings.title"), 240.0));
-            if restart {
-                p.spawn((
-                    label(t("dialogs.restartRequired.text"), 16.0),
-                    TextColor(Color::srgb(1.0, 0.8, 0.4)),
+    // Un choix dans une liste reconstruit la même catégorie : garder le défilement.
+    let scroll = if screen.built.is_some_and(|(c, _)| c == view.category) {
+        lists.iter().next().cloned().unwrap_or_default()
+    } else {
+        ScrollPosition::default()
+    };
+    screen.built = Some(key);
+    view.dirty = false;
+    let palette = ui_kit::palette(settings.theme);
+    background.0 = palette.page_bg;
+    let in_game = *state.get() == AppState::InGame;
+    let category = view.category;
+    commands.entity(root).despawn_children().with_children(|p| {
+        p.spawn(ui_kit::screen_header()).with_children(|header| {
+            header.spawn((Action::Back, ui_kit::back_button()));
+            header.spawn(ui_kit::screen_title(t("settings.title"), palette));
+        });
+        p.spawn(ui_kit::screen_panel(palette))
+            .with_children(|panel| {
+                panel
+                    .spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            min_height: px(0),
+                            ..default()
+                        },
+                        ScaledNode::new(|n, s| {
+                            n.padding = UiRect::all(s.px(5.0));
+                            n.column_gap = s.px(10.0);
+                        }),
+                    ))
+                    .with_children(|content| {
+                        spawn_sidebar(content, palette, category, in_game);
+                        spawn_list(content, palette, &settings, category, scroll);
+                    });
+            });
+    });
+}
+
+fn spawn_sidebar(
+    parent: &mut ChildSpawnerCommands,
+    palette: &Palette,
+    active: Category,
+    in_game: bool,
+) {
+    parent
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.width = s.px(265.0);
+                n.row_gap = s.px(3.0);
+            }),
+        ))
+        .with_children(|bar| {
+            for category in Category::ALL {
+                bar.spawn((
+                    Action::Category(category),
+                    ui_kit::side_tab(
+                        t(&format!("settings.categories.{}", category.id())),
+                        category == active,
+                        palette,
+                    ),
                 ));
             }
-            p.spawn(button(Action::Back, t("mainMenu.back"), 240.0));
+            bar.spawn((
+                Action::Keybindings,
+                ui_kit::side_tab(t("keybindings.title"), false, palette),
+            ));
+            // Les mods et « À propos » sont des états à part : en partie, y aller
+            // quitterait la partie, ils sont donc masqués.
+            if !in_game {
+                bar.spawn((Action::Mods, mods_tab()));
+            }
+            bar.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    margin: UiRect::top(auto()),
+                    ..default()
+                },
+                ScaledNode::new(|n, s| n.row_gap = s.px(3.0)),
+            ))
+            .with_children(|other| {
+                if !in_game {
+                    other.spawn((
+                        Action::About,
+                        ui_kit::side_tab(t("about.title"), false, palette),
+                    ));
+                }
+                other.spawn((
+                    ui_kit::text(version_label(), font::SMALL, VERSION_COLOR),
+                    ScaledNode::new(|n, s| n.margin = UiRect::top(s.px(7.0))),
+                ));
+            });
         });
 }
 
-fn step(volume: f32, direction: i32) -> f32 {
-    clamp_volume(volume + direction as f32 * VOLUME_STEP)
+/// `.buildVersion`.
+const VERSION_COLOR: Color = Color::srgb_u8(0xaa, 0xad, 0xaf);
+/// `lighten($modsColor, 38)` : fond du bouton des mods.
+const MODS_TAB_BG: Color = Color::srgb_u8(0xfa, 0xe1, 0xfc);
+
+/// Bouton rose des mods avec la pastille « NEW! » (`button.manageMods`).
+fn mods_tab() -> impl Bundle {
+    (
+        bevy::ui_widgets::Button,
+        bevy::ui_widgets::ActivateOnPress,
+        bevy::picking::hover::Hovered::default(),
+        ui_kit::HoverFade::default(),
+        Node {
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.padding = UiRect::new(s.px(5.0), s.px(2.5), s.px(2.5), s.px(2.5));
+            n.border_radius = BorderRadius::all(s.px(3.0));
+        }),
+        BackgroundColor(MODS_TAB_BG),
+        children![
+            ui_kit::text(
+                ui_kit::upper(t("mods.title")),
+                font::TEXT * 0.85,
+                colors::MODS
+            ),
+            (
+                Node::default(),
+                ScaledNode::new(|n, s| {
+                    n.padding = UiRect::axes(s.px(3.0), s.px(0.0));
+                    n.border_radius = BorderRadius::all(s.px(RADIUS * 0.6));
+                }),
+                BackgroundColor(colors::MODS),
+                children![ui_kit::text(
+                    ui_kit::upper(t("settings.newBadge")),
+                    font::TEXT * 0.85,
+                    Color::WHITE,
+                )],
+            ),
+        ],
+    )
 }
 
+fn spawn_list(
+    parent: &mut ChildSpawnerCommands,
+    palette: &Palette,
+    settings: &Settings,
+    category: Category,
+    scroll: ScrollPosition,
+) {
+    parent
+        .spawn(Node {
+            flex_grow: 1.0,
+            min_width: px(0),
+            min_height: px(0),
+            ..default()
+        })
+        .with_children(|area| {
+            let list = area
+                .spawn((
+                    SettingsList,
+                    ScrollArea,
+                    scroll,
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_grow: 1.0,
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                    ScaledNode::new(|n, s| {
+                        n.row_gap = s.px(5.0);
+                        n.padding = UiRect::right(s.px(10.0));
+                    }),
+                ))
+                .with_children(|list| {
+                    for (index, def) in settings_of(category) {
+                        spawn_row(list, palette, settings, index, def);
+                    }
+                })
+                .id();
+            // Barre de défilement fine à droite (celle du navigateur dans l'original).
+            area.spawn((
+                Scrollbar {
+                    target: list,
+                    orientation: ControlOrientation::Vertical,
+                    min_thumb_length: 20.0,
+                },
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(0),
+                    top: px(0),
+                    bottom: px(0),
+                    ..default()
+                },
+                ScaledNode::new(|n, s| n.width = s.px(4.0)),
+                BackgroundColor(palette.row_bg),
+                children![(
+                    ScrollbarThumb {
+                        border_radius: BorderRadius::all(px(2)),
+                        ..default()
+                    },
+                    BackgroundColor(palette.toggle_off),
+                )],
+            ));
+        });
+}
+
+fn spawn_row(
+    list: &mut ChildSpawnerCommands,
+    palette: &Palette,
+    settings: &Settings,
+    index: usize,
+    def: &Def,
+) {
+    let control = ui_kit::spawn_setting_row(
+        list,
+        palette,
+        t(&format!("settings.labels.{}.title", def.id)),
+        t(&format!("settings.labels.{}.description", def.id)),
+    );
+    let mut commands = list.commands();
+    match def.kind {
+        Kind::Toggle { get, .. } => {
+            commands.spawn((
+                Widget(index),
+                ui_kit::toggle(get(settings)),
+                ChildOf(control),
+            ));
+        }
+        Kind::Range { get, .. } => {
+            let value = get(settings);
+            commands.spawn((
+                PercentText(index),
+                ui_kit::text(percent_label(value), font::PLAIN, palette.text),
+                ScaledNode::new(|n, s| n.margin = UiRect::right(s.px(2.0))),
+                ChildOf(control),
+            ));
+            commands.spawn((Widget(index), ui_kit::slider(value), ChildOf(control)));
+        }
+        Kind::Choice(field) => {
+            let labels = field.labels();
+            let current = labels
+                .get(field.index(settings))
+                .cloned()
+                .unwrap_or_default();
+            commands.spawn((
+                Action::Choose(index),
+                ui_kit::enum_button(current, palette),
+                ChildOf(control),
+            ));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Réactions
+
+fn update_percentages(settings: Res<Settings>, mut texts: Query<(&PercentText, &mut Text)>) {
+    if !settings.is_changed() {
+        return;
+    }
+    for (&PercentText(index), mut text) in &mut texts {
+        if let Kind::Range { get, .. } = SETTINGS[index].kind {
+            let label = percent_label(get(&settings));
+            if text.0 != label {
+                text.0 = label;
+            }
+        }
+    }
+}
+
+fn on_toggle(
+    change: On<ValueChange<bool>>,
+    widgets: Query<&Widget>,
+    settings: Option<ResMut<Settings>>,
+) {
+    let (Ok(&Widget(index)), Some(mut settings)) = (widgets.get(change.source), settings) else {
+        return;
+    };
+    if let Kind::Toggle { field, .. } = SETTINGS[index].kind {
+        *field(&mut settings) = change.value;
+    }
+}
+
+fn on_slide(
+    change: On<ValueChange<f32>>,
+    widgets: Query<&Widget>,
+    settings: Option<ResMut<Settings>>,
+) {
+    let (Ok(&Widget(index)), Some(mut settings)) = (widgets.get(change.source), settings) else {
+        return;
+    };
+    if let Kind::Range { field, .. } = SETTINGS[index].kind {
+        let value = change.value.clamp(0.0, 1.0);
+        let slot = field(&mut settings);
+        if *slot != value {
+            *slot = value;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     actions: Query<&Action>,
-    settings: Option<ResMut<Settings>>,
+    mut commands: Commands,
+    settings: Option<Res<Settings>>,
+    mut view: ResMut<View>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
     mut overlay: ResMut<MenuOverlay>,
 ) {
-    let (Ok(&action), Some(mut settings)) = (actions.get(activate.event_target()), settings) else {
+    let (Ok(&action), Some(settings)) = (actions.get(activate.event_target()), settings) else {
         return;
     };
+    let state = *state.get();
     match action {
-        Action::Language(direction) => {
-            let choices = language_choices();
-            let index = choices
-                .iter()
-                .position(|c| *c == settings.language.as_deref())
-                .unwrap_or(0) as i32;
-            let len = choices.len() as i32;
-            let next_index = (index + direction).rem_euclid(len) as usize;
-            settings.language = choices[next_index].map(str::to_owned);
+        Action::Back => screen_back(Screen::Settings, state, &mut next, &mut overlay),
+        Action::Category(category) => {
+            if view.category != category {
+                view.category = category;
+            }
         }
-        Action::SoundVolume(direction) => {
-            settings.sound_volume = step(settings.sound_volume, direction);
+        Action::Keybindings => Screen::Keybindings.open(state, &mut next, &mut overlay),
+        Action::Mods => next.set(AppState::Mods),
+        Action::About => next.set(AppState::About),
+        Action::Choose(index) => {
+            let def = &SETTINGS[index];
+            let Kind::Choice(field) = def.kind else {
+                return;
+            };
+            let palette = ui_kit::palette(settings.theme);
+            let dialog = ui_kit::spawn_choice_dialog(
+                &mut commands,
+                palette,
+                t(&format!("settings.labels.{}.title", def.id)),
+                field.labels(),
+                Some(field.index(&settings)),
+            );
+            if state == AppState::InGame {
+                commands.entity(dialog).insert(InGameDialog);
+            }
+            commands.entity(dialog).observe(
+                move |made: On<ui_kit::ChoiceMade>,
+                      mut commands: Commands,
+                      mut settings: ResMut<Settings>,
+                      launch: Res<LaunchLanguage>,
+                      mut view: ResMut<View>,
+                      state: Res<State<AppState>>| {
+                    if field.index(&settings) == made.index {
+                        return;
+                    }
+                    field.select(&mut settings, made.index);
+                    view.dirty = true;
+                    // `restartRequired` : la langue change au prochain lancement.
+                    if SETTINGS[index].id == "language" && settings.language != launch.0 {
+                        let palette = ui_kit::palette(settings.theme);
+                        let parts = ui_kit::spawn_dialog(
+                            &mut commands,
+                            palette,
+                            DialogSpec::new(t("dialogs.restartRequired.title"))
+                                .text(t("dialogs.restartRequired.text"))
+                                .closable(false),
+                        );
+                        commands.spawn((
+                            DialogClose(parts.root),
+                            ui_kit::dialog_button(
+                                ButtonStyle::Green,
+                                t("dialogs.buttons.ok"),
+                                Some(KeyCode::Enter),
+                            ),
+                            ChildOf(parts.buttons),
+                        ));
+                        if *state.get() == AppState::InGame {
+                            commands.entity(parts.root).insert(InGameDialog);
+                        }
+                    }
+                },
+            );
         }
-        Action::MusicVolume(direction) => {
-            settings.music_volume = step(settings.music_volume, direction);
-        }
-        Action::Fullscreen => settings.fullscreen = !settings.fullscreen,
-        Action::Theme(direction) => {
-            let themes = ThemeId::ALL;
-            let index = themes
-                .iter()
-                .position(|&t| t == settings.theme)
-                .unwrap_or(0) as i32;
-            let next_index = (index + direction).rem_euclid(themes.len() as i32) as usize;
-            settings.theme = themes[next_index];
-        }
-        Action::ColorBlind => settings.color_blind = !settings.color_blind,
-        Action::Keybindings => Screen::Keybindings.open(*state.get(), &mut next, &mut overlay),
-        Action::Back => screen_back(Screen::Settings, *state.get(), &mut next, &mut overlay),
     }
 }
 
@@ -328,10 +823,82 @@ mod tests {
     use super::*;
 
     #[test]
-    fn volume_steps_stay_in_range() {
-        assert_eq!(step(1.0, 1), 1.0);
-        assert_eq!(step(0.0, -1), 0.0);
-        assert!((step(0.5, 1) - 0.6).abs() < 1e-6);
+    fn categories_list_the_settings_of_the_original_in_order() {
+        let ids = |c| settings_of(c).map(|(_, d)| d.id).collect::<Vec<_>>();
+        assert_eq!(
+            ids(Category::General),
+            [
+                "language",
+                "soundVolume",
+                "musicVolume",
+                "fullscreen",
+                "enableColorBlindHelper"
+            ]
+        );
+        assert_eq!(
+            ids(Category::UserInterface),
+            [
+                "uiScale",
+                "offerHints",
+                "theme",
+                "vignette",
+                "compactBuildingInfo"
+            ]
+        );
+        assert_eq!(
+            ids(Category::Performance),
+            [
+                "refreshRate",
+                "lowQualityMapResources",
+                "disableTileGrid",
+                "lowQualityTextures",
+                "simplifiedBelts"
+            ]
+        );
+        let advanced = ids(Category::Advanced);
+        assert_eq!(advanced.len(), 14);
+        assert_eq!(advanced[0], "autosaveInterval");
+        assert_eq!(advanced[13], "mapResourcesScale");
+    }
+
+    #[test]
+    fn every_setting_reads_and_writes_its_own_field() {
+        for def in SETTINGS {
+            let mut settings = Settings::default();
+            match def.kind {
+                Kind::Toggle { get, field } => {
+                    let before = get(&settings);
+                    *field(&mut settings) = !before;
+                    assert_eq!(get(&settings), !before, "{}", def.id);
+                    assert_ne!(settings, Settings::default(), "{}", def.id);
+                }
+                Kind::Range { get, field } => {
+                    *field(&mut settings) = 0.25;
+                    assert_eq!(get(&settings), 0.25, "{}", def.id);
+                }
+                Kind::Choice(choice) => {
+                    let labels = choice.labels();
+                    assert!(labels.len() >= 2, "{}", def.id);
+                    let other = (choice.index(&settings) + 1) % labels.len();
+                    choice.select(&mut settings, other);
+                    assert_eq!(choice.index(&settings), other, "{}", def.id);
+                    assert_ne!(settings, Settings::default(), "{}", def.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_toggle_changes_a_different_field() {
+        let mut seen: Vec<Settings> = Vec::new();
+        for def in SETTINGS {
+            if let Kind::Toggle { get, field } = def.kind {
+                let mut settings = Settings::default();
+                *field(&mut settings) = !get(&settings);
+                assert!(!seen.contains(&settings), "{} en double", def.id);
+                seen.push(settings);
+            }
+        }
     }
 
     #[test]
@@ -339,5 +906,9 @@ mod tests {
         let choices = language_choices();
         assert_eq!(choices[0], None);
         assert_eq!(choices.len(), LANGUAGES.len() + 1);
+        let mut settings = Settings::default();
+        LanguageField.select(&mut settings, 1);
+        assert_eq!(settings.language.as_deref(), Some(LANGUAGES[0].id));
+        assert_eq!(LanguageField.index(&settings), 1);
     }
 }
