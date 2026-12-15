@@ -810,6 +810,7 @@ fn on_activate(
     activate: On<Activate>,
     closers: Query<&DialogClose>,
     options: Query<&ChoiceOption>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut commands: Commands,
 ) {
     let target = activate.event_target();
@@ -822,7 +823,12 @@ fn on_activate(
             index,
         });
         commands.entity(dialog).try_despawn();
+    } else {
+        return;
     }
+    // Le clic qui ferme le dialogue s'arrête là : sans le dialogue, la partie le
+    // verrait encore dans la même image (pose, glisser de la caméra, clic d'édition).
+    mouse.clear_just_pressed(MouseButton::Left);
 }
 
 /// Échap et Entrée vont au dialogue le plus récent, puis sont retirées de l'entrée

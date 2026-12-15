@@ -55,11 +55,6 @@ port:
     statistics:
         help: (<menuOpenStats> to close)
         empty: "Nothing yet: rates cover the last 10 seconds."
-    signal:
-        hint: Click a value, or type a code then Enter (Esc = cancel).
-        code: "Code: <code>_"
-        formats: 1 / 0, true / false, red, green, blue, yellow, purple, cyan, white, uncolored, or a shape (CuCuCuCu, Sr------:Cg------)
-        invalid: Invalid code
     settings:
         systemLanguage: System language
         on: On

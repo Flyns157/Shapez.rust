@@ -53,11 +53,6 @@ port:
     statistics:
         help: (<menuOpenStats> pour fermer)
         empty: "Rien pour l'instant : les débits portent sur les 10 dernières secondes."
-    signal:
-        hint: Cliquez sur une valeur, ou tapez un code puis Entrée (Échap = annuler).
-        code: "Code : <code>_"
-        formats: 1 / 0, true / false, red, green, blue, yellow, purple, cyan, white, uncolored, ou une forme (CuCuCuCu, Sr------:Cg------)
-        invalid: Code invalide
     settings:
         systemLanguage: Langue du système
         on: Activé

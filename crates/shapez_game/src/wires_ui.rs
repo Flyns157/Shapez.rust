@@ -311,7 +311,7 @@ fn click_interactions(
     if let Some((_, signal)) = sim.buildings.building_at_layer(tile, Layer::Wires)
         && signal.kind == BuildingKind::ConstantSignal
     {
-        signal_edit.open(&sim, tile, false);
+        signal_edit.open(tile, false);
         editor.swallow = true;
     }
 }

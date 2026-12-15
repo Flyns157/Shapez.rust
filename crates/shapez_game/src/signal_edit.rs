@@ -1,86 +1,96 @@
-//! Boîte de dialogue des émetteurs constants (port de `hud/parts/constant_signal_edit.js`).
+//! Dialogue « Définir l'objet » des émetteurs constants (port de
+//! `hud/parts/constant_signal_edit.js`, mis en forme comme `DialogWithForm`).
 //!
-//! Elle s'ouvre quand on pose un émetteur (Echap le retire alors) ou quand on clique
-//! sur un émetteur de la couche câbles. On choisit une valeur parmi les propositions,
-//! ou on tape un code (`1`, `false`, `red`, `CuCuCuCu`…) validé par Entrée.
+//! Il s'ouvre dès qu'on pose un émetteur (`entityManuallyPlaced`) : ANNULER (Échap)
+//! retire alors l'émetteur, qu'on ne peut pas laisser sans valeur. Il s'ouvre aussi
+//! quand on clique sur un émetteur de la couche câbles ; ANNULER n'y change rien.
+//!
+//! Contenu, dans l'ordre du JS : « Choisissez un objet prédéfini : », la grille des
+//! objets (0, 1, les huit couleurs, la forme des plans, la forme du niveau et les formes
+//! épinglées) qu'un clic choisit aussitôt, puis le champ du raccourci (`1`, `false`,
+//! `red`, `CuCuCuCu`…), rouge tant que le code est invalide, validé par OK (Entrée).
 
 use bevy::{
-    input::{
-        ButtonState, InputSystems,
-        keyboard::{Key, KeyboardInput},
-    },
+    input_focus::tab_navigation::TabIndex,
+    picking::hover::Hovered,
     prelude::*,
-    ui_widgets::{Activate, ActivateOnPress, Button},
+    text::{EditableText, FontSize, TextCursorStyle, TextEdit},
+    ui_widgets::{Activate, ActivateOnPress, Button, TextInput},
 };
 use shapez_core::{Color as ShapeColor, Item, ShapeDef, TilePos};
 use shapez_sim::{
-    building::{BuildingKind, Layer, Variant},
+    building::{BuildingKind, Layer},
     editing::BLUEPRINT_SHAPE,
-    placement::{SimCommand, SimEvent},
+    placement::SimCommand,
     wires::{parse_signal, signal_code},
 };
 
 use crate::{
     AppState,
-    i18n::{building_name, t, tf},
-    placement_ui::PlacementState,
+    about::{SpanKind, rich_spans},
+    hud_scale::{ScaledFont, ScaledNode},
+    i18n::{t, t_raw},
+    placement_ui::{PlacementSet, PlacementState},
     shape_textures::ShapeTextures,
-    sim::{Sim, SimEventMsg, SimEventsSet},
+    sim::Sim,
+    ui_kit::{
+        self, ButtonStyle, DialogClose, DialogDismissed, DialogSpec, FocusOnOpen, HoverFade,
+        InGameDialog, RADIUS, UiPalette, colors, font,
+    },
 };
 
-/// Longueur maximale du code tapé (un code de 4 couches fait 35 caractères).
-const MAX_CODE: usize = 40;
+/// Fond du champ quand le code est invalide (`input.errored`).
+const ERRORED_BG: Color = Color::srgb_u8(250, 206, 206);
 
-/// Émetteur en cours d'édition.
+/// Émetteur à éditer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Target {
     tile: TilePos,
-    /// Émetteur tout juste posé : Echap le retire (`deleteOnCancel`).
+    /// Émetteur tout juste posé : ANNULER le retire (`deleteOnCancel`).
     delete_on_cancel: bool,
 }
 
-/// État de la boîte de dialogue.
+/// Demande d'ouverture du dialogue, traitée à l'image suivante.
 #[derive(Resource, Debug, Default)]
 pub struct SignalEdit {
-    target: Option<Target>,
-    text: String,
-    invalid: bool,
+    request: Option<Target>,
 }
 
 impl SignalEdit {
-    pub fn is_open(&self) -> bool {
-        self.target.is_some()
-    }
-
-    /// Ouvre la boîte pour l'émetteur posé en `tile`.
-    pub fn open(&mut self, sim: &Sim, tile: TilePos, delete_on_cancel: bool) {
-        let current = sim
-            .buildings
-            .building_at_layer(tile, Layer::Wires)
-            .and_then(|(_, b)| b.config);
-        self.target = Some(Target {
+    /// Ouvre le dialogue pour l'émetteur posé en `tile`.
+    pub fn open(&mut self, tile: TilePos, delete_on_cancel: bool) {
+        // Le clic qui pose l'émetteur peut aussi passer pour un clic d'édition : la
+        // pose garde la main, sinon ANNULER laisserait un émetteur sans valeur.
+        let delete_on_cancel = delete_on_cancel
+            || self
+                .request
+                .is_some_and(|r| r.tile == tile && r.delete_on_cancel);
+        self.request = Some(Target {
             tile,
             delete_on_cancel,
         });
-        self.text = current.map_or_else(String::new, |v| signal_code(v, &sim.registry));
-        self.invalid = false;
-    }
-
-    fn close(&mut self) {
-        *self = Self::default();
     }
 }
 
-#[derive(Component, Debug)]
-struct Dialog;
-
-/// Contenu affiché, pour ne reconstruire qu'en cas de changement.
-#[derive(Component, Debug, Default, PartialEq)]
-struct Shown(Vec<String>);
-
-/// Proposition cliquable.
+/// Racine du dialogue ouvert.
 #[derive(Component, Debug, Clone, Copy)]
-struct Choice(Item);
+struct SignalDialog {
+    target: Target,
+    input: Entity,
+}
+
+/// Objet prédéfini cliquable (`FormElementItemChooser`).
+#[derive(Component, Debug, Clone, Copy)]
+struct Choice {
+    dialog: Entity,
+    item: Item,
+}
+
+/// Bouton OK.
+#[derive(Component, Debug, Clone, Copy)]
+struct OkButton {
+    dialog: Entity,
+}
 
 #[derive(Debug, Default)]
 pub struct SignalEditPlugin;
@@ -88,128 +98,44 @@ pub struct SignalEditPlugin;
 impl Plugin for SignalEditPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SignalEdit>()
-            .add_systems(OnEnter(AppState::InGame), spawn_dialog)
             .add_systems(OnExit(AppState::InGame), |mut edit: ResMut<SignalEdit>| {
-                edit.close();
+                edit.request = None;
             })
-            .add_systems(PreUpdate, block_game_input.after(InputSystems))
             .add_systems(
                 Update,
                 (
-                    open_on_placement.after(SimEventsSet),
-                    type_code,
-                    update_dialog,
+                    open_on_placement.after(PlacementSet),
+                    spawn_requested,
+                    close_if_gone,
+                    show_validity,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             )
-            .add_observer(on_choice);
+            .add_observer(on_activate);
     }
 }
 
-/// Tant que la boîte est ouverte, le jeu ne voit ni le clavier ni les clics (les
-/// boutons de l'interface passent par le picking).
-fn block_game_input(
-    edit: Res<SignalEdit>,
-    mut keys: ResMut<ButtonInput<KeyCode>>,
-    mut letters: ResMut<ButtonInput<Key>>,
-    mut mouse: ResMut<ButtonInput<MouseButton>>,
-) {
-    if edit.is_open() {
-        keys.reset_all();
-        letters.reset_all();
-        mouse.reset_all();
-    }
-}
-
-/// Un émetteur posé à la main ouvre la boîte (`entityManuallyPlaced`).
-fn open_on_placement(
-    mut events: MessageReader<SimEventMsg>,
-    placement: Res<PlacementState>,
-    sim: Res<Sim>,
-    mut edit: ResMut<SignalEdit>,
-) {
-    for SimEventMsg(event) in events.read() {
-        if let SimEvent::BuildingPlaced { building, .. } = event
-            && building.kind == BuildingKind::ConstantSignal
-            && placement.selected == Some(BuildingKind::ConstantSignal)
-        {
-            edit.open(&sim, building.origin, true);
+/// Un émetteur posé à la main ouvre le dialogue (`entityManuallyPlaced`). Le bâtiment
+/// en main est déjà reposé à ce moment (l'émetteur ne reste pas en placement), d'où la
+/// liste tenue par le placement plutôt que la sélection.
+fn open_on_placement(mut placement: ResMut<PlacementState>, mut edit: ResMut<SignalEdit>) {
+    for building in std::mem::take(&mut placement.manually_placed) {
+        if building.kind == BuildingKind::ConstantSignal {
+            edit.open(building.origin, true);
         }
     }
 }
 
-/// Saisie du code, Entrée pour valider, Echap pour annuler.
-fn type_code(
-    mut input: MessageReader<KeyboardInput>,
-    mut edit: ResMut<SignalEdit>,
-    mut sim: ResMut<Sim>,
-) {
-    let Some(target) = edit.target else {
-        input.clear();
-        return;
-    };
-    // L'émetteur a disparu entre-temps (annulation, suppression…).
-    if sim
-        .buildings
-        .building_at_layer(target.tile, Layer::Wires)
-        .is_none_or(|(_, b)| b.kind != BuildingKind::ConstantSignal)
-    {
-        edit.close();
-        return;
-    }
-    for event in input.read() {
-        if event.state != ButtonState::Pressed {
-            continue;
-        }
-        match &event.logical_key {
-            Key::Enter => {
-                match parse_signal(&edit.text, &mut sim.registry) {
-                    Some(value) => {
-                        configure(&mut sim, target.tile, value);
-                        edit.close();
-                    }
-                    None => edit.invalid = true,
-                }
-                return;
-            }
-            Key::Escape => {
-                if target.delete_on_cancel {
-                    let _ = sim.apply(SimCommand::Remove {
-                        tile: target.tile,
-                        layer: Layer::Wires,
-                    });
-                }
-                edit.close();
-                return;
-            }
-            Key::Backspace => {
-                edit.text.pop();
-                edit.invalid = false;
-            }
-            _ => {
-                if let Some(text) = &event.text {
-                    for c in text.chars().filter(|c| !c.is_control()) {
-                        if edit.text.chars().count() < MAX_CODE {
-                            edit.text.push(c);
-                        }
-                    }
-                    edit.invalid = false;
-                }
-            }
-        }
-    }
+/// L'émetteur à `tile`, s'il est toujours là.
+fn emitter_config(sim: &Sim, tile: TilePos) -> Option<Option<Item>> {
+    sim.buildings
+        .building_at_layer(tile, Layer::Wires)
+        .filter(|(_, b)| b.kind == BuildingKind::ConstantSignal)
+        .map(|(_, b)| b.config)
 }
 
-fn configure(sim: &mut Sim, tile: TilePos, value: Item) {
-    let _ = sim.apply(SimCommand::Configure {
-        tile,
-        layer: Layer::Wires,
-        config: Some(value),
-    });
-}
-
-/// Propositions, dans l'ordre du JS : faux, vrai, les couleurs, la forme des plans,
+/// Objets prédéfinis, dans l'ordre du JS : faux, vrai, les couleurs, la forme des plans,
 /// la forme du niveau et les formes épinglées.
 fn choices(sim: &mut Sim) -> Vec<Item> {
     let mut items = vec![Item::Bool(false), Item::Bool(true)];
@@ -227,163 +153,312 @@ fn choices(sim: &mut Sim) -> Vec<Item> {
     items
 }
 
-fn on_choice(
-    activate: On<Activate>,
-    choices: Query<&Choice>,
-    sim: Option<ResMut<Sim>>,
-    mut edit: ResMut<SignalEdit>,
-) {
-    let Ok(&Choice(value)) = choices.get(activate.event_target()) else {
-        return;
-    };
-    let (Some(mut sim), Some(target)) = (sim, edit.target) else {
-        return;
-    };
-    configure(&mut sim, target.tile, value);
-    edit.close();
+/// `parseSignalCode` sans enregistrer la forme : le code donne-t-il une valeur ?
+fn is_valid_code(code: &str) -> bool {
+    let code = code.trim();
+    let lower = code.to_lowercase();
+    ShapeColor::from_js_name(&lower).is_some()
+        || matches!(lower.as_str(), "0" | "1" | "true" | "false")
+        || ShapeDef::from_short_key(code).is_ok()
 }
 
-fn spawn_dialog(mut commands: Commands) {
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        Dialog,
-        Shown::default(),
-        Node {
-            position_type: PositionType::Absolute,
-            top: percent(25),
-            left: percent(20),
-            right: percent(20),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(12),
-            padding: UiRect::all(px(16)),
-            display: Display::None,
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.08, 0.08, 0.1, 0.96)),
-        GlobalZIndex(20),
-    ));
-}
-
-fn text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(value),
-        TextFont {
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-        TextColor(color),
-    )
-}
-
-#[allow(clippy::type_complexity)]
-fn update_dialog(
+#[allow(clippy::too_many_arguments)]
+fn spawn_requested(
     mut commands: Commands,
-    edit: Res<SignalEdit>,
+    mut edit: ResMut<SignalEdit>,
     mut sim: ResMut<Sim>,
+    ui: UiPalette,
     assets: Res<AssetServer>,
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
-    dialog: Single<(Entity, &mut Node, &mut Shown), With<Dialog>>,
+    open: Query<(), With<SignalDialog>>,
 ) {
-    let (entity, mut node, mut shown) = dialog.into_inner();
-    let display = if edit.is_open() {
-        Display::Flex
-    } else {
-        Display::None
+    let Some(target) = edit.request.take() else {
+        return;
     };
-    if node.display != display {
-        node.display = display;
-    }
-    if !edit.is_open() {
+    // Un seul dialogue à la fois, et seulement pour un émetteur qui existe.
+    if !open.is_empty() {
         return;
     }
+    let Some(current) = emitter_config(&sim, target.tile) else {
+        return;
+    };
+    let palette = ui.get();
     let items = choices(&mut sim);
-    let mut model: Vec<String> = items
-        .iter()
-        .map(|&i| signal_code(i, &sim.registry))
-        .collect();
-    model.push(edit.text.clone());
-    model.push(edit.invalid.to_string());
-    if shown.0 == model {
-        return;
-    }
-    shown.0 = model;
+    let code = current.map_or_else(String::new, |v| signal_code(v, &sim.registry));
 
-    let icons: Vec<(Item, Handle<Image>)> = items
-        .into_iter()
-        .map(|item| {
-            let handle = match item {
-                Item::Bool(b) => assets.load(if b {
-                    "sprites/wires/boolean_true.png"
-                } else {
-                    "sprites/wires/boolean_false.png"
-                }),
-                Item::Color(c) => assets.load(format!("sprites/colors/{}.png", c.js_name())),
-                Item::Shape(id) => textures.get_or_render(*sim.registry.get(id), &mut images),
-            };
-            (item, handle)
-        })
-        .collect();
-    commands.entity(entity).despawn_children();
-    commands.entity(entity).with_children(|p| {
-        p.spawn(text(
-            building_name(BuildingKind::ConstantSignal, Variant::Default),
-            22.0,
-            Color::WHITE,
+    let parts = ui_kit::spawn_dialog(
+        &mut commands,
+        palette,
+        DialogSpec::new(t("dialogs.editConstantProducer.title"))
+            .text(t("dialogs.editSignal.descItems"))
+            .closable(false),
+    );
+    commands.entity(parts.root).insert(InGameDialog);
+
+    // Grille des objets : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
+    let grid = commands
+        .spawn((
+            Node {
+                display: Display::Grid,
+                grid_template_columns: RepeatedGridTrack::flex(10, 1.0),
+                align_items: AlignItems::Center,
+                justify_items: JustifyItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.column_gap = s.px(3.0);
+                n.row_gap = s.px(5.0);
+                n.margin = UiRect::vertical(s.px(6.0));
+            }),
+            ChildOf(parts.content),
+        ))
+        .id();
+    for item in items {
+        let image = match item {
+            Item::Bool(b) => assets.load(if b {
+                "sprites/wires/boolean_true.png"
+            } else {
+                "sprites/wires/boolean_false.png"
+            }),
+            Item::Color(c) => assets.load(format!("sprites/colors/{}.png", c.js_name())),
+            Item::Shape(id) => textures.get_or_render(*sim.registry.get(id), &mut images),
+        };
+        commands.spawn((
+            Choice {
+                dialog: parts.root,
+                item,
+            },
+            Button,
+            ActivateOnPress,
+            Hovered::default(),
+            HoverFade::default(),
+            ImageNode::new(image),
+            Node::default(),
+            ScaledNode::new(|n, s| {
+                n.width = s.px(25.0);
+                n.height = s.px(25.0);
+            }),
+            ChildOf(grid),
         ));
-        p.spawn(text(
-            t("port.signal.hint"),
-            15.0,
-            Color::srgb(0.75, 0.75, 0.8),
-        ));
-        p.spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: px(8),
-            row_gap: px(8),
-            ..default()
-        })
-        .with_children(|row| {
-            for (item, handle) in icons {
-                row.spawn((
-                    Choice(item),
-                    Button,
-                    ActivateOnPress,
-                    Node {
-                        width: px(44),
-                        height: px(44),
-                        padding: UiRect::all(px(4)),
+    }
+
+    // « …ou entrez le <strong>raccourci</strong> d'une forme (… <link>ici</link>) ».
+    let label = t_raw("dialogs.editSignal.descShortKey")
+        .replace("<link>", "<a>")
+        .replace("</link>", "</a>");
+    commands
+        .spawn((
+            ui_kit::text("", font::PLAIN, palette.text),
+            Node {
+                margin: UiRect::top(px(2)),
+                ..default()
+            },
+            ChildOf(parts.content),
+        ))
+        .with_children(|text| {
+            for (piece, kind) in rich_spans(&label) {
+                let (color, weight) = match kind {
+                    SpanKind::Plain => (palette.text, FontWeight::NORMAL),
+                    SpanKind::Strong => (palette.text, FontWeight::BOLD),
+                    SpanKind::Link => (colors::BLUE, FontWeight::NORMAL),
+                };
+                text.spawn((
+                    TextSpan::new(piece),
+                    TextFont {
+                        font_size: FontSize::Px(font::PLAIN),
+                        weight,
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.2, 0.2, 0.24)),
-                ))
-                .with_children(|b| {
-                    b.spawn((
-                        ImageNode::new(handle),
-                        Node {
-                            width: percent(100),
-                            height: percent(100),
-                            ..default()
-                        },
-                    ));
-                });
+                    ScaledFont(font::PLAIN),
+                    TextColor(color),
+                ));
             }
         });
-        p.spawn(text(
-            tf("port.signal.code", &[("code", &edit.text)]),
-            18.0,
-            Color::WHITE,
-        ));
-        p.spawn(text(
-            t("port.signal.formats"),
-            14.0,
-            Color::srgb(0.6, 0.6, 0.65),
-        ));
-        if edit.invalid {
-            p.spawn(text(
-                t("port.signal.invalid"),
-                16.0,
-                Color::srgb(0.95, 0.4, 0.4),
-            ));
+
+    // Champ du raccourci, texte sélectionné à l'ouverture (`focus()` puis `select()`).
+    let mut editable = EditableText::new(&code);
+    editable.max_characters = Some(64);
+    editable.queue_edit(TextEdit::SelectAll);
+    let input = commands
+        .spawn((
+            TextInput,
+            editable,
+            TextLayout::no_wrap(),
+            TextFont {
+                font_size: FontSize::Px(font::TEXT),
+                ..default()
+            },
+            ScaledFont(font::TEXT),
+            TextColor(palette.text),
+            TextCursorStyle {
+                color: palette.text,
+                selection_color: colors::GREEN,
+                ..default()
+            },
+            Node {
+                width: percent(100),
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::axes(s.px(10.0), s.px(10.0));
+                n.margin = UiRect::vertical(s.px(6.0));
+                n.border_radius = BorderRadius::all(s.px(RADIUS * 0.6));
+            }),
+            BackgroundColor(if is_valid_code(&code) {
+                palette.choice_bg
+            } else {
+                ERRORED_BG
+            }),
+            TabIndex(0),
+            FocusOnOpen,
+            ChildOf(parts.content),
+        ))
+        .id();
+    commands
+        .entity(parts.root)
+        .insert(SignalDialog { target, input });
+
+    commands.spawn((
+        DialogClose(parts.root),
+        ui_kit::dialog_button(
+            ButtonStyle::Red,
+            t("dialogs.buttons.cancel"),
+            Some(KeyCode::Escape),
+        ),
+        ChildOf(parts.buttons),
+    ));
+    commands.spawn((
+        OkButton { dialog: parts.root },
+        ui_kit::dialog_button(
+            ButtonStyle::Green,
+            t("dialogs.buttons.ok"),
+            Some(KeyCode::Enter),
+        ),
+        ChildOf(parts.buttons),
+    ));
+
+    // ANNULER (ou Échap) retire l'émetteur tout juste posé.
+    commands.entity(parts.root).observe(
+        move |dismissed: On<DialogDismissed>, sim: Option<ResMut<Sim>>| {
+            let _ = dismissed;
+            if !target.delete_on_cancel {
+                return;
+            }
+            let Some(mut sim) = sim else { return };
+            if emitter_config(&sim, target.tile).is_some() {
+                let _ = sim.apply(SimCommand::Remove {
+                    tile: target.tile,
+                    layer: Layer::Wires,
+                });
+            }
+        },
+    );
+}
+
+/// L'émetteur a disparu entre-temps (annulation d'une action, suppression…) : le JS
+/// ignore alors la réponse ; ici, le dialogue se ferme.
+fn close_if_gone(mut commands: Commands, sim: Res<Sim>, dialogs: Query<(Entity, &SignalDialog)>) {
+    for (entity, dialog) in &dialogs {
+        if emitter_config(&sim, dialog.target.tile).is_none() {
+            commands.entity(entity).try_despawn();
         }
+    }
+}
+
+/// Fond rouge tant que le code tapé est invalide (`updateErrorState`).
+fn show_validity(
+    ui: UiPalette,
+    dialogs: Query<&SignalDialog>,
+    mut inputs: Query<(&EditableText, &mut BackgroundColor)>,
+) {
+    for dialog in &dialogs {
+        let Ok((editable, mut background)) = inputs.get_mut(dialog.input) else {
+            continue;
+        };
+        let wanted = if is_valid_code(&editable.value().to_string()) {
+            ui.get().choice_bg
+        } else {
+            ERRORED_BG
+        };
+        if background.0 != wanted {
+            background.0 = wanted;
+        }
+    }
+}
+
+fn configure(sim: &mut Sim, tile: TilePos, value: Item) {
+    let _ = sim.apply(SimCommand::Configure {
+        tile,
+        layer: Layer::Wires,
+        config: Some(value),
     });
+}
+
+/// Un objet prédéfini choisit aussitôt (`valueChosen`) ; OK prend le code tapé s'il
+/// est valide, sinon le dialogue reste ouvert (`hasAnyInvalid`).
+#[allow(clippy::too_many_arguments)]
+fn on_activate(
+    activate: On<Activate>,
+    choices: Query<&Choice>,
+    oks: Query<&OkButton>,
+    dialogs: Query<&SignalDialog>,
+    inputs: Query<&EditableText>,
+    sim: Option<ResMut<Sim>>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut commands: Commands,
+) {
+    let entity = activate.event_target();
+    let Some(mut sim) = sim else { return };
+    let (dialog, item) = if let Ok(choice) = choices.get(entity) {
+        (choice.dialog, Some(choice.item))
+    } else if let Ok(ok) = oks.get(entity) {
+        let code = dialogs
+            .get(ok.dialog)
+            .ok()
+            .and_then(|d| inputs.get(d.input).ok())
+            .map(|e| e.value().to_string());
+        (
+            ok.dialog,
+            code.and_then(|c| parse_signal(&c, &mut sim.registry)),
+        )
+    } else {
+        return;
+    };
+    let Ok(state) = dialogs.get(dialog) else {
+        return;
+    };
+    let Some(item) = item else {
+        return;
+    };
+    if emitter_config(&sim, state.target.tile).is_some() {
+        configure(&mut sim, state.target.tile, item);
+    }
+    commands.entity(dialog).try_despawn();
+    // Le clic ne passe pas à la carte une fois le dialogue fermé.
+    mouse.clear_just_pressed(MouseButton::Left);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_like_parse_signal_code() {
+        for code in [
+            "0",
+            "1",
+            "true",
+            "FALSE",
+            " red ",
+            "uncolored",
+            "CuCuCuCu",
+            "Sr------:Cg------",
+        ] {
+            assert!(is_valid_code(code), "{code}");
+        }
+        for code in ["", "2", "rouge", "Cu", "XuXuXuXu"] {
+            assert!(!is_valid_code(code), "{code}");
+        }
+    }
 }
