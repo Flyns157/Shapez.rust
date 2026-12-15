@@ -105,6 +105,9 @@ pub struct Wiring {
     /// parcourt à chaque tick, gardée ici pour ne pas balayer tous les bâtiments.
     #[serde(skip)]
     emitters: Vec<BuildingId>,
+    /// Hubs, qui émettent la forme de l'objectif (`HubSystem.update`).
+    #[serde(skip)]
+    hubs: Vec<BuildingId>,
     /// Portes, transistors, analyseurs, comparateurs et processeurs virtuels.
     #[serde(skip)]
     gates: Vec<BuildingId>,
@@ -125,6 +128,7 @@ impl Default for Wiring {
             pin_networks: SecondaryMap::new(),
             tunnel_networks: SecondaryMap::new(),
             emitters: Vec::new(),
+            hubs: Vec::new(),
             gates: Vec::new(),
             dirty: true,
         }
@@ -226,10 +230,18 @@ impl Wiring {
             .and_then(|n| n.value)
     }
 
-    /// Un tick de la couche wires.
-    pub fn tick(&mut self, buildings: &Buildings, registry: &mut ShapeRegistry) {
+    /// Un tick de la couche wires ; `hub_goal` est la forme de l'objectif en cours.
+    pub fn tick(&mut self, buildings: &Buildings, registry: &mut ShapeRegistry, hub_goal: Item) {
         if self.dirty {
             self.recompute(buildings);
+        }
+
+        // `HubSystem.update` : le hub émet la forme demandée.
+        for i in 0..self.hubs.len() {
+            let id = self.hubs[i];
+            if let Some(building) = buildings.get(id) {
+                self.pins_mut(id, building)[0] = Some(hub_goal);
+            }
         }
 
         // `ConstantSignalSystem` puis `LeverSystem`.
@@ -338,6 +350,7 @@ impl Wiring {
         };
         self.emitters = of_kind(&[BuildingKind::ConstantSignal]);
         self.emitters.extend(of_kind(&[BuildingKind::Lever]));
+        self.hubs = of_kind(&[BuildingKind::Hub]);
         self.gates = of_kind(&[
             BuildingKind::LogicGate,
             BuildingKind::Transistor,

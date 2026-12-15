@@ -23,7 +23,7 @@ use building::{Building, BuildingKind, Layer};
 use factory::{Factory, TickContext};
 use hub_goals::HubGoals;
 use placement::{BuildingId, Buildings, CommandError, Placement, SimCommand, SimEvent};
-use shapez_core::{Rotation, ShapeRegistry, TilePos};
+use shapez_core::{Item, Rotation, ShapeRegistry, TilePos};
 use units::TICK;
 
 /// Fréquence fixe de la simulation.
@@ -262,7 +262,9 @@ impl SimWorld {
             events: &mut self.events,
         };
         self.factory.tick(&mut ctx);
-        self.wiring.tick(&self.buildings, &mut self.registry);
+        let hub_goal = Item::Shape(self.hub.goal().shape);
+        self.wiring
+            .tick(&self.buildings, &mut self.registry, hub_goal);
         self.factory
             .update_readers(&self.buildings, &mut self.wiring, self.time);
         self.time += TICK;

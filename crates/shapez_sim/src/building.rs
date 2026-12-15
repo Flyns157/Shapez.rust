@@ -321,6 +321,12 @@ pub fn pins(kind: BuildingKind, variant: Variant) -> Vec<PinSlot> {
     };
     match kind {
         BuildingKind::ConstantSignal | BuildingKind::Lever => vec![pin(Top, Ejector)],
+        // `MetaHubBuilding` : la forme de l'objectif sort à gauche de la troisième ligne.
+        BuildingKind::Hub => vec![PinSlot {
+            pos: TilePos::new(0, 2),
+            direction: Left,
+            kind: Ejector,
+        }],
         BuildingKind::Display => vec![pin(Bottom, Acceptor)],
         BuildingKind::Filter => vec![pin(Left, Acceptor)],
         // Sortie 0 : un item est passé dans la dernière seconde ; sortie 1 : dernier item.

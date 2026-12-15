@@ -177,3 +177,15 @@ fn blueprints_keep_lever_state_and_saves_keep_pins() {
         serde_json::to_value(&world).unwrap()
     );
 }
+
+#[test]
+fn hub_emits_the_goal_shape_on_its_left_pin() {
+    // Hub en (-2, -2) : pin en (0, 2) local, vers la gauche → câble en (-3, 0).
+    let mut world = SimWorld::new_game(0);
+    place(&mut world, wire(-3, 0));
+    place(&mut world, wire(-3, 1));
+    world.tick();
+    let goal = Item::Shape(world.hub.goal().shape);
+    assert_eq!(wire_at(&world, -3, 0), WireState::Value(Some(goal)));
+    assert_eq!(wire_at(&world, -3, 1), WireState::Value(Some(goal)));
+}

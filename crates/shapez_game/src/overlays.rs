@@ -18,7 +18,7 @@ use shapez_sim::{
 use crate::{
     AppState,
     camera::{TILE_SIZE, Zoom, tile_to_world},
-    i18n::{decimal, format_big_number, reward_name, t},
+    i18n::{decimal, format_big_number, reward_name, t, tf},
     placement_ui::PlacementSet,
     shape_textures::ShapeTextures,
     sim::Sim,
@@ -253,8 +253,11 @@ fn hub_parts(
 
     let goal = sim.hub.goal();
     if goal.throughput_only {
-        let text = t("ingame.statistics.shapesDisplayUnits.second")
-            .replace("<shapes>", &big(goal.required));
+        // `<shapes>` est un paramètre : `t` le retirerait comme une balise.
+        let text = tf(
+            "ingame.statistics.shapesDisplayUnits.second",
+            &[("shapes", &big(goal.required))],
+        );
         label(1, text, GRAY, 12.0, false, Align::Left, 70.0, 61.0);
     } else {
         let delivered = sim.hub.goal_delivered();
