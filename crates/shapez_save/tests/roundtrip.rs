@@ -132,7 +132,12 @@ fn format_1_fixture_still_loads() {
         std::fs::create_dir_all(std::path::Path::new(path).parent().unwrap()).unwrap();
         std::fs::write(path, encode(&expected, &meta).unwrap()).unwrap();
     }
-    let (meta, world) = decode(&std::fs::read(path).unwrap()).unwrap();
+    let (meta, mut world) = decode(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(meta.ticks, expected.tick_count());
+    // Les pins absents d'une sauvegarde plus ancienne (celui du hub, par exemple) sont
+    // recréés au tick suivant : on compare après un tick de chaque côté.
+    let mut expected = expected;
+    world.tick();
+    expected.tick();
     assert_eq!(state(&world), state(&expected));
 }

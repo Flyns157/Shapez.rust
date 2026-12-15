@@ -15,6 +15,7 @@ use bevy::{
 };
 use shapez_core::{ShapeDef, ShapeId};
 use shapez_sim::{
+    analytics::{DataSource, SLICE_SECONDS},
     building::Layer,
     editing::{BLUEPRINT_SHAPE, blueprints_unlocked},
     marks::{LabelPart, Waypoint, is_valid_label},
@@ -27,7 +28,7 @@ use crate::{
     camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
     hud_scale::{HudScale, ScaledFont, ScaledNode},
     hud_ui::HUD_TEXT,
-    i18n::{format_big_number as big_number, t},
+    i18n::{format_big_number as big_number, t, tf},
     keybindings::{Action, just_pressed},
     menu::{NotificationKind, Notify},
     screenshot::Exporting,
@@ -977,16 +978,29 @@ fn update_pinned(
         Blueprint,
         Pinned,
     }
-    // (forme, quantité, objectif, genre).
+    // (forme, quantité, quantité affichée, objectif, genre).
     let goal = sim.hub.goal();
-    let mut rows: Vec<(ShapeId, u64, Option<String>, Kind)> = vec![(
+    let stored = sim.hub.stored(goal.shape);
+    let shown_amount = if goal.throughput_only {
+        // `pinned_shapes.js` : débit brut de la dernière tranche, `String(valeur)`, dans
+        // `shapesDisplayUnits.second`.
+        let rate = sim
+            .hub
+            .analytics
+            .current_count(DataSource::Delivered, goal.shape) as f64
+            / SLICE_SECONDS as f64;
+        tf(
+            "ingame.statistics.shapesDisplayUnits.second",
+            &[("shapes", &rate.to_string())],
+        )
+    } else {
+        format_big_number(stored)
+    };
+    let mut rows: Vec<(ShapeId, u64, String, Option<String>, Kind)> = vec![(
         goal.shape,
-        sim.hub.goal_delivered(),
-        Some(format!(
-            "/{}{}",
-            format_big_number(goal.required),
-            if goal.throughput_only { " /s" } else { "" }
-        )),
+        stored,
+        shown_amount,
+        Some(format!("/{}", format_big_number(goal.required))),
         Kind::Goal,
     )];
     if blueprints_unlocked(&sim)
@@ -994,16 +1008,18 @@ fn update_pinned(
             .registry
             .find(&ShapeDef::from_short_key(BLUEPRINT_SHAPE).expect("forme de plan valide"))
     {
-        rows.push((id, sim.hub.stored(id), None, Kind::Blueprint));
+        let amount = sim.hub.stored(id);
+        rows.push((id, amount, format_big_number(amount), None, Kind::Blueprint));
     }
     for &shape in &sim.marks.pinned {
         let need = upgrade_need(&sim, shape).map(|n| format!("/{}", format_big_number(n)));
-        rows.push((shape, sim.hub.stored(shape), need, Kind::Pinned));
+        let amount = sim.hub.stored(shape);
+        rows.push((shape, amount, format_big_number(amount), need, Kind::Pinned));
     }
     let color = hud_text(&settings);
     let mut model: Vec<String> = rows
         .iter()
-        .map(|(s, a, g, _)| format!("{s:?}:{a}:{g:?}"))
+        .map(|(s, _, a, g, _)| format!("{s:?}:{a}:{g:?}"))
         .collect();
     model.push(format!("{color:?}"));
     let (entity, mut shown) = panel.into_inner();
@@ -1019,7 +1035,7 @@ fn update_pinned(
         .entity(entity)
         .despawn_children()
         .with_children(|p| {
-            for (id, amount, need, kind) in rows {
+            for (id, amount, amount_text, need, kind) in rows {
                 let handle = textures.get_or_render(*sim.registry.get(id), &mut images);
                 // `.completed` : objectif atteint, ligne à demi transparente.
                 let completed =
@@ -1075,12 +1091,7 @@ fn update_pinned(
                         ScaledNode::new(|n, s| n.margin = UiRect::left(s.px(5.0))),
                     ))
                     .with_children(|col| {
-                        col.spawn(label(
-                            format_big_number(amount),
-                            10.0,
-                            color.with_alpha(alpha),
-                            true,
-                        ));
+                        col.spawn(label(amount_text, 10.0, color.with_alpha(alpha), true));
                         if let Some(need) = need {
                             col.spawn(label(need, 7.0, color.with_alpha(0.9 * alpha), false));
                         }
