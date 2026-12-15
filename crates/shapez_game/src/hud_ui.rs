@@ -43,6 +43,7 @@ impl Plugin for HudUiPlugin {
                 update_key_hints,
                 mouse_icon_fallback,
                 update_game_menu,
+                update_upgrade_badge,
                 update_speed_badge,
             )
                 .run_if(in_state(AppState::InGame)),
@@ -451,15 +452,37 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                         n.height = s.px(30.0);
                     }),
                 ))
-                .with_child((
-                    ImageNode::new(assets.load(button.icon(false))),
-                    Node::default(),
-                    // `background: center / 70%`.
-                    ScaledNode::new(|n, s| {
-                        n.width = s.px(21.0);
-                        n.height = s.px(21.0);
-                    }),
-                ));
+                .with_children(|button_node| {
+                    let mut icon = button_node.spawn((
+                        ImageNode::new(assets.load(button.icon(false))),
+                        Node {
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        // `background: center / 70%`.
+                        ScaledNode::new(|n, s| {
+                            n.width = s.px(21.0);
+                            n.height = s.px(21.0);
+                        }),
+                    ));
+                    // `.badge` : nombre d'améliorations achetables, centré sur l'étoile
+                    // et animé avec elle ; masqué à zéro (`:not(.hasBadge) .badge`).
+                    if button == MenuButton::Shop {
+                        icon.with_child((
+                            UpgradeBadge,
+                            Text::default(),
+                            ScaledFont(font::PLAIN),
+                            TextColor(Color::WHITE),
+                            TextLayout::no_wrap(),
+                            Node {
+                                display: Display::None,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ));
+                    }
+                });
             }
         });
 }
@@ -506,11 +529,44 @@ fn update_speed_badge(
     }
 }
 
-/// Une amélioration peut être achetée : l'icône du shop s'anime dans le JS.
-fn upgrade_available(sim: &Sim) -> bool {
+/// Nombre affiché sur l'étoile du shop.
+#[derive(Component, Debug)]
+struct UpgradeBadge;
+
+/// Nombre d'améliorations achetables (`getAvailableUpgradeCount`) ; au-dessus de zéro,
+/// l'icône du shop s'anime et affiche ce nombre.
+fn available_upgrade_count(sim: &Sim) -> usize {
     UpgradeKind::ALL
         .into_iter()
-        .any(|kind| sim.hub.can_unlock_upgrade(kind, &sim.registry))
+        .filter(|&kind| sim.hub.can_unlock_upgrade(kind, &sim.registry))
+        .count()
+}
+
+/// Texte du badge ; `None` à zéro, où le JS le masque.
+fn badge_label(count: usize) -> Option<String> {
+    (count > 0).then(|| count.to_string())
+}
+
+fn update_upgrade_badge(
+    sim: Res<Sim>,
+    mut badges: Query<(&mut Text, &mut Node), With<UpgradeBadge>>,
+) {
+    let label = badge_label(available_upgrade_count(&sim));
+    for (mut text, mut node) in &mut badges {
+        let display = if label.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+        if let Some(label) = &label
+            && text.0 != *label
+        {
+            text.0.clone_from(label);
+        }
+    }
 }
 
 fn update_game_menu(
@@ -520,7 +576,7 @@ fn update_game_menu(
     buttons: Query<(&MenuButton, &Hovered, &Children)>,
     mut icons: Query<(&mut ImageNode, &mut UiTransform)>,
 ) {
-    let active = upgrade_available(&sim);
+    let active = available_upgrade_count(&sim) > 0;
     for (&button, hovered, children) in &buttons {
         let Some(&child) = children.first() else {
             continue;
@@ -604,6 +660,13 @@ fn on_menu_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrade_badge_is_hidden_at_zero() {
+        assert_eq!(badge_label(0), None);
+        assert_eq!(badge_label(1).as_deref(), Some("1"));
+        assert_eq!(badge_label(3).as_deref(), Some("3"));
+    }
 
     #[test]
     fn speed_badge_is_hidden_at_normal_speed() {
