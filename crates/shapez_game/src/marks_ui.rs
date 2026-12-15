@@ -8,7 +8,10 @@ use bevy::{
     picking::hover::Hovered,
     prelude::*,
     text::{EditableText, TextCursorStyle, TextEdit},
-    ui_widgets::{Activate, ActivateOnPress, Button, TextInput},
+    ui_widgets::{
+        Activate, ActivateOnPress, Button, ControlOrientation, ScrollArea, Scrollbar,
+        ScrollbarThumb, TextInput,
+    },
 };
 use shapez_core::{ShapeDef, ShapeId};
 use shapez_sim::{
@@ -51,6 +54,7 @@ impl Plugin for MarksUiPlugin {
                 (
                     (request_marker, map_label_clicks).run_if(game_input_allowed),
                     update_waypoints,
+                    (show_scrollbar, hover_waypoints),
                     update_map_labels,
                     update_pinned,
                     update_compass,
@@ -64,6 +68,10 @@ impl Plugin for MarksUiPlugin {
 
 #[derive(Component, Debug)]
 struct WaypointsPanel;
+
+/// Barre de défilement de la liste des balises, visible seulement quand elle déborde.
+#[derive(Component, Debug)]
+struct WaypointsScrollbar;
 
 #[derive(Component, Debug)]
 struct PinnedPanel;
@@ -143,23 +151,65 @@ fn spawn_panels(mut commands: Commands) {
         // Sous les autres éléments du HUD, comme le canvas de la carte du JS.
         GlobalZIndex(-1),
     ));
+    // `#ingame_HUD_Waypoints` : sous les boutons du coin, au plus une demi-hauteur
+    // d'écran (`max-height: 50vh`), avec défilement et barre fine de 2 px à droite.
+    let frame = commands
+        .spawn((
+            DespawnOnExit(AppState::InGame),
+            Node {
+                position_type: PositionType::Absolute,
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.top = s.px(45.0);
+                n.right = s.px(10.0);
+            }),
+        ))
+        .id();
+    let list = commands
+        .spawn((
+            WaypointsPanel,
+            Shown::default(),
+            ScrollArea,
+            Hovered::default(),
+            Node {
+                flex_direction: FlexDirection::Column,
+                // Les lignes prennent toute la largeur : nom à gauche, crayon au bord
+                // droit (`display: grid; grid-template-columns: 1fr auto`).
+                align_items: AlignItems::Stretch,
+                max_height: Val::Vh(50.0),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::new(px(0), s.px(5.0), s.px(5.0), s.px(5.0));
+            }),
+            ChildOf(frame),
+        ))
+        .id();
     commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        WaypointsPanel,
-        Shown::default(),
+        WaypointsScrollbar,
+        Scrollbar {
+            target: list,
+            orientation: ControlOrientation::Vertical,
+            min_thumb_length: 20.0,
+        },
         Node {
             position_type: PositionType::Absolute,
-            flex_direction: FlexDirection::Column,
-            // Les lignes prennent toute la largeur : nom à gauche, crayon au bord droit
-            // (`display: grid; grid-template-columns: 1fr auto`).
-            align_items: AlignItems::Stretch,
+            right: px(0),
+            top: px(0),
+            bottom: px(0),
+            display: Display::None,
             ..default()
         },
-        ScaledNode::new(|n, s| {
-            n.top = s.px(45.0);
-            n.right = s.px(10.0);
-            n.padding = UiRect::new(px(0), s.px(5.0), s.px(5.0), s.px(5.0));
-        }),
+        ScaledNode::new(|n, s| n.width = s.px(2.0)),
+        BackgroundColor(Color::srgba(0.5, 0.5, 0.5, 0.15)),
+        children![(
+            ScrollbarThumb::default(),
+            BackgroundColor(Color::srgba(0.5, 0.5, 0.5, 0.6)),
+        )],
+        ChildOf(frame),
     ));
     commands.spawn((
         DespawnOnExit(AppState::InGame),
@@ -563,8 +613,15 @@ fn update_waypoints(
                         align_items: AlignItems::Center,
                         ..default()
                     },
+                    // `.hub` : `margin-left: -2px`, pour que son nom, après la boussole de
+                    // 12 px, s'aligne sur ceux des balises (icône de 8 px dans 11 px).
                     ScaledNode::new(move |n, s| {
-                        n.margin = UiRect::bottom(s.px(1.0));
+                        n.margin = UiRect::new(
+                            s.px(if hub { -2.0 } else { 0.0 }),
+                            px(0),
+                            px(0),
+                            s.px(1.0),
+                        );
                         n.column_gap = s.px(if hub { 1.0 } else { 3.0 });
                     }),
                 ))
@@ -651,6 +708,50 @@ fn update_waypoints(
                 });
             }
         });
+}
+
+/// `overflow-y: auto` : la barre n'apparaît que si la liste dépasse sa hauteur maximale.
+fn show_scrollbar(
+    list: Single<&ComputedNode, With<WaypointsPanel>>,
+    mut bar: Single<&mut Node, With<WaypointsScrollbar>>,
+) {
+    let overflowing = list.content_size().y > list.size().y + 0.5;
+    let display = if overflowing {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if bar.display != display {
+        bar.display = display;
+    }
+}
+
+/// Survol : la ligne passe de 0.7 à 0.8 d'opacité (`.waypoint:hover`) et le crayon
+/// grossit de moitié (`.editButton:hover { transform: scale(1.5) }`).
+#[allow(clippy::type_complexity)]
+fn hover_waypoints(
+    rows: Query<(Entity, &Hovered), (With<WaypointButton>, Changed<Hovered>)>,
+    mut edits: Query<(&Hovered, &mut UiTransform), (With<EditButton>, Changed<Hovered>)>,
+    children: Query<&Children>,
+    mut parts: Query<(Option<&mut TextColor>, Option<&mut ImageNode>)>,
+) {
+    for (row, hovered) in &rows {
+        let alpha = if hovered.get() { 0.8 } else { 0.7 };
+        for child in children.iter_descendants(row) {
+            if let Ok((text, image)) = parts.get_mut(child) {
+                if let Some(mut text) = text {
+                    text.0.set_alpha(alpha);
+                }
+                if let Some(mut image) = image {
+                    image.color.set_alpha(alpha);
+                }
+            }
+        }
+    }
+    for (hovered, mut transform) in &mut edits {
+        let scale = if hovered.get() { 1.5 } else { 1.0 };
+        transform.scale = Vec2::splat(scale);
+    }
 }
 
 /// Étiquettes des balises sur la carte (`drawOverlays`), en vue d'ensemble : cadre
