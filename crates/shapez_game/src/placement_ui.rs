@@ -114,6 +114,9 @@ pub struct PlacementState {
     preferred_rotations: HashMap<BuildingKind, Rotation>,
     /// Bâtiment à qui appartient `rotation` en ce moment.
     rotation_owner: Option<BuildingKind>,
+    /// Bâtiments posés à la main depuis la dernière lecture (`entityManuallyPlaced`) :
+    /// le dialogue des émetteurs constants les vide à chaque image.
+    pub manually_placed: Vec<Building>,
 }
 
 /// Variante sélectionnée parmi celles déverrouillées.
@@ -421,6 +424,7 @@ fn place_building(
     let Some(building) = apply_command(sim, editor, SimCommand::Place(p)) else {
         return;
     };
+    state.manually_placed.push(building);
     if settings.enable_tunnel_smartplace {
         for tile in smartplace_removals(&sim.buildings, &building) {
             apply_command(
