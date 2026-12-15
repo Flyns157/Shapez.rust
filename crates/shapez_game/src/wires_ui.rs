@@ -13,6 +13,7 @@ use bevy::{
     },
     math::Affine2,
     prelude::*,
+    sprite_render::{MeshMaterial2d, SpriteMeshMaterial},
 };
 use shapez_core::Item;
 use shapez_sim::{
@@ -94,6 +95,28 @@ struct WireLook(bool, bool, u8);
 #[derive(Component, Debug)]
 struct PinMarker;
 
+/// Sprite qui change souvent d'aspect (câble, marqueur de pin) : les matériaux de rendu
+/// qu'il reçoit sont gardés dans [`KeptSpriteMaterials`].
+#[derive(Component, Debug)]
+struct KeepSpriteMaterial;
+
+/// Matériaux de rendu des câbles et des marqueurs de pins, gardés en vie toute la
+/// partie.
+///
+/// Bevy dessine chaque `Sprite` avec un `SpriteMeshMaterial` qu'il partage entre les
+/// sprites identiques, et le détruit dès que plus aucun sprite ne l'utilise. Un câble
+/// qui passe d'un signal à un conflit à chaque tick créait et détruisait ainsi des
+/// matériaux sans arrêt (environ 160 par seconde mesurés sur 12 câbles qui clignotent),
+/// dont les places (« slots ») dans les tables de textures partagées du moteur de rendu
+/// sont aussitôt reprises par d'autres sprites ; sur certaines machines, le câble finissait
+/// dessiné avec la texture d'un autre sprite (porte XOR, marqueur de forme…). En gardant une poignée sur chaque matériau, Bevy réutilise toujours le
+/// même pour un aspect donné : plus rien n'est créé ni libéré quand un câble clignote.
+///
+/// Les aspects possibles sont en nombre fini (couleur, forme et état d'un câble ;
+/// image et taille d'un marqueur, les formes étant déjà gardées par `ShapeTextures`).
+#[derive(Resource, Debug, Default)]
+struct KeptSpriteMaterials(HashMap<AssetId<SpriteMeshMaterial>, Handle<SpriteMeshMaterial>>);
+
 #[derive(Debug, Default)]
 pub struct WiresUiPlugin;
 
@@ -101,11 +124,18 @@ impl Plugin for WiresUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveLayer>()
             .add_systems(OnEnter(AppState::InGame), spawn_overlay)
+            .init_resource::<KeptSpriteMaterials>()
             .add_systems(
                 OnExit(AppState::InGame),
-                |mut layer: ResMut<ActiveLayer>| {
+                |mut layer: ResMut<ActiveLayer>, mut kept: ResMut<KeptSpriteMaterials>| {
                     *layer = ActiveLayer::default();
+                    kept.0.clear();
                 },
+            )
+            // Dans `Last` : Bevy pose le matériau d'un sprite modifié dans `PostUpdate`.
+            .add_systems(
+                Last,
+                keep_sprite_materials.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
@@ -391,7 +421,28 @@ fn update_wires(
             conflict,
         ));
         sprite.color = Color::WHITE.with_alpha(if lit { 1.0 } else { 0.5 });
-        commands.entity(entity).try_insert(wanted);
+        commands
+            .entity(entity)
+            .try_insert((wanted, KeepSpriteMaterial));
+    }
+}
+
+/// Sprites à matériau gardé qui viennent d'en recevoir un.
+type KeptMaterialChanged = (
+    With<KeepSpriteMaterial>,
+    Changed<MeshMaterial2d<SpriteMeshMaterial>>,
+);
+
+/// Garde une poignée sur chaque matériau reçu par un câble ou un marqueur de pin (voir
+/// [`KeptSpriteMaterials`]).
+fn keep_sprite_materials(
+    mut kept: ResMut<KeptSpriteMaterials>,
+    changed: Query<&MeshMaterial2d<SpriteMeshMaterial>, KeptMaterialChanged>,
+) {
+    for material in &changed {
+        kept.0
+            .entry(material.id())
+            .or_insert_with(|| material.0.clone());
     }
 }
 
@@ -457,6 +508,7 @@ fn update_pin_markers(
         let entity = commands
             .spawn((
                 PinMarker,
+                KeepSpriteMaterial,
                 DespawnOnExit(AppState::InGame),
                 Sprite {
                     image,
@@ -474,6 +526,47 @@ fn update_pin_markers(
 mod tests {
     use super::*;
     use crate::theme::ThemeId;
+
+    /// Un matériau quitté par un câble reste en vie (Bevy le réutilisera quand le câble
+    /// reprendra cet aspect) ; celui d'un sprite ordinaire est libéré.
+    #[test]
+    fn materials_left_by_flickering_sprites_stay_alive() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<SpriteMeshMaterial>()
+            .init_resource::<KeptSpriteMaterials>()
+            .add_systems(Last, keep_sprite_materials);
+        let add = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<Assets<SpriteMeshMaterial>>()
+                .add(SpriteMeshMaterial::default())
+        };
+        let (signal, conflict, plain) = (add(&mut app), add(&mut app), add(&mut app));
+        let ids = (signal.id(), conflict.id(), plain.id());
+        let wire = app
+            .world_mut()
+            .spawn((KeepSpriteMaterial, MeshMaterial2d(signal)))
+            .id();
+        let other = app.world_mut().spawn(MeshMaterial2d(plain)).id();
+        app.update();
+
+        // Le câble passe en conflit, l'autre sprite perd son matériau.
+        app.world_mut()
+            .entity_mut(wire)
+            .insert(MeshMaterial2d(conflict));
+        app.world_mut()
+            .entity_mut(other)
+            .remove::<MeshMaterial2d<SpriteMeshMaterial>>();
+        for _ in 0..3 {
+            app.update();
+        }
+        let materials = app.world().resource::<Assets<SpriteMeshMaterial>>();
+        assert!(materials.contains(ids.0), "matériau du signal libéré");
+        assert!(materials.contains(ids.1), "matériau du conflit libéré");
+        assert!(!materials.contains(ids.2), "matériau ordinaire gardé");
+        assert_eq!(app.world().resource::<KeptSpriteMaterials>().0.len(), 2);
+    }
 
     fn rgb(color: Color) -> [u8; 3] {
         let c = color.to_srgba();
