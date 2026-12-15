@@ -29,7 +29,8 @@ use crate::{
 };
 
 /// Profondeur des convoyeurs (au-dessus des chunks et des ressources) ; les items
-/// passent au-dessus, puis les autres bâtiments (ordre de `MapChunkView`).
+/// passent au-dessus, puis les autres bâtiments (ordre de `MapChunkView`). Chaque
+/// bâtiment s'écarte de la profondeur de sa couche de [`depth_bias`], moins de 0,8.
 pub const BELT_Z: f32 = 5.0;
 pub const ITEM_Z: f32 = 6.0;
 const BUILDING_Z: f32 = 7.0;
@@ -37,6 +38,36 @@ const BUILDING_Z: f32 = 7.0;
 pub const WIRES_OVERLAY_Z: f32 = 10.0;
 pub const WIRES_Z: f32 = 12.0;
 const PIN_Z: f32 = 0.5;
+
+/// Pas de [`depth_bias`] par demi-tuile verticale, puis horizontale. Ce sont des
+/// puissances de deux : la profondeur reste exacte en `f32` jusqu'à 64, donc deux voisins
+/// n'ont jamais la même, aperçus de placement compris (à 50).
+const ROW_STEP: f32 = 1.0 / 131_072.0;
+const COLUMN_STEP: f32 = ROW_STEP / 2.0;
+/// Au-delà de 16 384 tuiles de l'origine, le décalage plafonne.
+const MAX_HALF_TILES: i32 = 32_768;
+
+/// Décalage de profondeur d'un bâtiment, dans `[0,025 ; 0,775]`, pour que l'ordre de
+/// ceux qui se chevauchent ne dépende pas de l'ordre de rendu de Bevy.
+///
+/// Les sprites débordent de 2 sur leurs voisins ([`sprite_extrude`]) : à profondeur
+/// égale, Bevy les départage selon l'ordre de ses entités, qui change quand un bâtiment
+/// est posé ou qu'un chunk revient à l'écran, et deux colonnes identiques se recouvrent
+/// alors différemment. Le JS dessine dans l'ordre de pose (`containedEntities`), pas
+/// plus stable. Ici, le bâtiment le plus haut à l'écran passe devant, puis le plus à
+/// gauche, à partir de son centre : l'ombre des sprites, portée vers le bas à droite,
+/// tombe ainsi sur le voisin au lieu de passer dessous.
+pub fn depth_bias(building: &Building) -> f32 {
+    let (min, (w, h)) = building.bounds();
+    // Centre en demi-tuiles, pour départager un bâtiment de 2 tuiles et son voisin.
+    let half = |start: i32, size: i32| {
+        (2 * i64::from(start) + i64::from(size))
+            .clamp(-i64::from(MAX_HALF_TILES), i64::from(MAX_HALF_TILES)) as f32
+    };
+    let (cx, cy) = (half(min.x, w), half(min.y, h));
+    let max = MAX_HALF_TILES as f32 * (ROW_STEP + COLUMN_STEP);
+    0.025 + max - cy * ROW_STEP - cx * COLUMN_STEP
+}
 
 fn z_of(building: &Building) -> f32 {
     if building.kind.layer() == Layer::Wires {
@@ -158,7 +189,8 @@ fn variant_suffix(variant: Variant) -> Option<&'static str> {
     })
 }
 
-/// Sprite, taille et transformation d'un bâtiment.
+/// Sprite, taille et transformation d'un bâtiment, à la profondeur `z` plus son
+/// [`depth_bias`].
 pub fn building_sprite(building: &Building, assets: &AssetServer, z: f32) -> (Sprite, Transform) {
     let (w, h) = dimensions(building.kind, building.variant);
     let (min, (bw, bh)) = building.bounds();
@@ -179,7 +211,8 @@ pub fn building_sprite(building: &Building, assets: &AssetServer, z: f32) -> (Sp
             custom_size: Some(Vec2::new(w as f32, h as f32) * TILE_SIZE),
             ..default()
         },
-        Transform::from_translation(center.extend(z)).with_rotation(Quat::from_rotation_z(angle)),
+        Transform::from_translation(center.extend(z + depth_bias(building)))
+            .with_rotation(Quat::from_rotation_z(angle)),
     )
 }
 
@@ -370,6 +403,7 @@ fn despawn_all(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shapez_core::Rotation;
 
     #[test]
     fn sprite_names_match_res_raw() {
@@ -393,5 +427,74 @@ mod tests {
             sprite_path(BuildingKind::Balancer, Variant::SplitterInverse, 0),
             "sprites/buildings/balancer-splitter-inverse.png"
         );
+    }
+
+    fn at(kind: BuildingKind, variant: Variant, x: i32, y: i32, rotation: Rotation) -> Building {
+        Building {
+            kind,
+            variant,
+            rotation_variant: 0,
+            origin: TilePos::new(x, y),
+            rotation,
+            original_rotation: rotation,
+            config: None,
+        }
+    }
+
+    #[test]
+    fn upper_then_left_building_draws_in_front() {
+        // Peintre vertical (tuiles (3, 4) et (3, 5)), répartiteur dessous, fusionneur
+        // dessus, comme une colonne d'usine.
+        let painter = at(
+            BuildingKind::Painter,
+            Variant::Default,
+            3,
+            5,
+            Rotation::R270,
+        );
+        let above = at(BuildingKind::Balancer, Variant::Merger, 3, 3, Rotation::R90);
+        let below = at(
+            BuildingKind::Balancer,
+            Variant::Splitter,
+            3,
+            6,
+            Rotation::R90,
+        );
+        // À droite de la tuile du bas : le centre du peintre est plus haut.
+        let right = at(BuildingKind::Balancer, Variant::Merger, 4, 5, Rotation::R0);
+        assert!(depth_bias(&above) > depth_bias(&painter));
+        assert!(depth_bias(&painter) > depth_bias(&below));
+        assert!(depth_bias(&painter) > depth_bias(&right));
+        // Diagonales : la ligne l'emporte sur la colonne.
+        let down_left = at(BuildingKind::Trash, Variant::Default, 2, 7, Rotation::R0);
+        assert!(depth_bias(&below) > depth_bias(&down_left));
+    }
+
+    #[test]
+    fn depth_bias_stays_within_its_layer_and_exact() {
+        let bias = |x, y| {
+            depth_bias(&at(
+                BuildingKind::Trash,
+                Variant::Default,
+                x,
+                y,
+                Rotation::R0,
+            ))
+        };
+        for (x, y) in [
+            (0, 0),
+            (-16_384, -16_384),
+            (16_383, 16_383),
+            (1 << 30, -(1 << 30)),
+        ] {
+            let b = bias(x, y);
+            assert!((0.025..=0.775).contains(&b), "({x}, {y}) : {b}");
+        }
+        // Loin de l'origine, deux voisins restent distincts même aux profondeurs des
+        // aperçus.
+        for base in [BELT_Z, BUILDING_Z, WIRES_Z, 21.0, 50.0] {
+            assert!(base + bias(16_000, 9_000) != base + bias(16_001, 9_000));
+            assert!(base + bias(16_000, 9_000) != base + bias(16_000, 9_001));
+        }
     }
 }
