@@ -115,9 +115,13 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
-            - uses: EmbarkStudios/cargo-deny-action@v2
+            # Binaire précompilé plutôt que `EmbarkStudios/cargo-deny-action` : cette action
+            # Docker reconstruit son image depuis Docker Hub à chaque run, et un refus
+            # d'authentification de Docker Hub (401 puis 429) suffisait à faire échouer la CI.
+            - uses: taiki-e/install-action@v2
               with:
-                  manifest-path: Cargo.toml
+                  tool: cargo-deny
+            - run: cargo deny --manifest-path Cargo.toml --all-features check
 
     bench:
         name: benchmarks de la simulation
