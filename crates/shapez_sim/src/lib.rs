@@ -1,7 +1,19 @@
 //! Simulation du jeu, indépendante de Bevy.
 //!
-//! Le monde avance par ticks fixes ([`TICKS_PER_SECOND`] par seconde) et toute la
-//! logique travaille en entiers, pour rester déterministe (plan, §5.1 et §5.2).
+//! Le monde avance par ticks fixes ([`TICKS_PER_SECOND`] par seconde) et la logique
+//! travaille en entiers, pour rester déterministe (plan, §5.1 et §5.2).
+//!
+//! Les exceptions viennent du JS, qu'il faut reproduire à l'identique : génération de
+//! carte et formes du mode libre (`Alea`, en f64), paliers d'amélioration et coût des
+//! plans (`findNiceValue`). Elles ne dépendent que de la graine et d'entiers, et leur
+//! résultat est aussitôt arrondi en entier. S'y ajoutent des valeurs d'affichage (débit
+//! des lecteurs, position des items) que la simulation ne relit jamais.
+//!
+//! `clippy::float_arithmetic` est donc actif dans tout le crate : chaque fonction qui
+//! calcule en flottant porte un `#[expect(..., reason = "...")]` qui dit pourquoi, et
+//! tout nouveau calcul en flottant est signalé par Clippy.
+
+#![warn(clippy::float_arithmetic)]
 
 pub mod analytics;
 pub mod belt_path;

@@ -3,7 +3,7 @@
 //! L'historique garde [`SLICES`] tranches de [`SLICE_DURATION`] : la dernière est en
 //! cours de remplissage, l'avant-dernière donne les débits « actuels ».
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 use shapez_core::ShapeId;
 
@@ -34,7 +34,7 @@ impl DataSource {
     }
 }
 
-type Slice = HashMap<ShapeId, u64>;
+type Slice = BTreeMap<ShapeId, u64>;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Analytics {
@@ -71,7 +71,7 @@ impl Analytics {
     }
 
     /// `update` : ouvre une tranche toutes les [`SLICE_DURATION`].
-    pub fn update(&mut self, now: u64, stored: &HashMap<ShapeId, u64>) {
+    pub fn update(&mut self, now: u64, stored: &BTreeMap<ShapeId, u64>) {
         if now - self.last_slice > SLICE_DURATION {
             self.last_slice = now;
             for source in DataSource::ALL {
@@ -105,7 +105,7 @@ impl Analytics {
 
     /// `getCurrentShapeRatesRaw` : comptes de la dernière tranche complète, plus les
     /// formes vues dans les dix précédentes (à 0).
-    pub fn current_counts(&self, source: DataSource) -> HashMap<ShapeId, u64> {
+    pub fn current_counts(&self, source: DataSource) -> BTreeMap<ShapeId, u64> {
         let slices = &self.history[source.index()];
         let mut values = slices[slices.len() - 2].clone();
         for i in 0..10 {
@@ -127,7 +127,7 @@ mod tests {
         let mut reg = ShapeRegistry::new();
         let circle = reg.intern(ShapeDef::from_short_key("CuCuCuCu").unwrap());
         let mut a = Analytics::default();
-        let stored = HashMap::new();
+        let stored = BTreeMap::new();
         for _ in 0..7 {
             a.on_delivered(circle);
         }
