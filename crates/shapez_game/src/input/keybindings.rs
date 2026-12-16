@@ -66,6 +66,7 @@ pub enum Action {
     ExportScreenshot,
     ToggleFpsInfo,
     SwitchLayers,
+    ShowShapeTooltip,
     /// Portage : mettre la partie en pause ou la reprendre.
     TogglePause,
     /// Portage : vitesse x1, x2, x4.
@@ -136,6 +137,7 @@ impl Action {
             A::ExportScreenshot,
             A::ToggleFpsInfo,
             A::SwitchLayers,
+            A::ShowShapeTooltip,
             A::TogglePause,
             A::CycleGameSpeed,
             A::MapMoveUp,
@@ -172,6 +174,7 @@ impl Action {
             Self::ExportScreenshot => "exportScreenshot",
             Self::ToggleFpsInfo => "toggleFPSInfo",
             Self::SwitchLayers => "switchLayers",
+            Self::ShowShapeTooltip => "showShapeTooltip",
             Self::TogglePause => "togglePause",
             Self::CycleGameSpeed => "cycleGameSpeed",
             Self::MapMoveUp => "mapMoveUp",
@@ -209,6 +212,7 @@ impl Action {
             | Self::ExportScreenshot
             | Self::ToggleFpsInfo
             | Self::SwitchLayers
+            | Self::ShowShapeTooltip
             | Self::TogglePause
             | Self::CycleGameSpeed => Category::Ingame,
             Self::MapMoveUp
@@ -283,6 +287,7 @@ impl Action {
             Self::ExportScreenshot => C::F3,
             Self::ToggleFpsInfo => C::F4,
             Self::SwitchLayers => C::KeyE,
+            Self::ShowShapeTooltip => C::AltLeft,
             Self::TogglePause => C::Space,
             Self::CycleGameSpeed => C::Tab,
             Self::MapMoveUp => C::KeyW,
@@ -708,7 +713,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 12 + 23 + 15);
+        assert_eq!(seen.len(), 13 + 23 + 15);
     }
 
     #[test]

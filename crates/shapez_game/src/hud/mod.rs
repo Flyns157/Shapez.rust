@@ -7,6 +7,7 @@ pub(crate) mod hud_scale;
 pub(crate) mod hud_ui;
 pub(crate) mod marks_ui;
 pub(crate) mod notifications;
+pub(crate) mod shape_tooltip;
 pub(crate) mod shape_viewer;
 pub(crate) mod shop;
 pub(crate) mod signal_edit;

@@ -788,6 +788,7 @@ mod tests {
                 "exportScreenshot",
                 "toggleFPSInfo",
                 "switchLayers",
+                "showShapeTooltip",
                 "togglePause",
                 "cycleGameSpeed"
             ]

@@ -269,6 +269,53 @@ fn balancer_splits_one_line_in_two() {
     assert!(delivered(&world, "CuCuCuCu") >= 15);
 }
 
+/// Infobulle de forme : chaque sortie d'un bâtiment de traitement retient le dernier
+/// item éjecté, même une fois parti ; un extracteur (sans `ItemProcessor`) n'en montre
+/// aucun, et vider le bâtiment l'efface, comme `ItemEjectorComponent.clear`.
+#[test]
+fn processors_remember_the_last_ejected_item_of_each_slot() {
+    let (seed, x, y) = find_row_resource(8, is_full_circle);
+    let mut world = SimWorld::new_game(seed);
+    place(
+        &mut world,
+        BuildingKind::Miner,
+        Variant::Default,
+        x,
+        y,
+        Rotation::R270,
+    );
+    for bx in (6..x).rev() {
+        belt(&mut world, bx, y, Rotation::R270);
+    }
+    place(
+        &mut world,
+        BuildingKind::Balancer,
+        Variant::Splitter,
+        5,
+        y,
+        Rotation::R270,
+    );
+    for bx in (2..5).rev() {
+        belt(&mut world, bx, y, Rotation::R270);
+    }
+    let splitter = world.buildings.at(TilePos::new(5, y)).unwrap();
+    let miner = world.buildings.at(TilePos::new(x, y)).unwrap();
+    assert!(world.factory.last_ejected_items(splitter).is_empty());
+    world.advance(80 * SECOND);
+    let last = world.factory.last_ejected_items(splitter);
+    assert_eq!(last.len(), 2, "les deux sorties ont déjà servi");
+    for (tile, item) in &last {
+        assert_eq!(*tile, TilePos::new(5, y));
+        let Item::Shape(id) = *item else {
+            panic!("forme attendue, pas {item:?}");
+        };
+        assert_eq!(world.registry.get(id).short_key(), "CuCuCuCu");
+    }
+    assert!(world.factory.last_ejected_items(miner).is_empty());
+    world.factory.clear_items(splitter);
+    assert!(world.factory.last_ejected_items(splitter).is_empty());
+}
+
 #[test]
 fn removing_a_belt_splits_the_path_and_drops_its_items() {
     let (seed, x, y) = find_row_resource(10, is_full_circle);
