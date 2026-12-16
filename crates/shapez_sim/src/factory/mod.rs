@@ -1,0 +1,819 @@
+//! Logistique et traitement des items : chemins de convoyeurs, éjecteurs, extracteurs,
+//! tunnels, stockages, processeurs, filtres et hub (port des systèmes `belt`,
+//! `itemEjector`, `miner`, `undergroundBelt`, `storage`, `itemProcessor`, `filter` et
+//! `beltReader` du JS).
+//!
+//! Chaque type de composant vit dans sa propre table indexée par [`BuildingId`]
+//! (plan, §3.3). Les systèmes tournent dans l'ordre du `GameSystemManager` du JS :
+//! convoyeurs → tunnels → extracteurs → stockages → processeurs → filtres → éjecteurs.
+//! Les lecteurs de convoyeur publient leurs valeurs après la couche wires
+//! ([`Factory::update_readers`]).
+//!
+//! Les convoyeurs et tunnels, les extracteurs et les processeurs ont chacun leur
+//! sous-module ; ce fichier garde les autres composants, le cycle de vie des bâtiments,
+//! l'ordre des systèmes et la lecture pour le rendu.
+
+mod belts;
+mod miners;
+mod processors;
+
+use std::collections::VecDeque;
+
+use shapez_core::{Direction, Item, ShapeRegistry, TilePos};
+use slotmap::{SecondaryMap, SlotMap};
+
+use crate::{
+    belt_path::{BeltPath, BeltPathId},
+    building::{Building, BuildingKind, SlotFilter, Variant, tunnel_variant},
+    hub_goals::HubGoals,
+    map::Map,
+    placement::{BuildingId, Buildings, SimEvent},
+    units::{SECOND, TILE, Upgrades},
+    wires::Wiring,
+};
+
+use self::{
+    belts::belt_accepting, belts::push_path_items, miners::ChainCache, processors::processor_for,
+};
+pub use self::{miners::Miner, processors::Processor};
+
+/// `MAX_QUEUED_CHARGES`.
+const MAX_QUEUED_CHARGES: usize = 2;
+/// `chainBufferSize` des extracteurs chaînables.
+const CHAIN_BUFFER_SIZE: usize = 6;
+/// `StorageComponent.maximumStorage`.
+pub const STORAGE_CAPACITY: u32 = 5000;
+/// `MAX_ITEMS_IN_QUEUE` du filtre.
+const FILTER_QUEUE: usize = 2;
+/// `readerAnalyzeIntervalSeconds`.
+const READER_WINDOW: u64 = 10 * SECOND;
+
+/// Où un slot d'éjection livre ses items (cache recalculé quand le voisinage change).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum EjectTarget {
+    #[default]
+    None,
+    Belt(BuildingId),
+    Slot {
+        building: BuildingId,
+        slot: u8,
+        filter: SlotFilter,
+    },
+}
+
+/// Slot d'éjection en coordonnées monde (`ItemEjectorSlot`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct EjectSlot {
+    pub pos: TilePos,
+    pub to: Direction,
+    pub item: Option<Item>,
+    /// Progression de 0 à [`TILE`] (1.0 dans le JS).
+    pub progress: u32,
+    pub target: EjectTarget,
+}
+
+/// `ItemEjectorComponent`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Ejector {
+    pub slots: Vec<EjectSlot>,
+}
+
+impl Ejector {
+    fn can_eject(&self, slot: usize) -> bool {
+        self.slots[slot].item.is_none()
+    }
+
+    fn first_free_slot(&self) -> Option<usize> {
+        (0..self.slots.len()).find(|&i| self.can_eject(i))
+    }
+
+    fn try_eject(&mut self, slot: usize, item: Item) -> bool {
+        if !self.can_eject(slot) {
+            return false;
+        }
+        self.slots[slot].item = Some(item);
+        self.slots[slot].progress = 0;
+        true
+    }
+}
+
+/// `UndergroundBeltComponent`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Tunnel {
+    sender: bool,
+    tier2: bool,
+    /// `(item, date d'arrivée)` côté récepteur, `(item, 0)` côté émetteur.
+    pending: VecDeque<(Item, u64)>,
+    /// `None` = à recalculer ; `Some(None)` = pas de récepteur.
+    link: Option<Option<(BuildingId, u32)>>,
+}
+
+impl Tunnel {
+    fn try_accept_external(&mut self, item: Item) -> bool {
+        if !self.sender || !self.pending.is_empty() {
+            return false;
+        }
+        self.pending.push_back((item, 0));
+        true
+    }
+
+    fn try_accept_tunneled(&mut self, item: Item, distance: u32, arrival: u64) -> bool {
+        if self.sender {
+            return false;
+        }
+        // `pending.length >= (2 + distance) / itemSpacing`
+        if self.pending.len() as u64 * 63 >= (2 + u64::from(distance)) * 100 {
+            return false;
+        }
+        self.pending.push_back((item, arrival));
+        true
+    }
+}
+
+/// `StorageComponent`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Storage {
+    pub item: Option<Item>,
+    pub count: u32,
+}
+
+impl Storage {
+    pub fn is_full(&self) -> bool {
+        self.count >= STORAGE_CAPACITY
+    }
+
+    /// `canAcceptItem` : un seul type d'item à la fois (les booléens sont refusés une
+    /// fois le stockage entamé).
+    fn can_accept(&self, item: Item) -> bool {
+        if self.is_full() {
+            return false;
+        }
+        match self.item {
+            None => true,
+            _ if self.count == 0 => true,
+            Some(Item::Bool(_)) => false,
+            Some(stored) => stored == item,
+        }
+    }
+}
+
+/// Item en transit dans un filtre (`progress` de 0 à [`TILE`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct Pending {
+    item: Item,
+    progress: u32,
+}
+
+/// `FilterComponent` : items qui passent (slot 0, en haut) ou sont rejetés (slot 1,
+/// à droite).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Filter {
+    lists: [Vec<Pending>; 2],
+}
+
+/// `BeltReaderComponent`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Reader {
+    pub last_item: Option<Item>,
+    /// Dates de passage des items des dix dernières secondes.
+    times: VecDeque<u64>,
+}
+
+impl Reader {
+    /// Débit en items par seconde (`lastThroughput`, pour l'affichage).
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "débit affiché seulement, jamais relu par la simulation"
+    )]
+    pub fn throughput(&self) -> f32 {
+        if self.times.len() < 2 {
+            return 0.0;
+        }
+        let span = self.times.back().unwrap() - self.times.front().unwrap();
+        let average = span as f32 / (self.times.len() - 1) as f32 / SECOND as f32;
+        (1.0 / average).min(2.0 * 23.9)
+    }
+}
+
+/// Bâtiments qui reçoivent des items depuis un convoyeur ou un éjecteur.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+struct Receivers {
+    processors: SecondaryMap<BuildingId, Processor>,
+    tunnels: SecondaryMap<BuildingId, Tunnel>,
+    #[serde(default)]
+    storages: SecondaryMap<BuildingId, Storage>,
+    #[serde(default)]
+    filters: SecondaryMap<BuildingId, Filter>,
+}
+
+impl Receivers {
+    fn accepts_items(&self, id: BuildingId) -> bool {
+        self.processors.contains_key(id)
+            || self.tunnels.contains_key(id)
+            || self.storages.contains_key(id)
+            || self.filters.contains_key(id)
+    }
+
+    /// `tryPassOverItem` / `computePassOverFunctionWithoutBelts`.
+    fn try_take(&mut self, id: BuildingId, slot: usize, item: Item, wiring: &Wiring) -> bool {
+        if let Some(p) = self.processors.get_mut(id) {
+            return p.check_requirements(id, slot, wiring) && p.try_take(item, slot);
+        }
+        if let Some(t) = self.tunnels.get_mut(id) {
+            return t.try_accept_external(item);
+        }
+        if let Some(s) = self.storages.get_mut(id) {
+            if !s.can_accept(item) {
+                return false;
+            }
+            s.item = Some(item);
+            s.count += 1;
+            return true;
+        }
+        if let Some(f) = self.filters.get_mut(id) {
+            // `FilterSystem.tryAcceptItem` : sans signal, le filtre refuse tout.
+            let Some(value) = wiring.input_value(id, 0) else {
+                return false;
+            };
+            let list = if value == Item::Bool(true) || value == item {
+                &mut f.lists[0]
+            } else {
+                &mut f.lists[1]
+            };
+            if list.len() >= FILTER_QUEUE {
+                return false;
+            }
+            list.push(Pending { item, progress: 0 });
+            return true;
+        }
+        false
+    }
+}
+
+fn filter_accepts(filter: SlotFilter, item: Item) -> bool {
+    match filter {
+        SlotFilter::Any => true,
+        SlotFilter::Shape => matches!(item, Item::Shape(_)),
+        SlotFilter::Color => matches!(item, Item::Color(_)),
+    }
+}
+
+/// Ressources partagées par les systèmes pendant un tick.
+#[derive(Debug)]
+pub struct TickContext<'a> {
+    pub buildings: &'a Buildings,
+    pub map: &'a mut Map,
+    pub registry: &'a mut ShapeRegistry,
+    pub hub: &'a mut HubGoals,
+    /// Couche wires : signaux lus par les filtres et le peintre quadruple, pins écrits
+    /// par les stockages.
+    pub wiring: &'a mut Wiring,
+    pub upgrades: Upgrades,
+    /// Date du tick (`root.time.now()`), en unités de [`crate::units::SECOND`].
+    pub now: u64,
+    pub events: &'a mut Vec<SimEvent>,
+}
+
+/// Item affiché à l'écran : centre en coordonnées tuiles (flottantes, rendu seulement).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VisibleItem {
+    pub x: f32,
+    pub y: f32,
+    pub item: Item,
+}
+
+/// État logistique de tous les bâtiments.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct Factory {
+    paths: SlotMap<BeltPathId, BeltPath>,
+    /// Ordre de mise à jour des chemins (`BeltSystem.beltPaths`).
+    path_order: Vec<BeltPathId>,
+    belt_path: SecondaryMap<BuildingId, BeltPathId>,
+    ejectors: SecondaryMap<BuildingId, Ejector>,
+    receivers: Receivers,
+    miners: SecondaryMap<BuildingId, Miner>,
+    #[serde(default)]
+    readers: SecondaryMap<BuildingId, Reader>,
+    ejectors_dirty: bool,
+    tunnels_dirty: bool,
+    miners_dirty: bool,
+    /// Désactive les chemins dormants, pour vérifier qu'ils ne changent rien.
+    #[serde(skip)]
+    no_dormancy: bool,
+}
+
+impl Factory {
+    // ------------------------------------------------------------------
+    // Cycle de vie des bâtiments
+    // ------------------------------------------------------------------
+
+    /// Un bâtiment vient d'être posé (`entityAdded`).
+    pub fn on_added(&mut self, id: BuildingId, buildings: &Buildings) {
+        let b = buildings.get(id).copied().expect("bâtiment posé");
+        if b.kind == BuildingKind::Belt {
+            self.add_belt_to_paths(id, buildings);
+        } else {
+            let slots = b.world_slots();
+            if !slots.ejectors.is_empty() {
+                let ejector = Ejector {
+                    slots: slots
+                        .ejectors
+                        .iter()
+                        .map(|e| EjectSlot {
+                            pos: e.pos,
+                            to: e.to,
+                            item: None,
+                            progress: 0,
+                            target: EjectTarget::None,
+                        })
+                        .collect(),
+                };
+                self.ejectors.insert(id, ejector);
+            }
+            if let Some(p) = processor_for(&b) {
+                self.receivers.processors.insert(id, p);
+            }
+            match b.kind {
+                BuildingKind::Miner => {
+                    let chainable = b.variant == Variant::Chainable;
+                    self.miners.insert(
+                        id,
+                        Miner {
+                            chainable,
+                            last_mining_time: 0,
+                            chain_buffer: VecDeque::new(),
+                            mined: None,
+                            chain: ChainCache::Unknown,
+                        },
+                    );
+                    self.miners_dirty |= chainable;
+                }
+                BuildingKind::UndergroundBelt => {
+                    self.receivers.tunnels.insert(
+                        id,
+                        Tunnel {
+                            sender: b.rotation_variant == tunnel_variant::SENDER,
+                            tier2: b.variant == Variant::Tier2,
+                            pending: VecDeque::new(),
+                            link: None,
+                        },
+                    );
+                    self.tunnels_dirty = true;
+                }
+                BuildingKind::Storage => {
+                    self.receivers.storages.insert(id, Storage::default());
+                }
+                BuildingKind::Filter => {
+                    self.receivers.filters.insert(id, Filter::default());
+                }
+                BuildingKind::Reader => {
+                    self.readers.insert(id, Reader::default());
+                }
+                _ => {}
+            }
+        }
+        self.ejectors_dirty = true;
+    }
+
+    /// Un bâtiment vient d'être retiré de la carte (`entityDestroyed`).
+    pub fn on_removed(&mut self, id: BuildingId, building: &Building, buildings: &Buildings) {
+        if building.kind == BuildingKind::Belt {
+            self.delete_belt_from_path(id, buildings);
+        }
+        self.ejectors.remove(id);
+        self.receivers.processors.remove(id);
+        self.receivers.storages.remove(id);
+        self.receivers.filters.remove(id);
+        self.readers.remove(id);
+        if let Some(m) = self.miners.remove(id) {
+            self.miners_dirty |= m.chainable;
+        }
+        if self.receivers.tunnels.remove(id).is_some() {
+            self.tunnels_dirty = true;
+        }
+        self.ejectors_dirty = true;
+    }
+
+    /// Vide les items d'un bâtiment (`Component.clear` de chaque composant, touche B) :
+    /// chemin du convoyeur, slots de sortie, entrées et charges d'un processeur, tampons
+    /// d'extracteur, de tunnel, de filtre et de lecteur. Comme dans le JS, le stockage
+    /// garde son contenu.
+    pub fn clear_items(&mut self, id: BuildingId) {
+        if let Some(&p) = self.belt_path.get(id) {
+            self.paths[p].clear_items();
+        }
+        if let Some(ejector) = self.ejectors.get_mut(id) {
+            for slot in &mut ejector.slots {
+                slot.item = None;
+                slot.progress = 0;
+            }
+        }
+        if let Some(p) = self.receivers.processors.get_mut(id) {
+            p.inputs.iter_mut().for_each(|i| *i = None);
+            p.input_count = 0;
+            p.charges.clear();
+            p.bonus_time = 0;
+            p.queued.clear();
+            p.next_output_slot = 0;
+        }
+        if let Some(m) = self.miners.get_mut(id) {
+            m.chain_buffer.clear();
+        }
+        if let Some(t) = self.receivers.tunnels.get_mut(id) {
+            t.pending.clear();
+        }
+        if let Some(f) = self.receivers.filters.get_mut(id) {
+            f.lists = Default::default();
+        }
+        if let Some(r) = self.readers.get_mut(id) {
+            *r = Reader::default();
+        }
+    }
+
+    /// Le voisinage de ces convoyeurs a changé (`onSurroundingsChanged`).
+    pub fn notify_paths_of(&mut self, belts: &[BuildingId], buildings: &Buildings) {
+        let mut seen = Vec::new();
+        for &belt in belts {
+            if let Some(&p) = self.belt_path.get(belt)
+                && !seen.contains(&p)
+            {
+                seen.push(p);
+            }
+        }
+        for p in seen {
+            self.path_changed(p, buildings);
+        }
+    }
+
+    /// Première moitié d'une réorientation de convoyeur : on le retire de son chemin
+    /// (avec son ancienne forme) et on renvoie ce chemin.
+    pub fn detach_belt(&mut self, id: BuildingId, buildings: &Buildings) -> Option<BeltPathId> {
+        let original = self.belt_path.get(id).copied();
+        self.delete_belt_from_path(id, buildings);
+        original
+    }
+
+    /// Seconde moitié : le convoyeur a sa nouvelle forme, on le remet dans les chemins.
+    pub fn reattach_belt(
+        &mut self,
+        id: BuildingId,
+        original: Option<BeltPathId>,
+        buildings: &Buildings,
+    ) {
+        if let Some(p) = original
+            && self.paths.contains_key(p)
+        {
+            self.path_changed(p, buildings);
+        }
+        self.add_belt_to_paths(id, buildings);
+        self.ejectors_dirty = true;
+    }
+
+    // ------------------------------------------------------------------
+    // Caches de voisinage
+    // ------------------------------------------------------------------
+
+    /// `ItemEjectorSystem.recomputeSingleEntityCache` pour tous les éjecteurs.
+    fn recompute_ejector_targets(&mut self, buildings: &Buildings) {
+        for (_, ejector) in self.ejectors.iter_mut() {
+            for slot in &mut ejector.slots {
+                slot.target = EjectTarget::None;
+                let tile = slot.pos.step(slot.to);
+                let Some((tid, target)) = buildings.building_at(tile) else {
+                    continue;
+                };
+                if target.kind == BuildingKind::Belt {
+                    if belt_accepting(target) == slot.to {
+                        slot.target = EjectTarget::Belt(tid);
+                    }
+                    continue;
+                }
+                if let Some((i, acc)) = target
+                    .world_slots()
+                    .acceptors
+                    .into_iter()
+                    .enumerate()
+                    .find(|(_, a)| a.pos == tile && a.from == slot.to.inverted())
+                {
+                    slot.target = EjectTarget::Slot {
+                        building: tid,
+                        slot: i as u8,
+                        filter: acc.filter,
+                    };
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Tick
+    // ------------------------------------------------------------------
+
+    /// Met à jour tous les chemins à chaque tick, comme le JS : sert aux tests qui
+    /// vérifient que les chemins dormants donnent exactement le même résultat.
+    pub fn disable_dormancy(&mut self) {
+        self.no_dormancy = true;
+    }
+
+    /// Nombre de chemins endormis.
+    pub fn asleep_paths(&self) -> usize {
+        self.paths.values().filter(|p| p.is_asleep()).count()
+    }
+
+    /// Exécute un tick de logistique, dans l'ordre des systèmes du JS.
+    pub fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        if std::mem::take(&mut self.ejectors_dirty) {
+            self.recompute_ejector_targets(ctx.buildings);
+        }
+        self.update_belts(ctx);
+        self.update_tunnels(ctx);
+        self.update_miners(ctx);
+        self.update_storages(ctx);
+        self.update_processors(ctx);
+        self.update_filters(ctx);
+        self.update_ejectors(ctx);
+    }
+
+    /// `StorageSystem.update` : un item par tick vers le premier slot libre, puis les
+    /// pins (item stocké, plein).
+    fn update_storages(&mut self, ctx: &mut TickContext<'_>) {
+        for (id, storage) in self.receivers.storages.iter_mut() {
+            if let Some(item) = storage.item
+                && storage.count > 0
+                && let Some(ejector) = self.ejectors.get_mut(id)
+                && let Some(slot) = ejector.first_free_slot()
+                && ejector.try_eject(slot, item)
+            {
+                storage.count -= 1;
+                if storage.count == 0 {
+                    storage.item = None;
+                }
+            }
+            if let Some(building) = ctx.buildings.get(id) {
+                ctx.wiring.set_pin(id, building, 0, storage.item);
+                ctx.wiring
+                    .set_pin(id, building, 1, Some(Item::Bool(storage.is_full())));
+            }
+        }
+    }
+
+    /// `FilterSystem.update`, y compris son parcours qui retire toujours le premier
+    /// item de la liste et saute le suivant après une éjection.
+    fn update_filters(&mut self, ctx: &mut TickContext<'_>) {
+        let step = ctx.upgrades.belt_speed_per_tick();
+        let required = TILE - step;
+        for (id, filter) in self.receivers.filters.iter_mut() {
+            let Some(ejector) = self.ejectors.get_mut(id) else {
+                continue;
+            };
+            for (slot, list) in filter.lists.iter_mut().enumerate() {
+                let mut j = 0;
+                while j < list.len() {
+                    let pending = &mut list[j];
+                    pending.progress = required.min(pending.progress + step);
+                    if pending.progress >= required && ejector.try_eject(slot, pending.item) {
+                        list.remove(0);
+                    }
+                    j += 1;
+                }
+            }
+        }
+    }
+
+    /// `BeltReaderSystem.update`, après les portes logiques : pin 0 vrai si un item est
+    /// passé dans la dernière seconde, pin 1 = dernier item.
+    pub fn update_readers(&mut self, buildings: &Buildings, wiring: &mut Wiring, now: u64) {
+        for (id, reader) in self.readers.iter_mut() {
+            while reader
+                .times
+                .front()
+                .is_some_and(|&t| t + READER_WINDOW < now)
+            {
+                reader.times.pop_front();
+            }
+            let Some(building) = buildings.get(id) else {
+                continue;
+            };
+            let last = reader.times.back().copied().unwrap_or(0);
+            wiring.set_pin(id, building, 0, Some(Item::Bool(last + SECOND > now)));
+            wiring.set_pin(id, building, 1, reader.last_item);
+        }
+    }
+
+    fn update_ejectors(&mut self, ctx: &mut TickContext<'_>) {
+        let growth = ctx.upgrades.ejector_progress_per_tick();
+        let speed = ctx.upgrades.belt_speed_per_tick();
+        for (_, ejector) in self.ejectors.iter_mut() {
+            for slot in &mut ejector.slots {
+                let Some(item) = slot.item else {
+                    continue;
+                };
+                slot.progress = (slot.progress + growth).min(TILE);
+                if slot.progress < TILE {
+                    continue;
+                }
+                match slot.target {
+                    EjectTarget::None => {}
+                    EjectTarget::Belt(belt) => {
+                        if let Some(&p) = self.belt_path.get(belt)
+                            && self.paths[p].try_accept_item(item, speed)
+                        {
+                            slot.item = None;
+                        }
+                    }
+                    EjectTarget::Slot {
+                        building,
+                        slot: index,
+                        filter,
+                    } => {
+                        if filter_accepts(filter, item)
+                            && self.receivers.try_take(
+                                building,
+                                usize::from(index),
+                                item,
+                                ctx.wiring,
+                            )
+                        {
+                            slot.item = None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Lecture (rendu, tests)
+    // ------------------------------------------------------------------
+
+    /// Dépose un item au début du chemin du convoyeur (outil de test et de bac à sable).
+    pub fn inject(&mut self, belt: BuildingId, item: Item, upgrades: &Upgrades) -> bool {
+        let Some(&p) = self.belt_path.get(belt) else {
+            return false;
+        };
+        self.paths[p].try_accept_item(item, upgrades.belt_speed_per_tick())
+    }
+
+    pub fn paths(&self) -> impl Iterator<Item = (BeltPathId, &BeltPath)> {
+        self.path_order.iter().map(|&p| (p, &self.paths[p]))
+    }
+
+    pub fn path_of(&self, belt: BuildingId) -> Option<&BeltPath> {
+        self.belt_path.get(belt).map(|&p| &self.paths[p])
+    }
+
+    pub fn ejector(&self, id: BuildingId) -> Option<&Ejector> {
+        self.ejectors.get(id)
+    }
+
+    pub fn processor(&self, id: BuildingId) -> Option<&Processor> {
+        self.receivers.processors.get(id)
+    }
+
+    pub fn storage(&self, id: BuildingId) -> Option<&Storage> {
+        self.receivers.storages.get(id)
+    }
+
+    /// Remplace le contenu d'un stockage (import d'une sauvegarde) ; `false` si `id`
+    /// n'est pas un stockage.
+    pub fn set_storage(&mut self, id: BuildingId, storage: Storage) -> bool {
+        match self.receivers.storages.get_mut(id) {
+            Some(s) => {
+                *s = storage;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn reader(&self, id: BuildingId) -> Option<&Reader> {
+        self.readers.get(id)
+    }
+
+    /// Nombre total d'items présents dans l'usine (convoyeurs, slots, tampons).
+    pub fn item_count(&self) -> usize {
+        let belts: usize = self.paths.values().map(BeltPath::len_items).sum();
+        let ejectors: usize = self
+            .ejectors
+            .values()
+            .flat_map(|e| &e.slots)
+            .filter(|s| s.item.is_some())
+            .count();
+        let processors: usize = self
+            .receivers
+            .processors
+            .values()
+            .map(|p| {
+                p.input_count
+                    + p.queued.len()
+                    + p.charges.iter().map(|c| c.items.len()).sum::<usize>()
+            })
+            .sum();
+        let tunnels: usize = self
+            .receivers
+            .tunnels
+            .values()
+            .map(|t| t.pending.len())
+            .sum();
+        let miners: usize = self.miners.values().map(|m| m.chain_buffer.len()).sum();
+        let storages: usize = self
+            .receivers
+            .storages
+            .values()
+            .map(|s| s.count as usize)
+            .sum();
+        let filters: usize = self
+            .receivers
+            .filters
+            .values()
+            .map(|f| f.lists[0].len() + f.lists[1].len())
+            .sum();
+        belts + ejectors + processors + tunnels + miners + storages + filters
+    }
+
+    /// Extracteurs qui ont déjà extrait, avec leur item (`MinerComponent.cachedMinedItem`).
+    pub fn mined_items(&self) -> impl Iterator<Item = (BuildingId, Item)> + '_ {
+        self.miners
+            .iter()
+            .filter_map(|(id, m)| Some((id, m.mined?)))
+    }
+
+    /// Items visibles sur les convoyeurs et en sortie de bâtiment, dans toute l'usine
+    /// (`BeltPath.draw` et `ItemEjectorSystem.drawChunk`).
+    pub fn visible_items(&self, buildings: &Buildings) -> Vec<VisibleItem> {
+        let mut out = Vec::new();
+        for path in self.paths.values() {
+            push_path_items(path, buildings, None, &mut out);
+        }
+        for ejector in self.ejectors.values() {
+            self.push_ejector_items(ejector, &mut out);
+        }
+        out
+    }
+
+    /// Items des convoyeurs et bâtiments posés dans le rectangle `min..=max` : le rendu
+    /// ne dessine que l'écran, comme le JS qui dessine par chunk visible. Le coût suit
+    /// la surface du rectangle et les chemins qui le traversent, pas la taille de l'usine.
+    pub fn visible_items_in(
+        &self,
+        buildings: &Buildings,
+        min: TilePos,
+        max: TilePos,
+    ) -> Vec<VisibleItem> {
+        let mut paths = Vec::new();
+        let mut ejectors = Vec::new();
+        for y in min.y..=max.y {
+            for x in min.x..=max.x {
+                let Some(id) = buildings.at(TilePos::new(x, y)) else {
+                    continue;
+                };
+                if let Some(&p) = self.belt_path.get(id) {
+                    paths.push(p);
+                } else if self.ejectors.contains_key(id) {
+                    ejectors.push(id);
+                }
+            }
+        }
+        paths.sort_unstable();
+        paths.dedup();
+        ejectors.sort_unstable();
+        ejectors.dedup();
+        let mut out = Vec::new();
+        for p in paths {
+            push_path_items(&self.paths[p], buildings, Some((min, max)), &mut out);
+        }
+        for id in ejectors {
+            self.push_ejector_items(&self.ejectors[id], &mut out);
+        }
+        out
+    }
+
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "positions d'affichage des items, jamais relues par la simulation"
+    )]
+    fn push_ejector_items(&self, ejector: &Ejector, out: &mut Vec<VisibleItem>) {
+        for slot in &ejector.slots {
+            let Some(item) = slot.item else {
+                continue;
+            };
+            let mut progress = slot.progress as f32 / TILE as f32;
+            if let EjectTarget::Belt(belt) = slot.target
+                && let Some(path) = self.path_of(belt)
+            {
+                let spacing = path.spacing_to_first() as f32 / TILE as f32;
+                let max = (0.5 + spacing - crate::units::ITEM_SPACING as f32 / TILE as f32) * 2.0;
+                progress = progress.min(max);
+            }
+            if progress < 0.05 {
+                continue;
+            }
+            let (dx, dy) = slot.to.offset();
+            out.push(VisibleItem {
+                x: slot.pos.x as f32 + 0.5 + dx as f32 * 0.5 * progress,
+                y: slot.pos.y as f32 + 0.5 + dy as f32 * 0.5 * progress,
+                item,
+            });
+        }
+    }
+}
