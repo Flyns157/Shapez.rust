@@ -1,0 +1,190 @@
+//! Rendu des items sur les convoyeurs et en sortie de bâtiment.
+//!
+//! Seuls les items à l'écran sont demandés à la simulation, et aucun en vue d'ensemble
+//! (le JS ne les dessine pas non plus à ce zoom) : le coût suit l'écran, pas l'usine.
+//! Pendant l'export de la base (F3), c'est toute la zone exportée.
+//!
+//! Un réservoir de sprites est réutilisé d'une image à l'autre : on n'en crée que
+//! lorsque le nombre d'items visibles augmente.
+
+use bevy::prelude::*;
+use shapez_core::{Item, TilePos};
+use shapez_sim::map::{CHUNK_SIZE, MapResource};
+
+use crate::{
+    AppState,
+    input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
+    persistence::settings::Settings,
+    render::buildings_view::ITEM_Z,
+    render::screenshot::Exporting,
+    render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
+    sim::Sim,
+    theme::active,
+};
+
+/// `globalConfig.defaultItemDiameter` (20 px pour une tuile de 32).
+const ITEM_DIAMETER: f32 = TILE_SIZE * 20.0 / 32.0;
+
+/// Cache de l'extracteur : entre les items (6) et les bâtiments (7).
+const MINER_COVER_Z: f32 = ITEM_Z + 0.5;
+
+#[derive(Component, Debug)]
+struct ItemSprite;
+
+#[derive(Resource, Debug, Default)]
+struct ItemPool(Vec<Entity>);
+
+#[derive(Debug, Default)]
+pub struct ItemsViewPlugin;
+
+impl Plugin for ItemsViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<ItemPool>()
+            .add_systems(OnExit(AppState::InGame), clear_pool)
+            .add_systems(Update, draw_items.run_if(in_state(AppState::InGame)));
+    }
+}
+
+fn draw_items(
+    mut commands: Commands,
+    sim: Res<Sim>,
+    mut pool: ResMut<ItemPool>,
+    mut textures: ResMut<ShapeTextures>,
+    mut images: ResMut<Assets<Image>>,
+    mut sprites: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<ItemSprite>>,
+    zoom: Res<Zoom>,
+    window: Single<&Window>,
+    camera: Single<&Transform, (With<MainCamera>, Without<ItemSprite>)>,
+    exporting: Option<Res<Exporting>>,
+    settings: Res<Settings>,
+) {
+    let rect = if let Some(export) = exporting {
+        let area = &export.area;
+        let min = TilePos::new(area.min.x * CHUNK_SIZE, area.min.y * CHUNK_SIZE);
+        let max = TilePos::new(area.max.x * CHUNK_SIZE - 1, area.max.y * CHUNK_SIZE - 1);
+        Some((min, max))
+    } else if zoom.is_overview() {
+        None
+    } else {
+        Some(screen_tiles(camera.translation.truncate(), &window, zoom.0))
+    };
+    let items = rect.map_or_else(Vec::new, |(min, max)| {
+        sim.factory.visible_items_in(&sim.buildings, min, max)
+    });
+    // (image, taille, teinte, position) de chaque sprite à montrer.
+    let mut shown: Vec<(Handle<Image>, f32, Color, Vec3)> = Vec::new();
+    let mut item_image = |item: Item| -> Option<(Handle<Image>, f32)> {
+        match item {
+            Item::Shape(id) => Some((
+                textures.get_or_render(*sim.registry.get(id), &mut images),
+                ITEM_DIAMETER,
+            )),
+            Item::Color(c) => Some((
+                textures.get_or_render_color(c, &mut images),
+                ITEM_DIAMETER * COLOR_ITEM_SCALE,
+            )),
+            Item::Bool(_) => None,
+        }
+    };
+    for visible in &items {
+        if let Some((image, size)) = item_image(visible.item) {
+            let at = tile_to_world(visible.x, visible.y).extend(ITEM_Z);
+            shown.push((image, size, Color::WHITE, at));
+        }
+    }
+    // `MinerSystem.drawChunk` : par-dessus l'item qui sort, un carré de la couleur du
+    // gisement (3 px de marge) et l'item extrait cachent l'animation à l'intérieur de
+    // l'extracteur ; seule la partie qui dépasse du bâtiment reste visible.
+    if let Some((min, max)) = rect {
+        let theme = active(&settings);
+        for (id, item) in sim.factory.mined_items() {
+            let Some(b) = sim.buildings.get(id) else {
+                continue;
+            };
+            let o = b.origin;
+            if o.x < min.x || o.y < min.y || o.x > max.x || o.y > max.y {
+                continue;
+            }
+            let Some((image, size)) = item_image(item) else {
+                continue;
+            };
+            let [r, g, bl] = match item {
+                Item::Color(c) => theme.resource_color(MapResource::Color(c)),
+                _ => theme.resources[0],
+            };
+            let center = tile_to_world(o.x as f32 + 0.5, o.y as f32 + 0.5);
+            shown.push((
+                Handle::default(),
+                TILE_SIZE - 6.0,
+                Color::srgb_u8(r, g, bl),
+                center.extend(MINER_COVER_Z),
+            ));
+            shown.push((
+                image,
+                size,
+                Color::WHITE,
+                center.extend(MINER_COVER_Z + 0.01),
+            ));
+        }
+    }
+    for (i, (image, diameter, color, translation)) in shown.iter().cloned().enumerate() {
+        let size = Some(Vec2::splat(diameter));
+        if let Some(&entity) = pool.0.get(i)
+            && let Ok((mut sprite, mut transform, mut visibility)) = sprites.get_mut(entity)
+        {
+            if sprite.image != image {
+                sprite.image = image;
+            }
+            if sprite.custom_size != size {
+                sprite.custom_size = size;
+            }
+            if sprite.color != color {
+                sprite.color = color;
+            }
+            transform.translation = translation;
+            *visibility = Visibility::Inherited;
+        } else {
+            let entity = commands
+                .spawn((
+                    ItemSprite,
+                    Sprite {
+                        image,
+                        custom_size: size,
+                        color,
+                        ..default()
+                    },
+                    Transform::from_translation(translation),
+                    Visibility::Inherited,
+                ))
+                .id();
+            if i < pool.0.len() {
+                pool.0[i] = entity;
+            } else {
+                pool.0.push(entity);
+            }
+        }
+    }
+    for &entity in pool.0.iter().skip(shown.len()) {
+        if let Ok((_, _, mut visibility)) = sprites.get_mut(entity) {
+            *visibility = Visibility::Hidden;
+        }
+    }
+}
+
+/// Tuiles à l'écran, plus une de marge : un item dépasse un peu de son convoyeur.
+fn screen_tiles(center: Vec2, window: &Window, zoom: f32) -> (TilePos, TilePos) {
+    let half = Vec2::new(window.width(), window.height()) / (2.0 * zoom);
+    let a = world_to_tile(center - half);
+    let b = world_to_tile(center + half);
+    let (lo, hi) = (a.min(b), a.max(b));
+    (
+        TilePos::new(lo.x.floor() as i32 - 1, lo.y.floor() as i32 - 1),
+        TilePos::new(hi.x.ceil() as i32 + 1, hi.y.ceil() as i32 + 1),
+    )
+}
+
+fn clear_pool(mut commands: Commands, mut pool: ResMut<ItemPool>) {
+    for entity in pool.0.drain(..) {
+        commands.entity(entity).despawn();
+    }
+}

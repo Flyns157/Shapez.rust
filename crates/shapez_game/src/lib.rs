@@ -3,53 +3,20 @@
 
 use bevy::prelude::*;
 
-pub mod about;
-pub mod audio;
-pub mod building_info;
-pub mod buildings_view;
-pub mod camera;
-pub mod changelog;
-pub mod color_blind;
-pub mod editing_ui;
+pub(crate) mod audio;
 pub mod files;
-pub mod fps_counter;
-pub mod gallery;
-pub mod hud_scale;
-pub mod hud_ui;
-pub mod i18n;
-pub mod items_view;
-pub mod keybindings;
-pub mod keybindings_ui;
-pub mod main_menu;
-pub mod map_render;
-pub mod marks_ui;
-pub mod menu;
-pub mod mods_screen;
-pub mod overlays;
-pub mod pause_menu;
-pub mod placement_ui;
-pub mod save_files;
-pub mod saves;
-pub mod screenshot;
-pub mod settings;
-pub mod settings_ui;
-pub mod shape_textures;
-pub mod shape_viewer;
-pub mod shop;
-pub mod signal_edit;
-pub mod silhouettes;
-pub mod sim;
-pub mod state;
-pub mod statistics;
-pub mod theme;
-pub mod toolbar_ui;
-pub mod ui_kit;
-pub mod underlays;
-pub mod unlock_notification;
-pub mod vignette;
-pub mod wires_ui;
+pub(crate) mod hud;
+pub(crate) mod i18n;
+pub(crate) mod input;
+pub(crate) mod persistence;
+pub(crate) mod render;
+pub(crate) mod screens;
+pub(crate) mod sim;
+pub(crate) mod state;
+pub(crate) mod theme;
+pub(crate) mod ui_kit;
 
-pub use state::AppState;
+pub(crate) use state::AppState;
 
 /// Regroupe tous les plugins du jeu.
 #[derive(Debug, Default)]
@@ -58,70 +25,70 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         // Les paramètres sont lus avant tout : la langue en dépend.
-        let settings_path = settings::Settings::default_path();
+        let settings_path = persistence::settings::Settings::default_path();
         let settings = settings_path
             .as_deref()
-            .map(settings::Settings::load)
+            .map(persistence::settings::Settings::load)
             .unwrap_or_default();
         app.add_plugins((
             i18n::I18nPlugin {
                 asset_dir: asset_dir(),
                 preferred: settings.language.clone(),
             },
-            settings::SettingsPlugin {
+            persistence::settings::SettingsPlugin {
                 settings,
                 path: settings_path,
             },
             audio::AudioPlugin {
                 asset_dir: asset_dir(),
             },
-            settings_ui::SettingsUiPlugin,
+            screens::settings_ui::SettingsUiPlugin,
             theme::ThemePlugin,
-            color_blind::ColorBlindPlugin,
+            hud::color_blind::ColorBlindPlugin,
             state::AppStatePlugin,
             sim::SimPlugin,
-            menu::MenuPlugin,
-            main_menu::MainMenuPlugin,
+            hud::notifications::NotificationsPlugin,
+            screens::main_menu::MainMenuPlugin,
         ))
         .add_plugins((
-            shape_textures::ShapeTexturesPlugin,
-            gallery::GalleryPlugin,
-            camera::CameraPlugin,
-            map_render::MapRenderPlugin,
-            buildings_view::BuildingsViewPlugin,
-            items_view::ItemsViewPlugin,
-            placement_ui::PlacementUiPlugin,
-            shop::PanelsPlugin,
-            saves::SavesPlugin,
-            editing_ui::EditingUiPlugin,
-            marks_ui::MarksUiPlugin,
-            wires_ui::WiresUiPlugin,
-            overlays::OverlaysPlugin,
-            underlays::UnderlaysPlugin,
-            signal_edit::SignalEditPlugin,
+            render::shape_textures::ShapeTexturesPlugin,
+            screens::gallery::GalleryPlugin,
+            input::camera::CameraPlugin,
+            render::map_render::MapRenderPlugin,
+            render::buildings_view::BuildingsViewPlugin,
+            render::items_view::ItemsViewPlugin,
+            input::placement_ui::PlacementUiPlugin,
+            hud::shop::ShopPlugin,
+            persistence::saves::SavesPlugin,
+            input::editing_ui::EditingUiPlugin,
+            hud::marks_ui::MarksUiPlugin,
+            hud::wires_ui::WiresUiPlugin,
+            render::overlays::OverlaysPlugin,
+            render::underlays::UnderlaysPlugin,
+            hud::signal_edit::SignalEditPlugin,
         ))
         .add_plugins((
-            screenshot::ScreenshotPlugin,
-            keybindings::KeybindingsPlugin,
-            keybindings_ui::KeybindingsUiPlugin,
-            toolbar_ui::ToolbarUiPlugin,
-            hud_scale::HudScalePlugin,
-            hud_ui::HudUiPlugin,
-            fps_counter::FpsCounterPlugin,
+            render::screenshot::ScreenshotPlugin,
+            input::keybindings::KeybindingsPlugin,
+            screens::keybindings_ui::KeybindingsUiPlugin,
+            hud::toolbar_ui::ToolbarUiPlugin,
+            hud::hud_scale::HudScalePlugin,
+            hud::hud_ui::HudUiPlugin,
+            hud::fps_counter::FpsCounterPlugin,
         ))
         // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
         // (`reference-ui/LOTS.md` dans les fichiers du projet).
         .add_plugins((
             ui_kit::UiKitPlugin,
-            pause_menu::PauseMenuPlugin,
-            unlock_notification::UnlockNotificationPlugin,
-            about::AboutPlugin,
-            changelog::ChangelogPlugin,
-            mods_screen::ModsScreenPlugin,
-            building_info::BuildingInfoPlugin,
-            vignette::VignettePlugin,
-            statistics::StatisticsPlugin,
-            shape_viewer::ShapeViewerPlugin,
+            screens::pause_menu::PauseMenuPlugin,
+            hud::unlock_notification::UnlockNotificationPlugin,
+            screens::about::AboutPlugin,
+            screens::changelog::ChangelogPlugin,
+            screens::mods_screen::ModsScreenPlugin,
+            hud::building_info::BuildingInfoPlugin,
+            render::vignette::VignettePlugin,
+            hud::statistics::StatisticsPlugin,
+            hud::shape_viewer::ShapeViewerPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.
@@ -135,9 +102,9 @@ impl Plugin for GamePlugin {
 /// Fichiers d'assets lus au démarrage, avant l'`AssetServer` : la version web les
 /// télécharge avec `files::preload` (wasm32 seulement) avant de construire l'application.
 pub fn startup_asset_files() -> Vec<std::path::PathBuf> {
-    let language = settings::Settings::default_path()
+    let language = persistence::settings::Settings::default_path()
         .as_deref()
-        .map(settings::Settings::load)
+        .map(persistence::settings::Settings::load)
         .unwrap_or_default()
         .language;
     i18n::startup_files(std::path::Path::new(&asset_dir()), language.as_deref())
@@ -193,5 +160,5 @@ pub fn asset_dir() -> String {
 }
 
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn((Camera2d, camera::MainCamera, IsDefaultUiCamera));
+    commands.spawn((Camera2d, input::camera::MainCamera, IsDefaultUiCamera));
 }

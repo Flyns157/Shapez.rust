@@ -10,7 +10,7 @@ use shapez_sim::{SimWorld, TICKS_PER_SECOND, placement::SimEvent};
 
 use crate::{
     AppState,
-    settings::{RefreshRate, Settings},
+    persistence::settings::{RefreshRate, Settings},
 };
 
 /// Monde simulé, possédé par Bevy comme ressource.
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn refresh_rate_keeps_ticks_per_game_second() {
-        use crate::settings::EnumChoice;
+        use crate::persistence::settings::EnumChoice;
         for &rate in RefreshRate::ALL {
             for speed in [0, 1, 3] {
                 let mut budget = TickBudget::default();

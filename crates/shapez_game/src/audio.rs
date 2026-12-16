@@ -15,7 +15,7 @@ use shapez_sim::{building::BuildingKind, placement::SimEvent};
 
 use crate::{
     AppState,
-    settings::Settings,
+    persistence::settings::Settings,
     sim::{SimEventMsg, SimEventsSet},
 };
 
