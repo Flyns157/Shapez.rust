@@ -249,6 +249,10 @@ impl Blueprint {
 }
 
 /// `Blueprint.getCost` : `findNiceIntegerValue(4 × n^1.1)` pour `n` bâtiments.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "le coût des plans suit `4 × n^1.1` du JS, arrondi par `findNiceIntegerValue`"
+)]
 pub fn blueprint_cost(n: usize) -> u64 {
     find_nice_integer_value(4.0 * (n as f64).powf(1.1)) as u64
 }

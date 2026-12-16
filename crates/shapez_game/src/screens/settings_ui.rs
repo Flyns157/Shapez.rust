@@ -385,7 +385,7 @@ fn version_label() -> String {
         "prod"
     };
     format!(
-        "{} @ {} @ shapez.rust",
+        "{} @ {} @ Shapez.rust",
         env!("CARGO_PKG_VERSION"),
         t(&format!("settings.versionBadges.{badge}"))
     )

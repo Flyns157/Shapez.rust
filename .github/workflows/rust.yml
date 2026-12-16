@@ -23,6 +23,25 @@ jobs:
             - run: cargo fmt --all --check
             - run: cargo clippy --workspace --all-targets -- -D warnings
             - run: cargo test --workspace
+            # Tests marqués #[ignore] parce qu'ils lisent les assets importés : on importe
+            # ceux du jeu d'origine (sans la musique) pour qu'ils vérifient vraiment
+            # quelque chose, et ils échouent si un fichier manque.
+            - name: Jeu d'origine (assets et traductions seulement)
+              uses: actions/checkout@v4
+              with:
+                  repository: Flyns157/shapez.io
+                  path: shapez.io
+                  sparse-checkout: |
+                      res
+                      res_raw/sprites
+                      res_raw/sounds/sfx
+                      translations
+            - name: Import des assets et des polices Noto
+              run: cargo xtask import-assets --fonts
+              env:
+                  SHAPEZ_JS_ROOT: shapez.io
+            - name: Tests qui lisent les assets
+              run: cargo test --workspace --lib --bins --tests -- --ignored
             - name: Documentation (rustdoc)
               run: cargo doc --workspace --no-deps
               env:

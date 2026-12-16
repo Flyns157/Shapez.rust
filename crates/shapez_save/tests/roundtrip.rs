@@ -141,3 +141,40 @@ fn format_1_fixture_still_loads() {
     expected.tick();
     assert_eq!(state(&world), state(&expected));
 }
+
+/// Monde dont le stock, les récompenses et les statistiques ont plusieurs entrées :
+/// assez pour qu'un ordre de table de hachage différent change le fichier.
+fn world_with_many_entries() -> SimWorld {
+    let mut world = busy_world();
+    world.hub.restore_level(20, &mut world.registry);
+    for key in [
+        "CuCuCuCu", "RuRuRuRu", "SuSuSuSu", "WuWuWuWu", "CrCrCrCr", "RgRgRgRg", "SbSbSbSb",
+        "WyWyWyWy", "CpCpCpCp", "RcRcRcRc", "SwSwSwSw", "CuRuSuWu",
+    ] {
+        let id = world
+            .registry
+            .intern(shapez_core::ShapeDef::from_short_key(key).unwrap());
+        world.hub.add_stored(id, 1000);
+        world.hub.analytics.on_produced(id);
+        world.hub.analytics.on_delivered(id);
+    }
+    world.advance(11 * SECOND);
+    world
+}
+
+/// Deux sauvegardes du même état sont identiques à l'octet près, que l'état vienne
+/// de la même partie, d'une partie rejouée ou d'un chargement.
+#[test]
+fn saves_of_the_same_state_are_byte_identical() {
+    let world = world_with_many_entries();
+    let meta = SaveMeta {
+        saved_at: 0,
+        ..SaveMeta::of(&world)
+    };
+    let first = encode(&world, &meta).unwrap();
+    let replayed = encode(&world_with_many_entries(), &meta).unwrap();
+    assert!(first == replayed, "partie rejouée : fichier différent");
+    let (_, reloaded) = decode(&first).unwrap();
+    let again = encode(&reloaded, &meta).unwrap();
+    assert!(first == again, "après chargement : fichier différent");
+}

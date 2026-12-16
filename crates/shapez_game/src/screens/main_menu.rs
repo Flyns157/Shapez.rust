@@ -377,7 +377,7 @@ fn spawn_menu(
         ));
     }
     commands.spawn((
-        text("shapez-rs", 46.0, Color::WHITE),
+        text("Shapez.rust", 46.0, Color::WHITE),
         TextShadow {
             offset: Vec2::new(0.0, 2.0),
             color: Color::srgba(0.0, 0.0, 0.0, 0.25),

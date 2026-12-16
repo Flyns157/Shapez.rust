@@ -32,8 +32,8 @@ allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 dbg_macro = "warn"
 todo = "warn"
-# La simulation doit rester déterministe : pas de flottants implicites dans la logique.
-float_arithmetic = "allow"
+# `float_arithmetic` est activé dans `shapez_sim` seulement (`#![warn]` dans son
+# `lib.rs`), où il garde le déterminisme : le rendu et l'interface calculent en f32.
 
 # Bevy reste fluide en debug : les dépendances sont optimisées, notre code non.
 [profile.dev]

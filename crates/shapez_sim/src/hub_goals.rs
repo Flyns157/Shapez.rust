@@ -4,7 +4,7 @@
 //! Les 26 niveaux de l'histoire sont suivis du mode libre (objectifs de débit tirés
 //! de la graine), et les formes stockées paient les paliers d'amélioration.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use shapez_core::{ShapeDef, ShapeId, ShapeRegistry};
 
@@ -14,7 +14,9 @@ use crate::units::Upgrades;
 use crate::upgrades::{TIER_COUNT, Tier, UpgradeKind, tiers, total_improvement};
 
 /// Récompense de fin de niveau (`enumHubGoalRewards`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Reward {
     CutterAndTrash,
     Rotater,
@@ -127,8 +129,8 @@ pub struct HubGoals {
     pub level: u32,
     /// Graine de la carte, pour les formes du mode libre.
     seed: u32,
-    stored: HashMap<ShapeId, u64>,
-    gained: HashMap<Reward, u32>,
+    stored: BTreeMap<ShapeId, u64>,
+    gained: BTreeMap<Reward, u32>,
     goal: Goal,
     upgrade_levels: [usize; 4],
     improvements: Upgrades,
@@ -141,8 +143,8 @@ impl HubGoals {
         Self {
             level: 1,
             seed,
-            stored: HashMap::new(),
-            gained: HashMap::new(),
+            stored: BTreeMap::new(),
+            gained: BTreeMap::new(),
             goal: Self::goal_of_level(1, seed, registry),
             upgrade_levels: [0; 4],
             improvements: Upgrades::default(),
@@ -173,7 +175,7 @@ impl HubGoals {
     }
 
     /// Toutes les formes en stock.
-    pub fn stored_shapes(&self) -> &HashMap<ShapeId, u64> {
+    pub fn stored_shapes(&self) -> &BTreeMap<ShapeId, u64> {
         &self.stored
     }
 

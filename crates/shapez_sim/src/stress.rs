@@ -56,6 +56,10 @@ fn fill(world: &mut SimWorld, starts: &[TilePos], per_start: usize) {
 
 /// Grille d'anneaux d'environ `tiles` tuiles à partir de `origin`, remplie à
 /// [`ITEMS_PER_TILE`].
+#[expect(
+    clippy::float_arithmetic,
+    reason = "remplissage des scènes de bench, hors simulation"
+)]
 pub fn add_rings(world: &mut SimWorld, origin: TilePos, tiles: usize) {
     let per_ring = (4 * (RING_SIDE - 1)) as usize;
     let count = tiles / per_ring;
