@@ -11,6 +11,7 @@ use crate::{
     audio::{PlaySfx, Sfx},
     hud_scale::{ScaledFont, ScaledNode},
     i18n::{t, tf, upgrade_name},
+    keybindings::{Action, just_pressed},
     placement_ui::PlacementState,
     saves::LastSave,
     settings::Settings,
@@ -327,9 +328,9 @@ fn game_keys(
     if overlay.is_open() {
         return;
     }
-    if keys.just_pressed(KeyCode::Space) {
+    if just_pressed(&keys, Action::TogglePause) {
         speed.0 = if speed.0 == 0 { 1 } else { 0 };
-    } else if keys.just_pressed(KeyCode::Tab) {
+    } else if just_pressed(&keys, Action::CycleGameSpeed) {
         // x1 -> x2 -> x4 -> x1
         speed.0 = match speed.0 {
             1 => 2,

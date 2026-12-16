@@ -6,8 +6,16 @@
 //! que la touche a été tapée une fois (`KeyboardInput::logical_key`) ; avant, c'est le
 //! nom QWERTY.
 //!
-//! Les raccourcis Ctrl (annuler, copier, couper, coller), Échap, Espace (pause), Tab
-//! (vitesse), les flèches et X (supprimer) restent fixes.
+//! Les modificateurs (Maj, Ctrl, Alt) sont assignables ; une touche gauche vaut aussi
+//! pour sa jumelle de droite, et Ctrl pour Cmd (Super) sur macOS.
+//!
+//! Les raccourcis d'édition (copier, couper, coller, annuler, rétablir) se tapent avec
+//! Ctrl (ou Cmd), qui reste fixe ; seule leur lettre se réassigne. Tant qu'elle ne l'est
+//! pas, la lettre suit l'agencement (Ctrl+Z annule aussi sur un AZERTY), comme les
+//! `keyCode` du navigateur dans l'original.
+//!
+//! Restent fixes, comme `back` (`builtin`) dans l'original : Échap et Entrée, et les
+//! flèches qui doublent les touches de déplacement de la carte.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -15,7 +23,10 @@ use std::{
 };
 
 use bevy::{
-    input::{ButtonState, keyboard::KeyboardInput},
+    input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    },
     prelude::*,
 };
 use shapez_sim::building::BuildingKind;
@@ -30,15 +41,17 @@ pub enum Category {
     Buildings,
     Placement,
     MassSelect,
+    PlacementModifiers,
 }
 
 impl Category {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Ingame,
         Self::Navigation,
         Self::Buildings,
         Self::Placement,
         Self::MassSelect,
+        Self::PlacementModifiers,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -48,11 +61,13 @@ impl Category {
             Self::Buildings => "buildings",
             Self::Placement => "placement",
             Self::MassSelect => "massSelect",
+            Self::PlacementModifiers => "placementModifiers",
         }
     }
 }
 
-/// Une action réassignable ; `id()` est l'identifiant du JS.
+/// Une action réassignable ; `id()` est l'identifiant du JS, ou un identifiant propre
+/// au portage pour les actions que l'original n'a pas ([`Action::is_port_only`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     MenuOpenShop,
@@ -60,6 +75,10 @@ pub enum Action {
     ExportScreenshot,
     ToggleFpsInfo,
     SwitchLayers,
+    /// Portage : mettre la partie en pause ou la reprendre.
+    TogglePause,
+    /// Portage : vitesse x1, x2, x4.
+    CycleGameSpeed,
     MapMoveUp,
     MapMoveRight,
     MapMoveDown,
@@ -68,9 +87,22 @@ pub enum Action {
     Building(BuildingKind),
     Pipette,
     RotateWhilePlacing,
+    RotateInverseModifier,
     CycleBuildingVariants,
+    /// Portage : supprimer ce que survole le curseur, touche maintenue.
+    DestroyUnderCursor,
+    MassSelectStart,
+    MassSelectSelectMultiple,
+    MassSelectCopy,
+    MassSelectCut,
     MassSelectClear,
     ConfirmMassDelete,
+    PasteLastBlueprint,
+    /// Portage : annuler.
+    Undo,
+    /// Portage : rétablir.
+    Redo,
+    PlaceMultiple,
 }
 
 /// Bâtiments des barres d'outils, dans l'ordre du JS.
@@ -113,6 +145,8 @@ impl Action {
             A::ExportScreenshot,
             A::ToggleFpsInfo,
             A::SwitchLayers,
+            A::TogglePause,
+            A::CycleGameSpeed,
             A::MapMoveUp,
             A::MapMoveRight,
             A::MapMoveDown,
@@ -124,9 +158,19 @@ impl Action {
         .chain([
             A::Pipette,
             A::RotateWhilePlacing,
+            A::RotateInverseModifier,
             A::CycleBuildingVariants,
+            A::DestroyUnderCursor,
+            A::MassSelectStart,
+            A::MassSelectSelectMultiple,
+            A::MassSelectCopy,
+            A::MassSelectCut,
             A::MassSelectClear,
             A::ConfirmMassDelete,
+            A::PasteLastBlueprint,
+            A::Undo,
+            A::Redo,
+            A::PlaceMultiple,
         ])
     }
 
@@ -137,6 +181,8 @@ impl Action {
             Self::ExportScreenshot => "exportScreenshot",
             Self::ToggleFpsInfo => "toggleFPSInfo",
             Self::SwitchLayers => "switchLayers",
+            Self::TogglePause => "togglePause",
+            Self::CycleGameSpeed => "cycleGameSpeed",
             Self::MapMoveUp => "mapMoveUp",
             Self::MapMoveRight => "mapMoveRight",
             Self::MapMoveDown => "mapMoveDown",
@@ -145,9 +191,19 @@ impl Action {
             Self::Building(kind) => kind.js_id(),
             Self::Pipette => "pipette",
             Self::RotateWhilePlacing => "rotateWhilePlacing",
+            Self::RotateInverseModifier => "rotateInverseModifier",
             Self::CycleBuildingVariants => "cycleBuildingVariants",
+            Self::DestroyUnderCursor => "destroyUnderCursor",
+            Self::MassSelectStart => "massSelectStart",
+            Self::MassSelectSelectMultiple => "massSelectSelectMultiple",
+            Self::MassSelectCopy => "massSelectCopy",
+            Self::MassSelectCut => "massSelectCut",
             Self::MassSelectClear => "massSelectClear",
             Self::ConfirmMassDelete => "confirmMassDelete",
+            Self::PasteLastBlueprint => "pasteLastBlueprint",
+            Self::Undo => "undo",
+            Self::Redo => "redo",
+            Self::PlaceMultiple => "placeMultiple",
         }
     }
 
@@ -161,21 +217,72 @@ impl Action {
             | Self::MenuOpenStats
             | Self::ExportScreenshot
             | Self::ToggleFpsInfo
-            | Self::SwitchLayers => Category::Ingame,
+            | Self::SwitchLayers
+            | Self::TogglePause
+            | Self::CycleGameSpeed => Category::Ingame,
             Self::MapMoveUp
             | Self::MapMoveRight
             | Self::MapMoveDown
             | Self::MapMoveLeft
             | Self::CreateMarker => Category::Navigation,
             Self::Building(_) => Category::Buildings,
-            Self::Pipette | Self::RotateWhilePlacing | Self::CycleBuildingVariants => {
-                Category::Placement
-            }
-            Self::MassSelectClear | Self::ConfirmMassDelete => Category::MassSelect,
+            Self::Pipette
+            | Self::RotateWhilePlacing
+            | Self::RotateInverseModifier
+            | Self::CycleBuildingVariants
+            | Self::DestroyUnderCursor => Category::Placement,
+            Self::MassSelectStart
+            | Self::MassSelectSelectMultiple
+            | Self::MassSelectCopy
+            | Self::MassSelectCut
+            | Self::MassSelectClear
+            | Self::ConfirmMassDelete
+            | Self::PasteLastBlueprint
+            | Self::Undo
+            | Self::Redo => Category::MassSelect,
+            Self::PlaceMultiple => Category::PlacementModifiers,
         }
     }
 
-    /// Touche par défaut du JS.
+    /// Action propre au portage, absente de `KEYMAPPINGS` : son titre est sous
+    /// `port.keybindings.mappings`.
+    pub const fn is_port_only(self) -> bool {
+        matches!(
+            self,
+            Self::TogglePause
+                | Self::CycleGameSpeed
+                | Self::DestroyUnderCursor
+                | Self::Undo
+                | Self::Redo
+        )
+    }
+
+    /// Raccourci d'édition tapé avec Ctrl (ou Cmd) : la lettre par défaut, qui suit
+    /// l'agencement tant que la touche n'a pas été réassignée.
+    pub const fn shortcut_letter(self) -> Option<char> {
+        match self {
+            Self::MassSelectCopy => Some('c'),
+            Self::MassSelectCut => Some('x'),
+            Self::PasteLastBlueprint => Some('v'),
+            Self::Undo => Some('z'),
+            Self::Redo => Some('y'),
+            _ => None,
+        }
+    }
+
+    /// Touche fixe qui double celle de l'action (les flèches pour la carte).
+    pub const fn fixed_alternative(self) -> Option<KeyCode> {
+        match self {
+            Self::MapMoveUp => Some(KeyCode::ArrowUp),
+            Self::MapMoveRight => Some(KeyCode::ArrowRight),
+            Self::MapMoveDown => Some(KeyCode::ArrowDown),
+            Self::MapMoveLeft => Some(KeyCode::ArrowLeft),
+            _ => None,
+        }
+    }
+
+    /// Touche par défaut du JS ; pour les actions du portage, celle qu'il utilisait
+    /// avant qu'elles soient réassignables.
     pub const fn default_key(self) -> KeyCode {
         use BuildingKind as K;
         use KeyCode as C;
@@ -185,6 +292,8 @@ impl Action {
             Self::ExportScreenshot => C::F3,
             Self::ToggleFpsInfo => C::F4,
             Self::SwitchLayers => C::KeyE,
+            Self::TogglePause => C::Space,
+            Self::CycleGameSpeed => C::Tab,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
             Self::MapMoveDown => C::KeyS,
@@ -211,23 +320,43 @@ impl Action {
             },
             Self::Pipette => C::KeyQ,
             Self::RotateWhilePlacing => C::KeyR,
+            Self::RotateInverseModifier | Self::MassSelectSelectMultiple | Self::PlaceMultiple => {
+                C::ShiftLeft
+            }
             Self::CycleBuildingVariants => C::KeyT,
+            Self::DestroyUnderCursor | Self::MassSelectCut => C::KeyX,
+            Self::MassSelectStart => C::ControlLeft,
+            Self::MassSelectCopy => C::KeyC,
             Self::MassSelectClear => C::KeyB,
             Self::ConfirmMassDelete => C::Delete,
+            Self::PasteLastBlueprint => C::KeyV,
+            Self::Undo => C::KeyZ,
+            Self::Redo => C::KeyY,
         }
     }
 
     /// Nom affiché (`keybindings.mappings.<id>`).
     pub fn title(self) -> String {
-        i18n::t(&format!("keybindings.mappings.{}", self.id()))
+        if self.is_port_only() {
+            i18n::t(&format!("port.keybindings.mappings.{}", self.id()))
+        } else {
+            i18n::t(&format!("keybindings.mappings.{}", self.id()))
+        }
     }
 }
 
-/// Touches qu'on peut assigner, avec leur nom QWERTY. Les modificateurs, Échap, Entrée,
-/// Espace, Tab et les flèches gardent leur rôle fixe.
+/// Touches qu'on peut assigner, avec leur nom QWERTY (les modificateurs, Espace et Tab
+/// ont un nom traduit, voir [`key_label`]). Échap, Entrée et les flèches gardent leur
+/// rôle fixe ; les modificateurs de droite sont ramenés à ceux de gauche
+/// ([`canonical`]).
 const ASSIGNABLE: &[(KeyCode, &str)] = {
     use KeyCode as C;
     &[
+        (C::ShiftLeft, "SHIFT"),
+        (C::ControlLeft, "CTRL"),
+        (C::AltLeft, "ALT"),
+        (C::Space, "SPACE"),
+        (C::Tab, "TAB"),
         (C::KeyA, "A"),
         (C::KeyB, "B"),
         (C::KeyC, "C"),
@@ -317,6 +446,37 @@ pub fn is_assignable(key: KeyCode) -> bool {
     ASSIGNABLE.iter().any(|&(k, _)| k == key)
 }
 
+/// Touche enregistrée pour une touche tapée : un modificateur de droite devient celui de
+/// gauche, qui vaut pour les deux.
+pub const fn canonical(key: KeyCode) -> KeyCode {
+    match key {
+        KeyCode::ShiftRight => KeyCode::ShiftLeft,
+        KeyCode::ControlRight => KeyCode::ControlLeft,
+        KeyCode::AltRight => KeyCode::AltLeft,
+        other => other,
+    }
+}
+
+/// Touches physiques qui comptent pour une touche assignée.
+fn physical_keys(key: KeyCode) -> &'static [KeyCode] {
+    use KeyCode as C;
+    match key {
+        C::ShiftLeft => &[C::ShiftLeft, C::ShiftRight],
+        // Cmd sur macOS.
+        C::ControlLeft => &[C::ControlLeft, C::ControlRight, C::SuperLeft, C::SuperRight],
+        C::AltLeft => &[C::AltLeft, C::AltRight],
+        _ => &[],
+    }
+}
+
+/// Vrai si `test` l'est pour la touche ou l'une de ses jumelles.
+fn any_physical(key: KeyCode, test: impl Fn(KeyCode) -> bool) -> bool {
+    match physical_keys(key) {
+        [] => test(key),
+        keys => keys.iter().any(|&k| test(k)),
+    }
+}
+
 /// Nom enregistré dans les paramètres (`KeyW`, `Digit1`, `F3`…).
 pub fn key_name(key: KeyCode) -> String {
     format!("{key:?}")
@@ -357,28 +517,90 @@ fn set_overrides(overrides: HashMap<Action, KeyCode>) {
         .overrides = overrides;
 }
 
-/// Touche de l'action.
-pub fn key(action: Action) -> KeyCode {
+/// Touche choisie par le joueur pour l'action, s'il l'a changée.
+fn override_of(action: Action) -> Option<KeyCode> {
     global()
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .overrides
         .get(&action)
         .copied()
-        .unwrap_or_else(|| action.default_key())
+}
+
+/// Touche de l'action.
+pub fn key(action: Action) -> KeyCode {
+    override_of(action).unwrap_or_else(|| action.default_key())
 }
 
 pub fn just_pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
-    keys.just_pressed(key(action))
+    any_physical(key(action), |k| keys.just_pressed(k))
+        || action
+            .fixed_alternative()
+            .is_some_and(|k| keys.just_pressed(k))
 }
 
 pub fn pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
-    keys.pressed(key(action))
+    any_physical(key(action), |k| keys.pressed(k))
+        || action.fixed_alternative().is_some_and(|k| keys.pressed(k))
+}
+
+/// Ctrl (ou Cmd) maintenu, pour les raccourcis d'édition. Un raccourci tapé très vite
+/// peut relâcher Ctrl dans la même image que la lettre.
+pub fn shortcut_modifier(keys: &ButtonInput<KeyCode>) -> bool {
+    any_physical(KeyCode::ControlLeft, |k| {
+        keys.pressed(k) || keys.just_released(k)
+    })
+}
+
+/// Maj maintenue, pour Ctrl+Maj+Z (rétablir), convention fixe des logiciels.
+pub fn shift_held(keys: &ButtonInput<KeyCode>) -> bool {
+    any_physical(KeyCode::ShiftLeft, |k| keys.pressed(k))
+}
+
+/// Touche logique `c` (minuscule ou majuscule) enfoncée à cette image.
+fn letter(letters: &ButtonInput<Key>, c: char) -> bool {
+    let lower = Key::Character(c.to_ascii_lowercase().to_string().into());
+    let upper = Key::Character(c.to_ascii_uppercase().to_string().into());
+    letters.just_pressed(lower) || letters.just_pressed(upper)
+}
+
+/// Lettre d'un raccourci d'édition ([`Action::shortcut_letter`]) enfoncée à cette
+/// image, sans regarder Ctrl : la lettre de l'agencement par défaut, la touche physique
+/// une fois réassignée.
+pub fn shortcut_key_just_pressed(
+    keys: &ButtonInput<KeyCode>,
+    letters: &ButtonInput<Key>,
+    action: Action,
+) -> bool {
+    match (override_of(action), action.shortcut_letter()) {
+        (None, Some(c)) => letter(letters, c),
+        _ => just_pressed(keys, action),
+    }
+}
+
+/// Raccourci d'édition (Ctrl + lettre de l'action) tapé à cette image.
+pub fn shortcut_just_pressed(
+    keys: &ButtonInput<KeyCode>,
+    letters: &ButtonInput<Key>,
+    action: Action,
+) -> bool {
+    shortcut_modifier(keys) && shortcut_key_just_pressed(keys, letters, action)
 }
 
 /// Libellé d'une touche : la lettre de l'agencement si elle est connue, sinon le nom
 /// QWERTY (`getStringForKeyCode`).
 pub fn key_label(key: KeyCode) -> String {
+    let translated = match key {
+        KeyCode::ShiftLeft => Some("global.keys.shift"),
+        KeyCode::ControlLeft => Some("global.keys.control"),
+        KeyCode::AltLeft => Some("global.keys.alt"),
+        KeyCode::Space => Some("global.keys.space"),
+        KeyCode::Tab => Some("global.keys.tab"),
+        _ => None,
+    };
+    if let Some(id) = translated {
+        return i18n::t(id);
+    }
     let learned = global()
         .read()
         .unwrap_or_else(|e| e.into_inner())
@@ -393,9 +615,34 @@ pub fn key_label(key: KeyCode) -> String {
     })
 }
 
-/// Libellé de la touche d'une action.
+/// Libellé de la touche d'une action, sans le Ctrl des raccourcis d'édition, pour une
+/// surcharge donnée (l'écran des touches lit celles des paramètres, pas l'état global).
+pub fn base_label_with(action: Action, overridden: Option<KeyCode>) -> String {
+    match (overridden, action.shortcut_letter()) {
+        (Some(key), _) => key_label(key),
+        (None, Some(c)) => c.to_ascii_uppercase().to_string(),
+        (None, None) => key_label(action.default_key()),
+    }
+}
+
+/// [`label`] pour une surcharge donnée.
+pub fn label_with(action: Action, overridden: Option<KeyCode>) -> String {
+    let base = base_label_with(action, overridden);
+    if action.shortcut_letter().is_some() {
+        format!("{}+{base}", i18n::t("global.keys.control"))
+    } else {
+        base
+    }
+}
+
+/// Libellé de la touche d'une action, sans le Ctrl des raccourcis d'édition.
+pub fn base_label(action: Action) -> String {
+    base_label_with(action, override_of(action))
+}
+
+/// Libellé de la touche d'une action (« CTRL+C » pour les raccourcis d'édition).
 pub fn label(action: Action) -> String {
-    key_label(key(action))
+    label_with(action, override_of(action))
 }
 
 /// Retient le caractère d'une touche ; les chiffres et le pavé numérique gardent leur
@@ -456,7 +703,7 @@ fn apply_overrides(settings: Res<Settings>) {
 fn learn_labels(mut input: MessageReader<KeyboardInput>) {
     for event in input.read() {
         if event.state == ButtonState::Pressed
-            && let bevy::input::keyboard::Key::Character(text) = &event.logical_key
+            && let Key::Character(text) = &event.logical_key
         {
             learn(event.key_code, text);
         }
@@ -475,7 +722,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 10 + 23 + 5);
+        assert_eq!(seen.len(), 12 + 23 + 15);
     }
 
     #[test]
@@ -484,7 +731,9 @@ mod tests {
             assert_eq!(key_from_name(&key_name(key)), Some(key));
         }
         assert_eq!(key_name(KeyCode::KeyW), "KeyW");
-        assert_eq!(key_from_name("ShiftLeft"), None);
+        assert_eq!(key_from_name("ShiftLeft"), Some(KeyCode::ShiftLeft));
+        assert_eq!(key_from_name("ShiftRight"), None);
+        assert_eq!(key_from_name("Escape"), None);
     }
 
     #[test]
@@ -497,6 +746,64 @@ mod tests {
         let parsed = parse_overrides(&map);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[&Action::Pipette], KeyCode::KeyH);
+    }
+
+    #[test]
+    fn modifiers_count_for_both_sides() {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        assert!(!pressed(&keys, Action::MassSelectStart));
+        keys.press(KeyCode::ControlRight);
+        assert!(pressed(&keys, Action::MassSelectStart));
+        assert!(shortcut_modifier(&keys));
+        keys.release_all();
+        keys.clear();
+        keys.press(KeyCode::SuperLeft);
+        assert!(pressed(&keys, Action::MassSelectStart));
+        keys.press(KeyCode::ShiftRight);
+        assert!(pressed(&keys, Action::RotateInverseModifier));
+        assert!(pressed(&keys, Action::PlaceMultiple));
+        assert_eq!(canonical(KeyCode::AltRight), KeyCode::AltLeft);
+        assert_eq!(canonical(KeyCode::KeyA), KeyCode::KeyA);
+    }
+
+    #[test]
+    fn arrows_double_the_map_keys() {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::ArrowLeft);
+        assert!(pressed(&keys, Action::MapMoveLeft));
+        assert!(!pressed(&keys, Action::MapMoveRight));
+        assert!(!is_assignable(KeyCode::ArrowLeft));
+    }
+
+    /// Sans surcharge, un raccourci d'édition suit la lettre de l'agencement (Ctrl+Z
+    /// sur la touche marquée Z d'un AZERTY, physiquement `KeyW`).
+    #[test]
+    fn edit_shortcuts_follow_the_layout_by_default() {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        let mut letters = ButtonInput::<Key>::default();
+        keys.press(KeyCode::ControlLeft);
+        keys.press(KeyCode::KeyW);
+        letters.press(Key::Character("z".into()));
+        assert!(shortcut_just_pressed(&keys, &letters, Action::Undo));
+        assert!(!shortcut_just_pressed(
+            &keys,
+            &letters,
+            Action::MassSelectCopy
+        ));
+        keys.release(KeyCode::ControlLeft);
+        keys.clear();
+        assert!(!shortcut_just_pressed(&keys, &letters, Action::Undo));
+    }
+
+    #[test]
+    fn edit_shortcut_labels_show_ctrl() {
+        assert!(label_with(Action::MassSelectCopy, None).ends_with("+C"));
+        assert!(label_with(Action::MassSelectCopy, Some(KeyCode::KeyK)).ends_with("+K"));
+        assert_eq!(base_label_with(Action::Undo, None), "Z");
+        assert_eq!(
+            base_label_with(Action::MenuOpenShop, Some(KeyCode::F7)),
+            "F7"
+        );
     }
 
     #[test]
