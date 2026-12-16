@@ -162,7 +162,6 @@ fn is_valid_code(code: &str) -> bool {
         || ShapeDef::from_short_key(code).is_ok()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn spawn_requested(
     mut commands: Commands,
     mut edit: ResMut<SignalEdit>,
@@ -397,7 +396,6 @@ fn configure(sim: &mut Sim, tile: TilePos, value: Item) {
 
 /// Un objet prédéfini choisit aussitôt (`valueChosen`) ; OK prend le code tapé s'il
 /// est valide, sinon le dialogue reste ouvert (`hasAnyInvalid`).
-#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     choices: Query<&Choice>,

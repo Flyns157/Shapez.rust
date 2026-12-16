@@ -55,8 +55,8 @@ port:
         empty: "Rien pour l'instant : les débits portent sur les 10 dernières secondes."
     settings:
         systemLanguage: Langue du système
-        on: Activé
-        off: Désactivé
+        "on": Activé
+        "off": Désactivé
         hertz: "<amount> Hz"
         labels:
             mapViewZoom:

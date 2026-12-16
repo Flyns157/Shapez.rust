@@ -50,7 +50,7 @@ const MAX_HALF_TILES: i32 = 32_768;
 /// Décalage de profondeur d'un bâtiment, dans `[0,025 ; 0,775]`, pour que l'ordre de
 /// ceux qui se chevauchent ne dépende pas de l'ordre de rendu de Bevy.
 ///
-/// Les sprites débordent de 2 sur leurs voisins ([`sprite_extrude`]) : à profondeur
+/// Les sprites débordent de 2 sur leurs voisins (`sprite_extrude`) : à profondeur
 /// égale, Bevy les départage selon l'ordre de ses entités, qui change quand un bâtiment
 /// est posé ou qu'un chunk revient à l'écran, et deux colonnes identiques se recouvrent
 /// alors différemment. Le JS dessine dans l'ordre de pose (`containedEntities`), pas
@@ -320,7 +320,6 @@ fn sync_buildings(
 }
 
 /// Charge les bâtiments des chunks qui entrent à l'écran, décharge ceux qui en sortent.
-#[allow(clippy::too_many_arguments)]
 fn stream_chunks(
     mut commands: Commands,
     mut entities: ResMut<BuildingEntities>,

@@ -305,7 +305,6 @@ fn switch_layer(
 
 /// Clic sur un levier (`HUDLeverToggle`) ou, sur la couche wires, sur un émetteur
 /// constant (`HUDConstantSignalEdit`) : ils passent avant la pose de bâtiments.
-#[allow(clippy::too_many_arguments)]
 fn click_interactions(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -447,7 +446,6 @@ fn keep_sprite_materials(
 }
 
 /// Petits marqueurs des valeurs portées par les pins (`WiredPinsSystem.drawChunk`).
-#[allow(clippy::too_many_arguments)]
 fn update_pin_markers(
     mut commands: Commands,
     layer: Res<ActiveLayer>,

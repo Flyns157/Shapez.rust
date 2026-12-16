@@ -45,7 +45,6 @@ impl Plugin for ItemsViewPlugin {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_items(
     mut commands: Commands,
     sim: Res<Sim>,

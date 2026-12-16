@@ -356,7 +356,6 @@ fn indicator(connected: bool, pos: Vec2) -> Part {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn sync_overlays(
     mut commands: Commands,
     sim: Res<Sim>,

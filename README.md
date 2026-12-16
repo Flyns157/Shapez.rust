@@ -285,9 +285,11 @@ Ils échouent si un fichier manque. La CI importe les assets et les lance à cha
 Avant de proposer une modification, lancez aussi les mêmes vérifications que la CI :
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo xtask lint
 ```
+
+Le détail des outils, les hooks git et les conventions du projet sont dans
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Distribuer le jeu
 
@@ -498,7 +500,7 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | `crates/shapez_sim` | Simulation déterministe à 60 ticks/s, en entiers ; génération de carte identique au JS | non |
 | `crates/shapez_save` | Sauvegardes : en-tête, état JSON compressé zstd, CRC32, migrations, dossier | non |
 | `crates/shapez_game` | Binaire Bevy : rendu, entrées, UI, autosave | oui |
-| `xtask` | Tâches de développement : `import-assets` (assets du jeu d'origine), `dist` (archive du jeu), `web` (version web) | non |
+| `xtask` | Tâches de développement : `import-assets` (assets du jeu d'origine), `dist` (archive du jeu), `web` (version web), `lint` et `install-hooks` (vérifications, voir [`CONTRIBUTING.md`](CONTRIBUTING.md)) | non |
 
 Le plan prévoyait aussi une crate `shapez_data` pour décrire bâtiments, niveaux et
 améliorations dans des fichiers de données. Elle n'a pas été créée : ces définitions

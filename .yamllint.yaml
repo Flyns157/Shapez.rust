@@ -1,0 +1,22 @@
+# yamllint : traductions du portage (`crates/shapez_game/i18n`) et workflows GitHub.
+extends: default
+
+ignore: |
+    target/
+    assets/
+    shapez.io/
+
+
+rules:
+    # Les textes des traductions tiennent sur une ligne.
+    line-length: disable
+    document-start: disable
+    indentation:
+        spaces: 4
+        indent-sequences: consistent
+    # `on: On` serait lu comme `true: On` par un lecteur YAML 1.1 : clés entre guillemets.
+    truthy:
+        check-keys: true
+        ignore:
+            # Le `on:` des workflows est le nom de clé imposé par GitHub.
+            - .github/workflows/

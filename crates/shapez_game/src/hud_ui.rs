@@ -296,7 +296,6 @@ fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
         });
 }
 
-#[allow(clippy::too_many_arguments)]
 fn update_key_hints(
     state: Res<PlacementState>,
     editor: Res<Editor>,
@@ -613,7 +612,6 @@ fn update_game_menu(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn on_menu_button(
     activate: On<Activate>,
     buttons: Query<&MenuButton>,

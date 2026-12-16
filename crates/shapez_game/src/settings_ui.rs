@@ -771,7 +771,6 @@ fn on_slide(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     actions: Query<&Action>,

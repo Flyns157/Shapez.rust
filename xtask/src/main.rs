@@ -4,7 +4,11 @@
 //! cargo xtask import-assets [--music] [--fonts]
 //! cargo xtask dist [--target <triplet>] [--music]
 //! cargo xtask web [--music]
+//! cargo xtask lint [--fix] [--fast]
+//! cargo xtask install-hooks
 //! ```
+
+mod lint;
 
 use std::{
     env, fs, io,
@@ -63,11 +67,21 @@ fn main() -> ExitCode {
             args.iter().any(|a| a == "--music"),
         ),
         Some("web") => web(args.iter().any(|a| a == "--music")),
+        Some("lint") => lint::run(
+            &workspace_root(),
+            lint::Options {
+                fix: args.iter().any(|a| a == "--fix"),
+                fast: args.iter().any(|a| a == "--fast"),
+            },
+        ),
+        Some("install-hooks") => lint::install_hooks(&workspace_root()),
         _ => {
             eprintln!(
                 "usage : cargo xtask import-assets [--music] [--fonts]\n        \
                  cargo xtask dist [--target <triplet>] [--music]\n        \
-                 cargo xtask web [--music]"
+                 cargo xtask web [--music]\n        \
+                 cargo xtask lint [--fix] [--fast]\n        \
+                 cargo xtask install-hooks"
             );
             return ExitCode::FAILURE;
         }

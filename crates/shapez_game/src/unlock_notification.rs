@@ -577,7 +577,6 @@ fn spawn_hint(commands: &mut Commands, palette: &crate::ui_kit::Palette, level: 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn on_hint_button(
     activate: On<Activate>,
     hints: Query<&HintButton>,

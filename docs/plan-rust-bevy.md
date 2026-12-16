@@ -12,8 +12,8 @@
 >
 > - pas de crate `shapez_data` ni de fichiers RON dans `assets/data/` : bâtiments,
 >   niveaux et améliorations sont écrits en Rust dans `shapez_sim` ;
-> - `xtask` fournit `import-assets`, `dist` et `web` ; `pack-atlas`, `gen-golden` et
->   `bench-report` n'ont pas été nécessaires ;
+> - `xtask` fournit `import-assets`, `dist`, `web`, `lint` et `install-hooks` ;
+>   `pack-atlas`, `gen-golden` et `bench-report` n'ont pas été nécessaires ;
 > - les benchmarks sont dans `crates/shapez_sim/benches`, pas dans un dossier `benches/`
 >   à la racine.
 >
@@ -313,7 +313,7 @@ Shapez.rust/
 ├── tools/
 │   └── js-oracle/             # scripts Node qui exécutent le code JS d'origine pour générer des vecteurs de test
 ├── web/                       # page de la version web
-└── xtask/                     # import-assets, dist, web
+└── xtask/                     # import-assets, dist, web, lint, install-hooks
 ```
 
 Prévu à l'origine mais non créé : une crate `shapez_data` (types serde des définitions,

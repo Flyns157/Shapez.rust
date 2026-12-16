@@ -133,7 +133,7 @@ impl Plugin for GamePlugin {
 }
 
 /// Fichiers d'assets lus au démarrage, avant l'`AssetServer` : la version web les
-/// télécharge avec [`files::preload`] avant de construire l'application.
+/// télécharge avec `files::preload` (wasm32 seulement) avant de construire l'application.
 pub fn startup_asset_files() -> Vec<std::path::PathBuf> {
     let language = settings::Settings::default_path()
         .as_deref()
