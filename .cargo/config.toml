@@ -1,6 +1,6 @@
 [alias]
 xtask = "run --package xtask --"
 
-# Lien plus rapide sous Linux si lld est installé :
-# [target.x86_64-unknown-linux-gnu]
-# rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+# Édition de liens : depuis Rust 1.90, Linux x86_64 utilise déjà `rust-lld`, rien à
+# configurer. Pour itérer encore plus vite sur `shapez_game`, `cargo run --features dev`
+# lie Bevy dynamiquement (voir le README).

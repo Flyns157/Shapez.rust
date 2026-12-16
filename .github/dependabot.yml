@@ -1,0 +1,27 @@
+# Mises à jour proposées par Dependabot : une PR groupée par semaine et par écosystème.
+version: 2
+updates:
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: weekly
+      groups:
+          actions:
+              patterns: ["*"]
+
+    - package-ecosystem: cargo
+      directory: /
+      schedule:
+          interval: weekly
+      # Bevy et ses crates suivent les versions de Bevy : une montée de version se
+      # fait à la main, avec les changements d'API qu'elle impose.
+      ignore:
+          - dependency-name: bevy
+            update-types: ["version-update:semver-major", "version-update:semver-minor"]
+          - dependency-name: winit
+            update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      groups:
+          # Correctifs et versions mineures ensemble ; les versions majeures restent seules.
+          cargo:
+              update-types: ["minor", "patch"]
+      open-pull-requests-limit: 5
