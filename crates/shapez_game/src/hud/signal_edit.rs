@@ -193,126 +193,18 @@ fn spawn_requested(
             .closable(false),
     );
     commands.entity(parts.root).insert(InGameDialog);
+    spawn_item_grid(
+        &mut commands,
+        &assets,
+        &mut textures,
+        &mut images,
+        &sim,
+        items,
+        &parts,
+    );
+    spawn_short_key_label(&mut commands, palette, parts.content);
+    let input = spawn_code_input(&mut commands, palette, &code, parts.content);
 
-    // Grille des objets : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
-    let grid = commands
-        .spawn((
-            Node {
-                display: Display::Grid,
-                grid_template_columns: RepeatedGridTrack::flex(10, 1.0),
-                align_items: AlignItems::Center,
-                justify_items: JustifyItems::Center,
-                ..default()
-            },
-            ScaledNode::new(|n, s| {
-                n.column_gap = s.px(3.0);
-                n.row_gap = s.px(5.0);
-                n.margin = UiRect::vertical(s.px(6.0));
-            }),
-            ChildOf(parts.content),
-        ))
-        .id();
-    for item in items {
-        let image = match item {
-            Item::Bool(b) => assets.load(if b {
-                "sprites/wires/boolean_true.png"
-            } else {
-                "sprites/wires/boolean_false.png"
-            }),
-            Item::Color(c) => assets.load(format!("sprites/colors/{}.png", c.js_name())),
-            Item::Shape(id) => textures.get_or_render(*sim.registry.get(id), &mut images),
-        };
-        commands.spawn((
-            Choice {
-                dialog: parts.root,
-                item,
-            },
-            Button,
-            ActivateOnPress,
-            Hovered::default(),
-            HoverFade::default(),
-            ImageNode::new(image),
-            Node::default(),
-            ScaledNode::new(|n, s| {
-                n.width = s.px(25.0);
-                n.height = s.px(25.0);
-            }),
-            ChildOf(grid),
-        ));
-    }
-
-    // « …ou entrez le <strong>raccourci</strong> d'une forme (… <link>ici</link>) ».
-    let label = t_raw("dialogs.editSignal.descShortKey")
-        .replace("<link>", "<a>")
-        .replace("</link>", "</a>");
-    commands
-        .spawn((
-            ui_kit::text("", font::PLAIN, palette.text),
-            Node {
-                margin: UiRect::top(px(2)),
-                ..default()
-            },
-            ChildOf(parts.content),
-        ))
-        .with_children(|text| {
-            for (piece, kind) in rich_spans(&label) {
-                let (color, weight) = match kind {
-                    SpanKind::Plain => (palette.text, FontWeight::NORMAL),
-                    SpanKind::Strong => (palette.text, FontWeight::BOLD),
-                    SpanKind::Link => (colors::BLUE, FontWeight::NORMAL),
-                };
-                text.spawn((
-                    TextSpan::new(piece),
-                    TextFont {
-                        font_size: FontSize::Px(font::PLAIN),
-                        weight,
-                        ..default()
-                    },
-                    ScaledFont(font::PLAIN),
-                    TextColor(color),
-                ));
-            }
-        });
-
-    // Champ du raccourci, texte sélectionné à l'ouverture (`focus()` puis `select()`).
-    let mut editable = EditableText::new(&code);
-    editable.max_characters = Some(64);
-    editable.queue_edit(TextEdit::SelectAll);
-    let input = commands
-        .spawn((
-            TextInput,
-            editable,
-            TextLayout::no_wrap(),
-            TextFont {
-                font_size: FontSize::Px(font::TEXT),
-                ..default()
-            },
-            ScaledFont(font::TEXT),
-            TextColor(palette.text),
-            TextCursorStyle {
-                color: palette.text,
-                selection_color: colors::GREEN,
-                ..default()
-            },
-            Node {
-                width: percent(100),
-                ..default()
-            },
-            ScaledNode::new(|n, s| {
-                n.padding = UiRect::axes(s.px(10.0), s.px(10.0));
-                n.margin = UiRect::vertical(s.px(6.0));
-                n.border_radius = BorderRadius::all(s.px(RADIUS * 0.6));
-            }),
-            BackgroundColor(if is_valid_code(&code) {
-                palette.choice_bg
-            } else {
-                ERRORED_BG
-            }),
-            TabIndex(0),
-            FocusOnOpen,
-            ChildOf(parts.content),
-        ))
-        .id();
     commands
         .entity(parts.root)
         .insert(SignalDialog { target, input });
@@ -434,6 +326,148 @@ fn on_activate(
     commands.entity(dialog).try_despawn();
     // Le clic ne passe pas à la carte une fois le dialogue fermé.
     mouse.clear_just_pressed(MouseButton::Left);
+}
+
+/// Grille des objets prédéfinis : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
+fn spawn_item_grid(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    textures: &mut ShapeTextures,
+    images: &mut Assets<Image>,
+    sim: &Sim,
+    items: Vec<Item>,
+    parts: &ui_kit::DialogParts,
+) {
+    // Grille des objets : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
+    let grid = commands
+        .spawn((
+            Node {
+                display: Display::Grid,
+                grid_template_columns: RepeatedGridTrack::flex(10, 1.0),
+                align_items: AlignItems::Center,
+                justify_items: JustifyItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.column_gap = s.px(3.0);
+                n.row_gap = s.px(5.0);
+                n.margin = UiRect::vertical(s.px(6.0));
+            }),
+            ChildOf(parts.content),
+        ))
+        .id();
+    for item in items {
+        let image = match item {
+            Item::Bool(b) => assets.load(if b {
+                "sprites/wires/boolean_true.png"
+            } else {
+                "sprites/wires/boolean_false.png"
+            }),
+            Item::Color(c) => assets.load(format!("sprites/colors/{}.png", c.js_name())),
+            Item::Shape(id) => textures.get_or_render(*sim.registry.get(id), images),
+        };
+        commands.spawn((
+            Choice {
+                dialog: parts.root,
+                item,
+            },
+            Button,
+            ActivateOnPress,
+            Hovered::default(),
+            HoverFade::default(),
+            ImageNode::new(image),
+            Node::default(),
+            ScaledNode::new(|n, s| {
+                n.width = s.px(25.0);
+                n.height = s.px(25.0);
+            }),
+            ChildOf(grid),
+        ));
+    }
+}
+
+/// Texte « …ou entrez le raccourci d'une forme », avec son lien.
+fn spawn_short_key_label(commands: &mut Commands, palette: &ui_kit::Palette, content: Entity) {
+    // « …ou entrez le <strong>raccourci</strong> d'une forme (… <link>ici</link>) ».
+    let label = t_raw("dialogs.editSignal.descShortKey")
+        .replace("<link>", "<a>")
+        .replace("</link>", "</a>");
+    commands
+        .spawn((
+            ui_kit::text("", font::PLAIN, palette.text),
+            Node {
+                margin: UiRect::top(px(2)),
+                ..default()
+            },
+            ChildOf(content),
+        ))
+        .with_children(|text| {
+            for (piece, kind) in rich_spans(&label) {
+                let (color, weight) = match kind {
+                    SpanKind::Plain => (palette.text, FontWeight::NORMAL),
+                    SpanKind::Strong => (palette.text, FontWeight::BOLD),
+                    SpanKind::Link => (colors::BLUE, FontWeight::NORMAL),
+                };
+                text.spawn((
+                    TextSpan::new(piece),
+                    TextFont {
+                        font_size: FontSize::Px(font::PLAIN),
+                        weight,
+                        ..default()
+                    },
+                    ScaledFont(font::PLAIN),
+                    TextColor(color),
+                ));
+            }
+        });
+}
+
+/// Champ du raccourci, texte sélectionné à l'ouverture.
+fn spawn_code_input(
+    commands: &mut Commands,
+    palette: &ui_kit::Palette,
+    code: &str,
+    content: Entity,
+) -> Entity {
+    // Champ du raccourci, texte sélectionné à l'ouverture (`focus()` puis `select()`).
+    let mut editable = EditableText::new(code);
+    editable.max_characters = Some(64);
+    editable.queue_edit(TextEdit::SelectAll);
+    commands
+        .spawn((
+            TextInput,
+            editable,
+            TextLayout::no_wrap(),
+            TextFont {
+                font_size: FontSize::Px(font::TEXT),
+                ..default()
+            },
+            ScaledFont(font::TEXT),
+            TextColor(palette.text),
+            TextCursorStyle {
+                color: palette.text,
+                selection_color: colors::GREEN,
+                ..default()
+            },
+            Node {
+                width: percent(100),
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::axes(s.px(10.0), s.px(10.0));
+                n.margin = UiRect::vertical(s.px(6.0));
+                n.border_radius = BorderRadius::all(s.px(RADIUS * 0.6));
+            }),
+            BackgroundColor(if is_valid_code(code) {
+                palette.choice_bg
+            } else {
+                ERRORED_BG
+            }),
+            TabIndex(0),
+            FocusOnOpen,
+            ChildOf(content),
+        ))
+        .id()
 }
 
 #[cfg(test)]

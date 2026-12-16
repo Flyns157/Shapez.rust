@@ -33,8 +33,9 @@ use crate::{
 pub use self::buttons::{ButtonStyle, icon_button, key_badge, styled_button};
 pub use self::controls::{slider, toggle};
 pub use self::dialogs::{
-    ChoiceMade, DialogButtons, DialogClose, DialogDismissed, DialogKey, DialogSpec, FocusOnOpen,
-    InGameDialog, Modal, dialog_button, spawn_choice_dialog, spawn_confirm_dialog, spawn_dialog,
+    ChoiceMade, DialogButtons, DialogClose, DialogDismissed, DialogKey, DialogParts, DialogSpec,
+    FocusOnOpen, InGameDialog, Modal, dialog_button, spawn_choice_dialog, spawn_confirm_dialog,
+    spawn_dialog,
 };
 pub use self::screens::{
     back_button, enum_button, screen_header, screen_panel, screen_root, screen_title, side_tab,
