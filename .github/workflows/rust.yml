@@ -24,7 +24,7 @@ jobs:
         name: fmt, clippy, tests
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - name: Dépendances système de Bevy
               run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
             - name: Toolchain (rust-toolchain.toml)
@@ -39,7 +39,7 @@ jobs:
             # ceux du jeu d'origine (sans la musique) pour qu'ils vérifient vraiment
             # quelque chose, et ils échouent si un fichier manque.
             - name: Jeu d'origine (assets et traductions seulement)
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   repository: Flyns157/shapez.io
                   path: shapez.io
@@ -63,11 +63,11 @@ jobs:
         name: TOML, YAML, workflows
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: taiki-e/install-action@v2
               with:
                   tool: taplo
-            - uses: actions/setup-go@v5
+            - uses: actions/setup-go@v7
               with:
                   go-version: stable
                   cache: false
@@ -86,7 +86,7 @@ jobs:
         name: crates sans Bevy
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - run: rustup show active-toolchain || rustup toolchain install
             - uses: Swatinem/rust-cache@v2
               with:
@@ -100,7 +100,7 @@ jobs:
         name: build wasm32 (vérification)
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - run: |
                   rustup show active-toolchain || rustup toolchain install
                   rustup target add wasm32-unknown-unknown
@@ -114,7 +114,7 @@ jobs:
         name: cargo deny
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: EmbarkStudios/cargo-deny-action@v2
               with:
                   manifest-path: Cargo.toml
@@ -126,7 +126,7 @@ jobs:
         if: github.event_name == 'push'
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - run: rustup show active-toolchain || rustup toolchain install
             - uses: Swatinem/rust-cache@v2
               with:
