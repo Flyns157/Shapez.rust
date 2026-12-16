@@ -1,0 +1,6 @@
+# taplo : format des fichiers TOML (`taplo fmt`), aligné sur le style du dépôt.
+exclude = ["target/**", "assets/**", "shapez.io/**"]
+
+[formatting]
+indent_string = "    "
+column_width = 120

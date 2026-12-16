@@ -1,0 +1,3 @@
+#!/bin/sh
+# Installé par `cargo xtask install-hooks`. Contourner une fois : git push --no-verify
+exec cargo xtask lint
