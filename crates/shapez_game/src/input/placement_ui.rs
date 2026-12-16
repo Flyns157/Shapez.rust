@@ -1,7 +1,9 @@
-//! Placement des bâtiments : sélection, fantôme, rotation (R), variantes (T), pipette
-//! (Q), pose au clic, glisser de convoyeurs et de câbles, suppression (X ou clic
-//! droit) sur la couche affichée.
-//! Port simplifié de `hud/parts/building_placer.js` et `building_placer_logic.js`.
+//! Placement des bâtiments : sélection, fantôme, rotation (R, flèches), variantes (T),
+//! bâtiment suivant (Tab), pipette (Q), pose au clic, glisser de convoyeurs et de
+//! câbles, planificateur de convoyeurs (Maj), suppression (X ou clic droit) sur la
+//! couche affichée, copie de la valeur d'un câble (Z).
+//! Port simplifié de `hud/parts/building_placer.js`, `building_placer_logic.js`,
+//! `base_toolbar.js` (`cycleBuildings`) et `wires_overlay.js` (`copyWireValue`).
 //!
 //! Réglages appliqués : `alwaysMultiplace`, `rotationByBuilding`,
 //! `clearCursorOnDeleteWhilePlacing`, `enableTunnelSmartplace` (port de
@@ -9,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use bevy::prelude::*;
+use bevy::{clipboard::Clipboard, prelude::*};
 use shapez_core::{Direction, Rotation, TilePos};
 use shapez_sim::{
     building::{
@@ -17,14 +19,18 @@ use shapez_sim::{
     },
     placement::{Buildings, Placement, SimCommand},
     unlocks::{available_variants, is_unlocked},
+    wires::{WireState, signal_code},
 };
 
 use crate::{
     AppState,
+    audio::{PlaySfx, Sfx},
     hud::shop::OpenPanel,
     hud::wires_ui::{ActiveLayer, WiresUiSet},
     i18n::{building_name, t},
-    input::camera::{CameraSet, MainCamera, RightDrag, Zoom, world_to_tile},
+    input::camera::{
+        CameraSet, MainCamera, RightDrag, TILE_SIZE, Zoom, tile_to_world, world_to_tile,
+    },
     input::editing_ui::{EditingSet, Editor},
     input::keybindings::{self, Action, just_pressed, tk_with},
     input::player_input::PlayerInput,
@@ -84,6 +90,15 @@ pub fn toolbar(layer: Layer) -> &'static [BuildingKind] {
     }
 }
 
+/// Rangée principale de la barre (`primaryBuildings`), seule parcourue par
+/// `cycleBuildings` ; la rangée secondaire commence au stockage.
+pub fn primary_toolbar(layer: Layer) -> &'static [BuildingKind] {
+    match layer {
+        Layer::Regular => &REGULAR_TOOLBAR[..10],
+        Layer::Wires => &WIRES_TOOLBAR[..8],
+    }
+}
+
 /// Libellé de la touche d'un bâtiment, s'il est sur la barre de sa couche.
 pub fn toolbar_key(kind: BuildingKind) -> Option<String> {
     toolbar(kind.layer())
@@ -118,6 +133,110 @@ pub struct PlacementState {
     /// Bâtiments posés à la main depuis la dernière lecture (`entityManuallyPlaced`) :
     /// le dialogue des émetteurs constants les vide à chaque image.
     pub manually_placed: Vec<Building>,
+    /// Place du dernier bâtiment choisi dans la barre de chaque couche
+    /// (`lastSelectedIndex`), point de départ de `cycleBuildings`.
+    last_toolbar_index: [usize; 2],
+    /// Côté du coude du planificateur : 0 = vertical d'abord, 1 = horizontal d'abord
+    /// (`currentDirectionLockSide`).
+    lock_side: u8,
+    /// Le côté sera choisi au premier mouvement (`currentDirectionLockSideIndeterminate`).
+    lock_side_open: bool,
+    /// Glisser interrompu (planificateur relâché) : plus rien n'est posé avant le
+    /// prochain clic (`abortDragging`).
+    drag_aborted: bool,
+}
+
+/// Indice d'une couche dans les tableaux par couche.
+const fn layer_index(layer: Layer) -> usize {
+    match layer {
+        Layer::Regular => 0,
+        Layer::Wires => 1,
+    }
+}
+
+/// Rotation d'un pas (`Math.round(degrees(delta.angle()) / 90) * 90`) ; un pas nul
+/// donne 90°, comme `Vector.angle` du JS sur (0, 0).
+fn rotation_of_step(dx: i32, dy: i32) -> Rotation {
+    match (dx.signum(), dy.signum()) {
+        (0, -1) => Rotation::R0,
+        (0, 1) => Rotation::R180,
+        (-1, 0) => Rotation::R270,
+        _ => Rotation::R90,
+    }
+}
+
+/// Coude du planificateur entre le début du tracé et la tuile du curseur
+/// (`currentDirectionLockCorner`), en choisissant le côté au premier mouvement.
+fn lock_corner(start: TilePos, mouse: TilePos, side: &mut u8, open: &mut bool) -> TilePos {
+    let (dx, dy) = ((start.x - mouse.x).abs(), (start.y - mouse.y).abs());
+    if dx == 0 && dy == 0 {
+        // Revenu au départ : on choisira de nouveau.
+        *open = true;
+    } else if *open {
+        *open = false;
+        *side = u8::from(dx > dy);
+    }
+    if *side == 0 {
+        TilePos::new(start.x, mouse.y)
+    } else {
+        TilePos::new(mouse.x, start.y)
+    }
+}
+
+/// Tuiles et rotations du tracé du planificateur (`computeDirectionLockPath`) : du
+/// départ au coude, puis du coude à l'arrivée. Avec `placeInverse`, départ et arrivée
+/// sont échangés, mais le coude reste celui calculé depuis le départ.
+fn lock_path(start: TilePos, end: TilePos, corner: TilePos) -> Vec<(TilePos, Rotation)> {
+    let mut out = Vec::new();
+    let (cx, cy) = (corner.x - start.x, corner.y - start.y);
+    let mut rotation = rotation_of_step(cx, cy);
+    let mut pos = start;
+    for _ in 0..cx.abs() + cy.abs() {
+        out.push((pos, rotation));
+        pos = TilePos::new(pos.x + cx.signum(), pos.y + cy.signum());
+    }
+    let (ex, ey) = (end.x - corner.x, end.y - corner.y);
+    let length = ex.abs() + ey.abs();
+    if length > 0 {
+        rotation = rotation_of_step(ex, ey);
+        for _ in 0..=length {
+            out.push((pos, rotation));
+            pos = TilePos::new(pos.x + ex.signum(), pos.y + ey.signum());
+        }
+    } else {
+        out.push((pos, rotation));
+    }
+    out
+}
+
+/// Bâtiments qui ont le planificateur (`getHasDirectionLockAvailable`) et s'orientent
+/// seuls pendant un glisser (`getRotateAutomaticallyWhilePlacing`).
+fn has_direction_lock(kind: BuildingKind) -> bool {
+    matches!(kind, BuildingKind::Belt | BuildingKind::Wire)
+}
+
+/// Bâtiment suivant de la rangée principale (`cycleBuildings`) : ni celui en main, ni
+/// un bâtiment verrouillé ; `None` s'il n'y en a pas.
+fn next_in_toolbar(
+    primary: &[BuildingKind],
+    last_index: usize,
+    backwards: bool,
+    selected: Option<BuildingKind>,
+    unlocked: impl Fn(BuildingKind) -> bool,
+) -> Option<(usize, BuildingKind)> {
+    // `safeModulo` : `last_index` peut venir de la rangée secondaire, au-delà de la
+    // rangée principale.
+    let len = primary.len() as i64;
+    let step = if backwards { -1 } else { 1 };
+    let mut index = last_index as i64;
+    for _ in 0..=len {
+        index = (index + step).rem_euclid(len);
+        let kind = primary[index as usize];
+        if Some(kind) != selected && unlocked(kind) {
+            return Some((index as usize, kind));
+        }
+    }
+    None
 }
 
 /// Variante sélectionnée parmi celles déverrouillées.
@@ -157,6 +276,25 @@ impl PlacementState {
             .and_then(|k| self.preferred_rotations.get(&k).copied())
             .unwrap_or(self.general_rotation);
         self.rotation_owner = self.selected;
+    }
+
+    /// Retient la place du bâtiment en main dans chaque barre qui l'a
+    /// (`onSelectedPlacementBuildingChanged`).
+    fn remember_toolbar_index(&mut self) {
+        let Some(kind) = self.selected else {
+            return;
+        };
+        for layer in [Layer::Regular, Layer::Wires] {
+            if let Some(i) = toolbar(layer).iter().position(|&k| k == kind) {
+                self.last_toolbar_index[layer_index(layer)] = i;
+            }
+        }
+    }
+
+    /// Le planificateur est-il actif (`isDirectionLockActive`) ?
+    fn direction_lock_active(&self, keys: &ButtonInput<KeyCode>) -> bool {
+        self.selected.is_some_and(has_direction_lock)
+            && keybindings::pressed(keys, Action::LockBeltDirection)
     }
 
     fn placement_at(&self, sim: &Sim, tile: TilePos) -> Option<Placement> {
@@ -277,8 +415,10 @@ impl Plugin for PlacementUiPlugin {
                 (
                     track_cursor,
                     selection_keys,
+                    copy_wire_value,
                     place_and_remove,
                     update_ghost,
+                    draw_direction_lock,
                     update_toolbar,
                 )
                     .chain()
@@ -311,10 +451,13 @@ fn selection_keys(
     mut sim: ResMut<Sim>,
     layer: Res<ActiveLayer>,
     settings: Res<Settings>,
+    zoom: Res<Zoom>,
     mut state: ResMut<PlacementState>,
 ) {
     let by_building = settings.rotation_by_building;
     state.sync_rotation(by_building);
+    state.remember_toolbar_index();
+    let inverse = keybindings::pressed(&keys, Action::RotateInverseModifier);
     for &kind in toolbar(layer.0) {
         if just_pressed(&keys, Action::Building(kind)) && is_unlocked(kind, &sim.hub) {
             // Retaper la même touche désélectionne, comme dans le JS.
@@ -326,17 +469,52 @@ fn selection_keys(
             }
         }
     }
-    if just_pressed(&keys, Action::RotateWhilePlacing) {
-        state.rotation = if keybindings::pressed(&keys, Action::RotateInverseModifier) {
+    // `cycleBuildings` : bâtiment suivant de la rangée principale, à l'envers avec
+    // Maj ; la barre est cachée en vue d'ensemble.
+    if just_pressed(&keys, Action::CycleBuildings) && !zoom.is_overview() {
+        let last = state.last_toolbar_index[layer_index(layer.0)];
+        if let Some((index, kind)) = next_in_toolbar(
+            primary_toolbar(layer.0),
+            last,
+            inverse,
+            state.selected,
+            |k| is_unlocked(k, &sim.hub),
+        ) {
+            state.select(Some(kind), by_building);
+            state.variant_index = 0;
+            state.last_toolbar_index[layer_index(layer.0)] = index;
+        }
+    }
+    if just_pressed(&keys, Action::RotateWhilePlacing) && state.selected.is_some() {
+        state.rotation = if inverse {
             state.rotation.rotate_ccw()
         } else {
             state.rotation.rotate_cw()
         };
     }
+    // `trySetRotate` : les flèches orientent directement le bâtiment en main.
+    if state.selected.is_some() {
+        for (action, rotation) in [
+            (Action::RotateToUp, Rotation::R0),
+            (Action::RotateToDown, Rotation::R180),
+            (Action::RotateToRight, Rotation::R90),
+            (Action::RotateToLeft, Rotation::R270),
+        ] {
+            if just_pressed(&keys, action) {
+                state.rotation = rotation;
+            }
+        }
+    }
     if just_pressed(&keys, Action::CycleBuildingVariants)
         && let Some(kind) = state.selected
     {
-        state.variant_index = (state.variant_index + 1) % available_variants(kind, &sim.hub).len();
+        // Variante précédente avec Maj, comme dans `cycleVariants`.
+        let len = available_variants(kind, &sim.hub).len();
+        let step = if inverse { len - 1 } else { 1 };
+        state.variant_index = (state.variant_index % len + step) % len;
+    }
+    if just_pressed(&keys, Action::SwitchDirectionLockSide) {
+        state.lock_side = 1 - state.lock_side;
     }
     // Pipette : reprend le bâtiment sous le curseur.
     if just_pressed(&keys, Action::Pipette) {
@@ -377,6 +555,51 @@ fn selection_keys(
     if keys.just_pressed(KeyCode::Escape) {
         state.select(None, by_building);
     }
+    state.remember_toolbar_index();
+}
+
+/// `copyWireValue` : copie dans le presse-papiers la valeur du câble ou de l'émetteur
+/// constant sous le curseur, sur la couche wires.
+fn copy_wire_value(
+    input: PlayerInput,
+    layer: Res<ActiveLayer>,
+    state: Res<PlacementState>,
+    sim: Res<Sim>,
+    clipboard: Option<ResMut<Clipboard>>,
+    mut sfx: MessageWriter<PlaySfx>,
+) {
+    // Ctrl+Z annule : la même lettre ne copie pas en même temps.
+    if layer.0 != Layer::Wires
+        || input.shortcut_modifier()
+        || !input.just_pressed(Action::CopyWireValue)
+    {
+        return;
+    }
+    let Some((id, building)) = state
+        .cursor_tile
+        .and_then(|t| sim.buildings.building_at_layer(t, Layer::Wires))
+    else {
+        return;
+    };
+    let value = match building.kind {
+        BuildingKind::Wire => match sim.wiring.wire_state(id) {
+            WireState::Value(value) => value,
+            _ => None,
+        },
+        BuildingKind::ConstantSignal => building.config,
+        _ => None,
+    };
+    let text = value.map_or_else(String::new, |v| signal_code(v, &sim.registry));
+    if let Some(mut clipboard) = clipboard
+        && let Err(error) = clipboard.set_text(text)
+    {
+        warn!("presse-papiers indisponible : {error:?}");
+    }
+    sfx.write(PlaySfx(if value.is_some() {
+        Sfx::Copy
+    } else {
+        Sfx::UiError
+    }));
 }
 
 /// Tuiles de `from` à `to` incluses, par l'algorithme de Bresenham (comme le
@@ -411,20 +634,36 @@ fn apply_command(sim: &mut Sim, editor: &mut Editor, command: SimCommand) -> Opt
     placed
 }
 
-/// Pose voulue par le joueur : retire les convoyeurs devenus inutiles sous un tunnel
-/// (`enableTunnelSmartplace`) et repose le bâtiment en main s'il ne doit pas y rester.
+/// Touches modificatrices lues à la pose (`placementModifiers`).
+#[derive(Debug, Clone, Copy, Default)]
+struct Modifiers {
+    /// `placeMultiple`.
+    multiple: bool,
+    /// `placementDisableAutoOrientation`.
+    no_auto_orientation: bool,
+    /// `placeInverse`.
+    inverse: bool,
+}
+
+/// Pose voulue par le joueur : retourne le tunnel en main pour la sortie
+/// (`getFlipOrientationAfterPlacement`, sauf avec `placementDisableAutoOrientation`),
+/// retire les convoyeurs devenus inutiles sous un tunnel (`enableTunnelSmartplace`) et
+/// repose le bâtiment en main s'il ne doit pas y rester.
 fn place_building(
     sim: &mut Sim,
     editor: &mut Editor,
     state: &mut PlacementState,
     settings: &Settings,
-    shift: bool,
+    modifiers: Modifiers,
     p: Placement,
 ) {
     let Some(building) = apply_command(sim, editor, SimCommand::Place(p)) else {
         return;
     };
     state.manually_placed.push(building);
+    if building.kind == BuildingKind::UndergroundBelt && !modifiers.no_auto_orientation {
+        state.rotation = state.rotation.then(Rotation::R180);
+    }
     if settings.enable_tunnel_smartplace {
         for tile in smartplace_removals(&sim.buildings, &building) {
             apply_command(
@@ -437,7 +676,11 @@ fn place_building(
             );
         }
     }
-    if !keep_after_place(building.kind, shift, settings.always_multiplace) {
+    if !keep_after_place(
+        building.kind,
+        modifiers.multiple,
+        settings.always_multiplace,
+    ) {
         state.select(None, settings.rotation_by_building);
     }
 }
@@ -463,8 +706,16 @@ fn place_and_remove(
         *right = RightDrag::Idle;
         return;
     }
-    // Les clics vont au panneau ouvert ou à l'édition de masse, pas à la carte.
-    let selecting = input.pressed(Action::MassSelectStart);
+    // Relâcher le planificateur interrompt le glisser (`checkForDirectionLockSwitch`).
+    let held = |b: MouseButton| input.mouse.pressed(b) || input.mouse.just_pressed(b);
+    if keybindings::just_released(&input.keys, Action::LockBeltDirection) {
+        state.drag_last = None;
+        state.drag_aborted = held(MouseButton::Left);
+    }
+    // Les clics vont au panneau ouvert ou à l'édition de masse, pas à la carte. Avec un
+    // bâtiment en main, Ctrl ne sélectionne pas : il désactive l'orientation
+    // automatique (le placement passe avant la sélection dans le JS).
+    let selecting = input.pressed(Action::MassSelectStart) && state.selected.is_none();
     if panel.is_open() || editor.is_busy() || editor.swallow || selecting || state.over_ui {
         state.drag_last = None;
         if !input.mouse.pressed(MouseButton::Right) {
@@ -472,14 +723,17 @@ fn place_and_remove(
         }
         return;
     }
-    let shift = input.pressed(Action::PlaceMultiple);
+    let modifiers = Modifiers {
+        multiple: input.pressed(Action::PlaceMultiple),
+        no_auto_orientation: input.pressed(Action::PlacementDisableAutoOrientation),
+        inverse: input.pressed(Action::PlaceInverse),
+    };
     let Some(tile) = state.cursor_tile else {
         return;
     };
 
-    // `just_pressed` compte aussi : un clic très bref peut commencer et finir dans la
-    // même image, auquel cas `pressed` est déjà faux.
-    let held = |b: MouseButton| input.mouse.pressed(b) || input.mouse.just_pressed(b);
+    // `just_pressed` compte aussi (voir `held`) : un clic très bref peut commencer et
+    // finir dans la même image, auquel cas `pressed` est déjà faux.
     if input.mouse.just_pressed(MouseButton::Right) {
         let on_building = sim.buildings.at_layer(tile, layer.0).is_some();
         *right = if state.selected.is_some() {
@@ -527,11 +781,27 @@ fn place_and_remove(
         }
         return;
     }
-    if !held(MouseButton::Left) {
-        state.drag_last = None;
+    if input.mouse.just_pressed(MouseButton::Left) {
+        state.drag_aborted = false;
+    }
+    if state.direction_lock_active(&input.keys) {
+        direction_lock(
+            &mut sim,
+            &mut editor,
+            &mut state,
+            &settings,
+            &input,
+            modifiers,
+            tile,
+        );
         return;
     }
-    if state.selected.is_none() {
+    if !held(MouseButton::Left) {
+        state.drag_last = None;
+        state.drag_aborted = false;
+        return;
+    }
+    if state.selected.is_none() || state.drag_aborted {
         return;
     }
     let Some(last) = state
@@ -539,7 +809,7 @@ fn place_and_remove(
         .filter(|_| !input.mouse.just_pressed(MouseButton::Left))
     else {
         if let Some(p) = state.placement_at(&sim, tile) {
-            place_building(&mut sim, &mut editor, &mut state, &settings, shift, p);
+            place_building(&mut sim, &mut editor, &mut state, &settings, modifiers, p);
         }
         state.drag_last = Some(tile);
         return;
@@ -549,7 +819,10 @@ fn place_and_remove(
     }
 
     // Glisser : on avance tuile par tuile (X puis Y) et chaque convoyeur pointe vers
-    // le suivant, comme le tracé de convoyeurs du JS.
+    // le suivant, comme le tracé de convoyeurs du JS ; vers le précédent avec
+    // `placeInverse`, et sans orientation avec `placementDisableAutoOrientation`.
+    let auto_orient =
+        state.selected.is_some_and(has_direction_lock) && !modifiers.no_auto_orientation;
     let is_belt = state.selected == Some(BuildingKind::Belt);
     let mut current = last;
     while current != tile {
@@ -564,8 +837,14 @@ fn place_and_remove(
         } else {
             Direction::Top
         };
-        if is_belt {
-            state.rotation = dir.to_rotation();
+        if auto_orient {
+            state.rotation = if modifiers.inverse {
+                dir.inverted().to_rotation()
+            } else {
+                dir.to_rotation()
+            };
+        }
+        if auto_orient && is_belt {
             // Réoriente la tuile précédente vers la nouvelle.
             if sim
                 .buildings
@@ -578,7 +857,7 @@ fn place_and_remove(
         }
         current = current.step(dir);
         if let Some(p) = state.placement_at(&sim, current) {
-            place_building(&mut sim, &mut editor, &mut state, &settings, shift, p);
+            place_building(&mut sim, &mut editor, &mut state, &settings, modifiers, p);
         }
         if state.selected.is_none() {
             break;
@@ -587,14 +866,135 @@ fn place_and_remove(
     state.drag_last = Some(tile);
 }
 
+/// Planificateur de convoyeurs (`lockBeltDirection`) : le clic retient le départ,
+/// rien n'est posé pendant le glisser, et le relâcher pose tout le tracé en L
+/// (`executeDirectionLockedPlacement`).
+fn direction_lock(
+    sim: &mut Sim,
+    editor: &mut Editor,
+    state: &mut PlacementState,
+    settings: &Settings,
+    input: &PlayerInput,
+    modifiers: Modifiers,
+    tile: TilePos,
+) {
+    if input.mouse.just_pressed(MouseButton::Left) {
+        state.drag_last = Some(tile);
+    }
+    let Some(start) = state.drag_last else {
+        return;
+    };
+    let (mut side, mut open) = (state.lock_side, state.lock_side_open);
+    let corner = lock_corner(start, tile, &mut side, &mut open);
+    (state.lock_side, state.lock_side_open) = (side, open);
+    if input.mouse.pressed(MouseButton::Left) {
+        return;
+    }
+    // Relâché (ou jamais tenu : le départ vient d'un glisser normal).
+    state.drag_last = None;
+    if !input.mouse.just_released(MouseButton::Left) {
+        return;
+    }
+    let (from, to) = if modifiers.inverse {
+        (tile, start)
+    } else {
+        (start, tile)
+    };
+    for (t, rotation) in lock_path(from, to, corner) {
+        state.rotation = rotation;
+        if let Some(p) = state.placement_at(sim, t) {
+            place_building(sim, editor, state, settings, modifiers, p);
+        }
+        if state.selected.is_none() {
+            break;
+        }
+    }
+}
+
+/// Aperçu du planificateur (`drawDirectionLock`) : un point au curseur, puis le tracé
+/// en L avec une flèche par tuile, en rouge si un bâtiment est en travers.
+fn draw_direction_lock(
+    mut gizmos: Gizmos,
+    input: PlayerInput,
+    state: Res<PlacementState>,
+    sim: Res<Sim>,
+    time: Res<Time<Real>>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    zoom: Res<Zoom>,
+) {
+    if zoom.is_overview() || !state.direction_lock_active(&input.keys) {
+        return;
+    }
+    let (camera, global) = *camera;
+    let Some(mouse) = window
+        .cursor_position()
+        .and_then(|c| camera.viewport_to_world_2d(global, c).ok())
+    else {
+        return;
+    };
+    let Some(kind) = state.selected else {
+        return;
+    };
+    let ok = Color::srgb_u8(74, 237, 134);
+    let error = Color::srgb_u8(255, 137, 137);
+    let (Some(start), Some(end)) = (state.drag_last, state.cursor_tile) else {
+        gizmos.circle_2d(mouse, 4.0, ok);
+        return;
+    };
+    // Copie : le côté choisi n'est retenu que par `place_and_remove`.
+    let (mut lock_side, mut open) = (state.lock_side, state.lock_side_open);
+    let corner = lock_corner(start, end, &mut lock_side, &mut open);
+    // `checkForObstales` : aucun remplacement, départ et arrivée exceptés.
+    let obstacle = lock_path(start, end, corner)
+        .iter()
+        .any(|&(t, _)| t != start && t != end && sim.buildings.at_layer(t, kind.layer()).is_some());
+    let color = if obstacle { error } else { ok };
+    let center = |t: TilePos| tile_to_world(t.x as f32 + 0.5, t.y as f32 + 0.5);
+    gizmos.circle_2d(mouse, 4.0, color);
+    gizmos.circle_2d(center(start), 8.0, color);
+    gizmos.linestrip_2d(
+        [center(start), center(corner), center(end)],
+        color.with_alpha(0.5),
+    );
+    gizmos.circle_2d(center(end), 5.0, color);
+    // Flèches qui avancent d'une tuile en boucle, comme dans le JS.
+    let progress = (time.elapsed_secs() * 1.5).fract() * TILE_SIZE;
+    let size = 6.0;
+    let path = if input.pressed(Action::PlaceInverse) {
+        lock_path(end, start, corner)
+    } else {
+        lock_path(start, end, corner)
+    };
+    for &(t, rotation) in path.iter().take(path.len().saturating_sub(1)) {
+        let forward = Direction::Top.rotated(rotation).offset();
+        let forward = Vec2::new(forward.0 as f32, -(forward.1 as f32));
+        let side = forward.perp();
+        let tip = center(t) + forward * (progress + size / 2.0);
+        gizmos.linestrip_2d(
+            [
+                tip - forward * size + side * size,
+                tip,
+                tip - forward * size - side * size,
+            ],
+            color,
+        );
+    }
+}
+
 fn update_ghost(
     mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
     state: Res<PlacementState>,
     sim: Res<Sim>,
     assets: Res<AssetServer>,
     mut ghost: Query<(Entity, &mut Sprite, &mut Transform), With<Ghost>>,
 ) {
-    let placement = state.cursor_tile.and_then(|t| state.placement_at(&sim, t));
+    // Le planificateur remplace le fantôme par son tracé.
+    let placement = state
+        .cursor_tile
+        .filter(|_| !state.direction_lock_active(&keys))
+        .and_then(|t| state.placement_at(&sim, t));
     let Some(p) = placement else {
         for (entity, ..) in &ghost {
             commands.entity(entity).despawn();
@@ -764,6 +1164,81 @@ mod tests {
             pipette_on_empty_tile(true, Layer::Regular, true, false),
             None
         );
+    }
+
+    #[test]
+    fn cycle_buildings_skips_the_held_and_locked_ones() {
+        let primary = primary_toolbar(Layer::Regular);
+        assert_eq!(primary.last(), Some(&BuildingKind::Trash));
+        assert_eq!(
+            primary_toolbar(Layer::Wires).last(),
+            Some(&BuildingKind::Transistor)
+        );
+        let all = |_| true;
+        let belt = Some(BuildingKind::Belt);
+        assert_eq!(
+            next_in_toolbar(primary, 0, false, belt, all),
+            Some((1, BuildingKind::Balancer))
+        );
+        assert_eq!(
+            next_in_toolbar(primary, 0, true, belt, all),
+            Some((9, BuildingKind::Trash))
+        );
+        // Après le stockage (rangée secondaire, place 10), on repart du début.
+        assert_eq!(
+            next_in_toolbar(primary, 10, false, None, all),
+            Some((1, BuildingKind::Balancer))
+        );
+        let only_belt_and_miner = |k| matches!(k, BuildingKind::Belt | BuildingKind::Miner);
+        assert_eq!(
+            next_in_toolbar(primary, 0, false, belt, only_belt_and_miner),
+            Some((3, BuildingKind::Miner))
+        );
+        assert_eq!(
+            next_in_toolbar(primary, 0, false, belt, |k| k == BuildingKind::Belt),
+            None
+        );
+    }
+
+    #[test]
+    fn direction_lock_picks_its_side_on_the_first_move() {
+        let start = TilePos::new(0, 0);
+        let (mut side, mut open) = (0, true);
+        // Plus large que haut : horizontal d'abord.
+        let corner = lock_corner(start, TilePos::new(3, 1), &mut side, &mut open);
+        assert_eq!((corner, side, open), (TilePos::new(3, 0), 1, false));
+        // Le côté reste, même si le curseur part en hauteur.
+        let corner = lock_corner(start, TilePos::new(1, 5), &mut side, &mut open);
+        assert_eq!(corner, TilePos::new(1, 0));
+        // Retour au départ : on choisira de nouveau.
+        lock_corner(start, start, &mut side, &mut open);
+        assert!(open);
+        let corner = lock_corner(start, TilePos::new(1, 5), &mut side, &mut open);
+        assert_eq!((corner, side), (TilePos::new(0, 5), 0));
+    }
+
+    #[test]
+    fn direction_lock_path_turns_once() {
+        let path = lock_path(TilePos::new(0, 0), TilePos::new(3, 2), TilePos::new(0, 2));
+        assert_eq!(
+            path,
+            vec![
+                (TilePos::new(0, 0), Rotation::R180),
+                (TilePos::new(0, 1), Rotation::R180),
+                (TilePos::new(0, 2), Rotation::R90),
+                (TilePos::new(1, 2), Rotation::R90),
+                (TilePos::new(2, 2), Rotation::R90),
+                (TilePos::new(3, 2), Rotation::R90),
+            ]
+        );
+        // Ligne droite : la dernière tuile garde le sens du tracé.
+        let up = lock_path(TilePos::new(0, 3), TilePos::new(0, 0), TilePos::new(0, 0));
+        assert_eq!(up.len(), 4);
+        assert!(up.iter().all(|&(_, r)| r == Rotation::R0));
+        // Un seul point : 90°, comme `Vector.angle` du JS sur (0, 0).
+        let one = TilePos::new(5, 5);
+        assert_eq!(lock_path(one, one, one), vec![(one, Rotation::R90)]);
+        assert_eq!(rotation_of_step(-2, 0), Rotation::R270);
     }
 
     fn put(b: &mut Buildings, kind: BuildingKind, tile: TilePos, rotation_variant: u8) {
