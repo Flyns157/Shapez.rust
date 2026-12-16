@@ -30,7 +30,7 @@ use crate::{
     hud::hud_scale::ScaledNode,
     i18n::t,
     input::keybindings::{self, Action, Category, canonical, is_assignable, key_name},
-    persistence::settings::Settings,
+    persistence::settings::{Settings, toggle_fullscreen},
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
     ui_kit::{
@@ -57,6 +57,9 @@ impl Plugin for KeybindingsUiPlugin {
                 (capture_key, back_on_escape, scroll, refresh)
                     .chain()
                     .after(sync_screen)
+                    // La touche qui ferme la capture ne bascule pas aussi le plein
+                    // écran.
+                    .after(toggle_fullscreen)
                     .run_if(Screen::Keybindings.shown()),
             )
             .add_observer(on_activate);
@@ -69,6 +72,7 @@ impl Plugin for KeybindingsUiPlugin {
 /// Catégorie de l'écran, dans l'ordre de `KEYMAPPINGS` (`general` en tête).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
+    /// Touches fixes (Entrée, Échap) puis actions de [`Category::General`].
     General,
     Game(Category),
 }
@@ -131,15 +135,27 @@ impl Entry {
 /// Lignes d'une catégorie, dans l'ordre de `KEYMAPPINGS`.
 fn entries(section: Section) -> Vec<Entry> {
     match section {
-        Section::General => vec![
+        Section::General => [
             Entry::Fixed("confirm", FixedKey::Enter),
             Entry::Fixed("back", FixedKey::Escape),
-        ],
-        Section::Game(category) => Action::all()
-            .filter(|a| a.category() == category)
-            .map(Entry::Action)
-            .collect(),
+        ]
+        .into_iter()
+        .chain(actions_of(Category::General))
+        .collect(),
+        Section::Game(category) => actions_of(category).collect(),
     }
+}
+
+fn actions_of(category: Category) -> impl Iterator<Item = Entry> {
+    Action::all()
+        .filter(move |a| a.category() == category)
+        .map(Entry::Action)
+}
+
+/// Capture en cours d'une touche (dialogue « Changer la touche » ouvert) : les
+/// raccourcis globaux, comme le plein écran, l'attendent.
+pub fn capturing_key(capturing: Option<Res<Capturing>>) -> bool {
+    capturing.is_some_and(|c| c.0.is_some())
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +163,7 @@ fn entries(section: Section) -> Vec<Entry> {
 
 /// Capture en cours : action dont on attend la touche et dialogue affiché.
 #[derive(Resource, Debug, Default, PartialEq)]
-struct Capturing(Option<(Action, Entity)>);
+pub struct Capturing(Option<(Action, Entity)>);
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Control {
@@ -759,7 +775,11 @@ mod tests {
         for section in Section::ALL {
             for entry in entries(section) {
                 if let Entry::Action(action) = entry {
-                    assert_eq!(section, Section::Game(action.category()));
+                    let expected = match action.category() {
+                        Category::General => Section::General,
+                        category => Section::Game(category),
+                    };
+                    assert_eq!(section, expected);
                     assert!(seen.insert(action), "{} en double", action.id());
                 }
             }
@@ -779,7 +799,10 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(ids(Section::General), ["confirm", "back"]);
+        assert_eq!(
+            ids(Section::General),
+            ["confirm", "back", "toggleFullscreen"]
+        );
         assert_eq!(
             ids(Section::Game(Category::Ingame)),
             [
