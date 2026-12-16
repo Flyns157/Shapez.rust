@@ -309,7 +309,7 @@ fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
             tier.required
                 .iter()
                 .map(|&(key, amount)| {
-                    let def = ShapeDef::from_short_key(key).expect("forme valide");
+                    let def = ShapeDef::from_const_key(key);
                     let pinned = sim
                         .registry
                         .find(&def)
@@ -525,7 +525,7 @@ fn build_card(
         .id();
     for (&(key, amount), &(_, _, pinned, is_goal)) in tier.required.iter().zip(&model.requirements)
     {
-        let def = ShapeDef::from_short_key(key).expect("forme valide");
+        let def = ShapeDef::from_const_key(key);
         spawn_requirement(
             commands,
             requirements,

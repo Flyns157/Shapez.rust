@@ -1,10 +1,10 @@
 //! Annulation, sélection de masse et plans.
 
-use shapez_core::{Rotation, ShapeDef, TilePos};
+use shapez_core::{Rotation, TilePos};
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer, Variant},
-    editing::{BLUEPRINT_SHAPE, Blueprint, History, blueprint_cost},
+    editing::{BLUEPRINT_SHAPE, Blueprint, History, blueprint_cost, blueprint_shape},
     placement::{CommandError, Placement, SimCommand},
 };
 
@@ -121,9 +121,7 @@ fn paste_a_rotated_blueprint() {
         world.place_blueprint(&blueprint, TilePos::new(20, 20)),
         Err(CommandError::CannotAfford)
     );
-    let shape = world
-        .registry
-        .intern(ShapeDef::from_short_key(BLUEPRINT_SHAPE).unwrap());
+    let shape = world.registry.intern(blueprint_shape());
     world.hub.add_stored(shape, 30);
 
     blueprint.rotate_cw();
@@ -165,4 +163,9 @@ fn merged_steps_undo_as_one_action() {
     history.record(tx);
     history.undo(&mut world);
     assert_eq!(layout(&world), empty);
+}
+
+#[test]
+fn blueprint_shape_matches_its_key() {
+    assert_eq!(blueprint_shape().short_key(), BLUEPRINT_SHAPE);
 }

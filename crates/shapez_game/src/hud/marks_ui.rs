@@ -13,11 +13,11 @@ use bevy::{
         ScrollbarThumb, TextInput,
     },
 };
-use shapez_core::{ShapeDef, ShapeId};
+use shapez_core::ShapeId;
 use shapez_sim::{
     analytics::{DataSource, SLICE_SECONDS},
     building::Layer,
-    editing::{BLUEPRINT_SHAPE, blueprints_unlocked},
+    editing::{blueprint_shape, blueprints_unlocked},
     marks::{LabelPart, Waypoint, is_valid_label},
     upgrades::UpgradeKind,
 };
@@ -998,9 +998,7 @@ fn update_pinned(
         Kind::Goal,
     )];
     if blueprints_unlocked(&sim)
-        && let Some(id) = sim
-            .registry
-            .find(&ShapeDef::from_short_key(BLUEPRINT_SHAPE).expect("forme de plan valide"))
+        && let Some(id) = sim.registry.find(&blueprint_shape())
     {
         let amount = sim.hub.stored(id);
         rows.push((id, amount, format_big_number(amount), None, Kind::Blueprint));

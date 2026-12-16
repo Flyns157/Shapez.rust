@@ -20,7 +20,7 @@ use bevy::{
 use shapez_core::{Color as ShapeColor, Item, ShapeDef, TilePos};
 use shapez_sim::{
     building::{BuildingKind, Layer},
-    editing::BLUEPRINT_SHAPE,
+    editing::blueprint_shape,
     placement::SimCommand,
     wires::{parse_signal, signal_code},
 };
@@ -140,8 +140,7 @@ fn emitter_config(sim: &Sim, tile: TilePos) -> Option<Option<Item>> {
 fn choices(sim: &mut Sim) -> Vec<Item> {
     let mut items = vec![Item::Bool(false), Item::Bool(true)];
     items.extend(ShapeColor::ALL.map(Item::Color));
-    let blueprint = ShapeDef::from_short_key(BLUEPRINT_SHAPE).expect("forme valide");
-    items.push(Item::Shape(sim.registry.intern(blueprint)));
+    items.push(Item::Shape(sim.registry.intern(blueprint_shape())));
     items.push(Item::Shape(sim.hub.goal().shape));
     items.extend(sim.marks.pinned.iter().map(|&id| Item::Shape(id)));
     let mut seen = Vec::new();

@@ -4,7 +4,9 @@
 //! Le jeu d'origine n'a pas d'annulation ; ici chaque action du joueur produit une
 //! [`Transaction`] (bâtiments posés et retirés) que l'[`History`] sait inverser.
 
-use shapez_core::{Rotation, TilePos};
+use std::sync::LazyLock;
+
+use shapez_core::{Rotation, ShapeDef, TilePos};
 
 use crate::{
     SimWorld,
@@ -16,6 +18,12 @@ use crate::{
 
 /// Forme qui paie les plans (`getBlueprintShapeKey`).
 pub const BLUEPRINT_SHAPE: &str = "CbCbCbRb:CwCwCwCw";
+
+/// [`BLUEPRINT_SHAPE`] lue une seule fois.
+pub fn blueprint_shape() -> ShapeDef {
+    static SHAPE: LazyLock<ShapeDef> = LazyLock::new(|| ShapeDef::from_const_key(BLUEPRINT_SHAPE));
+    *SHAPE
+}
 
 /// Effet net d'une action sur les bâtiments.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
