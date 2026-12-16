@@ -8,7 +8,7 @@ use shapez_game::{GamePlugin, asset_dir};
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> AppExit {
-    app().run()
+    app(GamePlugin::load()).run()
 }
 
 /// Dans le navigateur, les traductions et les polices sont téléchargées avant de
@@ -16,12 +16,13 @@ fn main() -> AppExit {
 #[cfg(target_arch = "wasm32")]
 fn main() {
     wasm_bindgen_futures::spawn_local(async {
-        shapez_game::files::preload(shapez_game::startup_asset_files()).await;
-        app().run();
+        let game = GamePlugin::load();
+        shapez_game::files::preload(game.startup_asset_files()).await;
+        app(game).run();
     });
 }
 
-fn app() -> App {
+fn app(game: GamePlugin) -> App {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -36,16 +37,19 @@ fn app() -> App {
                 ..default()
             })
             .set(AssetPlugin {
-                file_path: asset_dir(),
+                file_path: asset_dir().to_string_lossy().into_owned(),
                 // Pas de fichiers `.meta` à côté des assets : sur le web, chaque requête
                 // de `.meta` manquant finirait en 404.
                 meta_check: bevy::asset::AssetMetaCheck::Never,
                 ..default()
             }),
     )
-    .add_plugins(GamePlugin);
+    .add_plugins(game);
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_systems(Update, set_window_icon);
+    app.add_systems(
+        Update,
+        set_window_icon.run_if(not(resource_exists::<WindowIconDone>)),
+    );
     app
 }
 
@@ -54,21 +58,23 @@ fn app() -> App {
 #[cfg(not(target_arch = "wasm32"))]
 const WINDOW_ICON: &[u8] = include_bytes!("../../../branding/icon-256.png");
 
-/// Pose l'icône dès que la fenêtre winit existe (elle n'est créée qu'après les systèmes
-/// de démarrage), puis ne fait plus rien. Les appels winit exigent le fil principal.
+/// Présente une fois l'icône posée : [`set_window_icon`] ne tourne plus ensuite.
 #[cfg(not(target_arch = "wasm32"))]
-fn set_window_icon(mut done: Local<bool>, _main_thread: bevy::ecs::system::NonSendMarker) {
+#[derive(Resource, Debug)]
+struct WindowIconDone;
+
+/// Pose l'icône dès que la fenêtre winit existe (elle n'est créée qu'après les systèmes
+/// de démarrage). Les appels winit exigent le fil principal.
+#[cfg(not(target_arch = "wasm32"))]
+fn set_window_icon(mut commands: Commands, _main_thread: bevy::ecs::system::NonSendMarker) {
     use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
     use bevy::winit::WINIT_WINDOWS;
 
-    if *done {
-        return;
-    }
     WINIT_WINDOWS.with_borrow(|windows| {
         let Some(window) = windows.windows.values().next() else {
             return;
         };
-        *done = true;
+        commands.insert_resource(WindowIconDone);
         let image = Image::from_buffer(
             WINDOW_ICON,
             ImageType::Extension("png"),

@@ -1,6 +1,9 @@
 //! Couche Bevy du jeu. La logique vit dans `shapez_sim` ; ce crate ne fait
 //! qu'afficher, lire les entrées et piloter le cycle de vie (plan, §3.1 et §3.5).
 
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
 use bevy::prelude::*;
 
 pub(crate) mod audio;
@@ -19,28 +22,51 @@ pub(crate) mod ui_kit;
 pub(crate) use state::AppState;
 
 /// Regroupe tous les plugins du jeu.
-#[derive(Debug, Default)]
-pub struct GamePlugin;
+///
+/// Construit par [`GamePlugin::load`], qui lit les paramètres une seule fois : la version
+/// web s'en sert aussi pour savoir quels fichiers télécharger avant le démarrage.
+#[derive(Debug)]
+pub struct GamePlugin {
+    settings: persistence::settings::Settings,
+    settings_path: Option<PathBuf>,
+}
 
-impl Plugin for GamePlugin {
-    fn build(&self, app: &mut App) {
-        // Les paramètres sont lus avant tout : la langue en dépend.
+impl GamePlugin {
+    /// Lit les paramètres du joueur (ou ceux par défaut s'il n'y en a pas).
+    pub fn load() -> Self {
         let settings_path = persistence::settings::Settings::default_path();
         let settings = settings_path
             .as_deref()
             .map(persistence::settings::Settings::load)
             .unwrap_or_default();
+        Self {
+            settings,
+            settings_path,
+        }
+    }
+
+    /// Fichiers d'assets lus au démarrage, avant l'`AssetServer` : la version web les
+    /// télécharge avec `files::preload` (wasm32 seulement) avant de construire l'application.
+    pub fn startup_asset_files(&self) -> Vec<PathBuf> {
+        i18n::startup_files(asset_dir(), self.settings.language.as_deref())
+    }
+}
+
+impl Plugin for GamePlugin {
+    fn build(&self, app: &mut App) {
+        // Les paramètres sont lus avant tout : la langue en dépend.
+        let settings = self.settings.clone();
         app.add_plugins((
             i18n::I18nPlugin {
-                asset_dir: asset_dir(),
+                asset_dir: asset_dir().to_path_buf(),
                 preferred: settings.language.clone(),
             },
             persistence::settings::SettingsPlugin {
                 settings,
-                path: settings_path,
+                path: self.settings_path.clone(),
             },
             audio::AudioPlugin {
-                asset_dir: asset_dir(),
+                asset_dir: asset_dir().to_path_buf(),
             },
             screens::settings_ui::SettingsUiPlugin,
             theme::ThemePlugin,
@@ -99,17 +125,6 @@ impl Plugin for GamePlugin {
     }
 }
 
-/// Fichiers d'assets lus au démarrage, avant l'`AssetServer` : la version web les
-/// télécharge avec `files::preload` (wasm32 seulement) avant de construire l'application.
-pub fn startup_asset_files() -> Vec<std::path::PathBuf> {
-    let language = persistence::settings::Settings::default_path()
-        .as_deref()
-        .map(persistence::settings::Settings::load)
-        .unwrap_or_default()
-        .language;
-    i18n::startup_files(std::path::Path::new(&asset_dir()), language.as_deref())
-}
-
 /// Dossiers et fichiers importés par `cargo xtask import-assets` qui manquent : une
 /// mise à jour du jeu peut en demander de nouveaux (icônes de l'interface…). Vide sur
 /// le web, où l'archive les contient tous.
@@ -117,7 +132,7 @@ pub fn missing_assets() -> Vec<&'static str> {
     if cfg!(target_arch = "wasm32") {
         return Vec::new();
     }
-    let dir = std::path::PathBuf::from(asset_dir());
+    let dir = asset_dir();
     [
         "sprites",
         "sounds/sfx",
@@ -136,27 +151,52 @@ pub fn missing_assets() -> Vec<&'static str> {
     .collect()
 }
 
-/// Dossier des assets, dans cet ordre :
+/// Dossier des assets, calculé au premier appel, dans cet ordre :
 /// - `SHAPEZ_ASSETS`, s'il est défini ;
 /// - `assets/` à côté de l'exécutable, comme dans les archives de `cargo xtask dist` ;
-/// - `assets/` à la racine du workspace (rempli par `cargo xtask import-assets`).
+/// - `assets/` à la racine du workspace (rempli par `cargo xtask import-assets`), trouvé
+///   par `CARGO_MANIFEST_DIR` : celui de `cargo run` (y compris `--release`), sinon, en
+///   debug seulement, celui de la compilation. Un binaire de release ne contient donc pas
+///   le chemin de la machine qui l'a compilé ;
+/// - à défaut, `assets/` à côté de l'exécutable : le menu signale ce qui manque.
 ///
 /// Sur le web, c'est `assets` à côté de la page, lu par HTTP.
-pub fn asset_dir() -> String {
+pub fn asset_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(find_asset_dir)
+}
+
+fn find_asset_dir() -> PathBuf {
     if cfg!(target_arch = "wasm32") {
-        return "assets".to_string();
+        return PathBuf::from("assets");
     }
-    if let Ok(dir) = std::env::var("SHAPEZ_ASSETS") {
-        return dir;
+    if let Some(dir) = std::env::var_os("SHAPEZ_ASSETS") {
+        return PathBuf::from(dir);
     }
     let beside_exe = std::env::current_exe()
         .ok()
-        .and_then(|exe| Some(exe.parent()?.join("assets")))
-        .filter(|dir| dir.join("sprites").is_dir());
-    match beside_exe {
-        Some(dir) => dir.to_string_lossy().into_owned(),
-        None => concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets").to_string(),
+        .and_then(|exe| Some(exe.parent()?.join("assets")));
+    if let Some(dir) = beside_exe
+        .as_ref()
+        .filter(|dir| dir.join("sprites").is_dir())
+    {
+        return dir.clone();
     }
+    let workspace = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .or_else(build_crate_dir)
+        .map(|crate_dir| crate_dir.join("../../assets"));
+    workspace
+        .or(beside_exe)
+        .unwrap_or_else(|| PathBuf::from("assets"))
+}
+
+/// Dossier de ce crate sur la machine qui l'a compilé, en debug seulement.
+fn build_crate_dir() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    return Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    #[cfg(not(debug_assertions))]
+    None
 }
 
 fn spawn_camera(mut commands: Commands) {

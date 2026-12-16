@@ -104,7 +104,7 @@ struct Music(Track);
 #[derive(Debug)]
 pub struct AudioPlugin {
     /// Dossier `assets/`, pour savoir si la musique a été importée.
-    pub asset_dir: String,
+    pub asset_dir: PathBuf,
 }
 
 #[derive(Resource, Debug)]
@@ -113,7 +113,7 @@ struct MusicDir(PathBuf);
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<PlaySfx>()
-            .insert_resource(MusicDir(PathBuf::from(&self.asset_dir)))
+            .insert_resource(MusicDir(self.asset_dir.clone()))
             .add_observer(click_sound)
             .add_systems(
                 Update,
