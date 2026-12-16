@@ -305,6 +305,7 @@ Shapez.rust/
 │   ├── shapez_save/           # format natif versionné + import des sauvegardes JS (.bin)
 │   ├── shapez_render_shapes/  # rastérisation ShapeDef -> RGBA (tiny-skia), indépendante de Bevy
 │   └── shapez_game/           # binaire Bevy (plugins ci-dessus), traductions du port (i18n/)
+│       └── src/               # render/, screens/, hud/, input/, persistence/ (voir le README)
 ├── assets/                    # ignoré par git, rempli par `cargo xtask import-assets`
 │   ├── sprites/  sounds/  fonts/  fonts-noto/  ui/
 │   └── i18n/                  # YAML repris de translations/

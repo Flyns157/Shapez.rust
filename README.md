@@ -511,6 +511,20 @@ Les benchmarks de la simulation sont dans `crates/shapez_sim/benches`, les scrip
 l'[oracle JS](#oracle-js) dans `tools/js-oracle`, le logo dans `branding/` et la page de
 la version web dans `web/`.
 
+### Modules de `shapez_game`
+
+Le crate du jeu est rangé par domaine. Tous les modules sont `pub(crate)` sauf `files`,
+utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
+
+| Dossier | Contenu |
+|---|---|
+| `render/` | Carte par chunk, bâtiments, items, textures des formes, dessins au-dessus et en dessous des bâtiments, silhouettes de la vue d'ensemble, vignette, export de la base en image |
+| `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, galerie des formes |
+| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), couche des câbles, compteur d'images |
+| `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
+| `persistence/` | Sauvegardes (autosave, import et export) et paramètres |
+| racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit.rs`), lecture des assets au démarrage |
+
 ### Nom du projet
 
 Le projet s'appelle **Shapez.rust** partout où un joueur ou un lecteur le voit : titre de
