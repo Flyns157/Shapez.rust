@@ -7,6 +7,14 @@ d'automatisation [shapez.io](https://github.com/tobspr-games/shapez.io) (shapez 
 simulation est portée depuis le code JavaScript d'origine et vérifiée contre lui. Le plan
 complet du projet est dans [`docs/plan-rust-bevy.md`](docs/plan-rust-bevy.md).
 
+> [!IMPORTANT]
+> **Projet non officiel.** shapez-rs est un projet de fan, ni affilié ni approuvé par
+> tobspr Games. Le jeu d'origine, [shapez.io](https://github.com/tobspr-games/shapez.io)
+> (shapez 1), est créé par tobspr Games et ses contributeurs ; ses
+> sprites, sons et traductions, importés par `cargo xtask import-assets`, leur
+> appartiennent. Comme lui, ce projet est distribué sous licence
+> [GPL-3.0-or-later](#licence).
+
 ## Sommaire
 
 - [Démarrer](#démarrer)
