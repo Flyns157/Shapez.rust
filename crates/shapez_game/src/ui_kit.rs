@@ -14,7 +14,7 @@
 //! parent.spawn((MyAction::Play, styled_button(ButtonStyle::Blue, t("mainMenu.play"), 14.0)));
 //! // Un dialogue de choix ; le choix arrive en `ChoiceMade` sur l'entité du dialogue.
 //! let dialog = spawn_choice_dialog(&mut commands, t("settings.labels.theme.title"), labels, current);
-//! commands.entity(dialog).observe(|made: On<ChoiceMade>, mut settings: ResMut<Settings>| { … });
+//! commands.entity(dialog).observe(|made: On<ChoiceMade>, mut settings: ResMut<Settings>| { /* … */ });
 //! ```
 
 use bevy::{
@@ -138,7 +138,10 @@ pub fn palette(theme: ThemeId) -> &'static Palette {
 
 /// Palette courante, à demander dans un système : `ui: UiPalette`.
 #[derive(SystemParam)]
-#[allow(missing_debug_implementations)]
+#[expect(
+    missing_debug_implementations,
+    reason = "les SystemParam empruntent le monde et n'ont pas de Debug utile"
+)]
 pub struct UiPalette<'w> {
     settings: Res<'w, Settings>,
 }

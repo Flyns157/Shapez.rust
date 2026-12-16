@@ -3,8 +3,8 @@
 //!
 //! Le module porte aussi ce que partagent les écrans textuels du lot (À propos,
 //! Historique, Mods) : le rendu des petits bouts de HTML des traductions et du
-//! changelog ([`rich_spans`]) et le retour vers l'écran d'où l'on vient
-//! ([`InfoReturn`]). Les liens sont rendus en texte bleu, sans ouvrir le navigateur.
+//! changelog (`rich_spans`) et le retour vers l'écran d'où l'on vient
+//! (`InfoReturn`). Les liens sont rendus en texte bleu, sans ouvrir le navigateur.
 
 use bevy::{
     asset::RenderAssetUsages,

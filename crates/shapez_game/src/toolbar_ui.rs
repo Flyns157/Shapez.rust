@@ -179,7 +179,6 @@ fn track_hover(slots: Query<&Hovered>, mut state: ResMut<PlacementState>) {
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_toolbar(
     sim: Res<Sim>,
     state: Res<PlacementState>,

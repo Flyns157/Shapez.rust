@@ -57,8 +57,8 @@ port:
         empty: "Nothing yet: rates cover the last 10 seconds."
     settings:
         systemLanguage: System language
-        on: On
-        off: Off
+        "on": "On"
+        "off": "Off"
         hertz: "<amount> Hz"
         labels:
             mapViewZoom:

@@ -1,0 +1,4 @@
+# Seuils de clippy adaptés à Bevy : un système reçoit ses ressources et requêtes en
+# paramètres (16 au plus) et leurs types sont longs par nature.
+too-many-arguments-threshold = 16
+type-complexity-threshold = 300

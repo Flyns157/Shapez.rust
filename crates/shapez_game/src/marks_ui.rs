@@ -231,7 +231,6 @@ fn spawn_panels(mut commands: Commands) {
 
 /// M (`createMarker`) : nouvelle balise au centre de la vue ; en vue d'ensemble, clic
 /// droit hors d'une étiquette : nouvelle balise sous le curseur.
-#[allow(clippy::too_many_arguments)]
 fn request_marker(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -265,7 +264,6 @@ fn request_marker(
 
 /// Clic sur une étiquette de la carte : gauche pour y aller, droit pour la modifier (le
 /// hub ne se modifie pas).
-#[allow(clippy::too_many_arguments)]
 fn map_label_clicks(
     mut commands: Commands,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -421,7 +419,6 @@ fn strip_markup(text: &str) -> String {
     out
 }
 
-#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     waypoints: Query<&WaypointButton>,
@@ -729,7 +726,6 @@ fn show_scrollbar(
 
 /// Survol : la ligne passe de 0.7 à 0.8 d'opacité (`.waypoint:hover`) et le crayon
 /// grossit de moitié (`.editButton:hover { transform: scale(1.5) }`).
-#[allow(clippy::type_complexity)]
 fn hover_waypoints(
     rows: Query<(Entity, &Hovered), (With<WaypointButton>, Changed<Hovered>)>,
     mut edits: Query<(&Hovered, &mut UiTransform), (With<EditButton>, Changed<Hovered>)>,
@@ -759,7 +755,6 @@ fn hover_waypoints(
 /// blanc à 70 % arrondi de 15 px de haut, texte noir gras de 12 px (ou la forme), icône
 /// de la couche à gauche ; opacité 0.7, pleine au survol. Les étiquettes suivent la
 /// caméra à chaque image.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_map_labels(
     mut commands: Commands,
     sim: Res<Sim>,

@@ -337,7 +337,6 @@ impl Plugin for BuildingInfoPlugin {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn update_panel(
     mut commands: Commands,
     state: Res<PlacementState>,
@@ -567,7 +566,6 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
 }
 
 /// Le panneau s'efface sous le curseur pour laisser voir la carte (`trackHover`).
-#[allow(clippy::type_complexity)]
 fn fade_on_hover(
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     mut panels: Query<

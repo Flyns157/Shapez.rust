@@ -353,7 +353,6 @@ fn source_id(source: DataSource) -> &'static str {
 // ---------------------------------------------------------------------------
 // Dialogue
 
-#[allow(clippy::too_many_arguments)]
 fn sync_dialog(
     mut commands: Commands,
     open: Res<OpenPanel>,
@@ -653,7 +652,6 @@ fn counter_text(sim: &Sim, view: &StatsView, shape: ShapeId) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn update_list(
     mut commands: Commands,
     time: Res<Time>,
@@ -713,7 +711,6 @@ fn update_list(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn rebuild(
     commands: &mut Commands,
     scroll: Entity,

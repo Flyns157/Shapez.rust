@@ -78,7 +78,6 @@ fn snapshot(sim: &Sim) -> Result<Vec<u8>, String> {
     encode(sim, &SaveMeta::of(sim)).map_err(|e| e.to_string())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn autosave(
     time: Res<Time<Real>>,
     settings: Res<Settings>,
