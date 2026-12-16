@@ -620,14 +620,19 @@ pub(crate) mod tests {
         }
     }
 
-    /// Les polices Noto, quand elles ont été téléchargées.
+    /// Les polices Noto téléchargées par `cargo xtask import-assets --fonts`.
+    ///
+    /// Ignoré par défaut : `cargo test -- --ignored` le lance, et il échoue si les
+    /// polices manquent au lieu de passer sans rien vérifier.
     #[test]
+    #[ignore = "nécessite cargo xtask import-assets --fonts"]
     fn every_language_font_is_downloaded_with_the_others() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts-noto");
-        if !dir.exists() {
-            eprintln!("polices Noto non téléchargées : test ignoré");
-            return;
-        }
+        assert!(
+            dir.is_dir(),
+            "polices Noto absentes de {} : lancez `cargo xtask import-assets --fonts`",
+            dir.display()
+        );
         for language in LANGUAGES {
             if let Some(font) = language.font {
                 assert!(dir.join(font).exists(), "{} : {font}", language.id);
@@ -635,14 +640,19 @@ pub(crate) mod tests {
         }
     }
 
-    /// Les fichiers du jeu d'origine, quand ils ont été importés.
+    /// Les traductions du jeu d'origine importées par `cargo xtask import-assets`.
+    ///
+    /// Ignoré par défaut : `cargo test -- --ignored` le lance, et il échoue si les
+    /// assets manquent au lieu de passer sans rien vérifier.
     #[test]
+    #[ignore = "nécessite cargo xtask import-assets"]
     fn game_files_provide_every_key_used_by_the_port() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
-        if !dir.join("base-en.yaml").exists() {
-            eprintln!("assets non importés : test ignoré");
-            return;
-        }
+        assert!(
+            dir.join("base-en.yaml").is_file(),
+            "traductions absentes de {} : lancez `cargo xtask import-assets`",
+            dir.display()
+        );
         for language in LANGUAGES {
             let tr = Translations::load(&dir, language);
             assert!(!tr.get("mainMenu.play", &[]).is_empty());
