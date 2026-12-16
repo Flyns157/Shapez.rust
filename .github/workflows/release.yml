@@ -32,9 +32,9 @@ jobs:
                       target: x86_64-apple-darwin
         runs-on: ${{ matrix.os }}
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             # Les assets viennent du jeu d'origine, comme pour `cargo xtask import-assets`.
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
               with:
                   repository: Flyns157/shapez.io
                   path: shapez.io
@@ -69,7 +69,7 @@ jobs:
                       tar czf "$name.tar.gz" "$name"
                       echo "file=target/packages/$name.tar.gz" >> "$GITHUB_OUTPUT"
                   fi
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7
               with:
                   name: ${{ matrix.target }}
                   path: ${{ steps.archive.outputs.file }}
@@ -79,8 +79,8 @@ jobs:
         name: web (wasm32)
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
+            - uses: actions/checkout@v7
               with:
                   repository: Flyns157/shapez.io
                   path: shapez.io
@@ -108,7 +108,7 @@ jobs:
                   name=$(ls)
                   zip -qr "$name.zip" "$name"
                   echo "file=target/packages/$name.zip" >> "$GITHUB_OUTPUT"
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7
               with:
                   name: web
                   path: ${{ steps.archive.outputs.file }}
@@ -122,11 +122,11 @@ jobs:
         permissions:
             contents: write
         steps:
-            - uses: actions/download-artifact@v4
+            - uses: actions/download-artifact@v8
               with:
                   path: archives
                   merge-multiple: true
-            - uses: softprops/action-gh-release@v2
+            - uses: softprops/action-gh-release@v3
               with:
                   draft: true
                   files: archives/*
