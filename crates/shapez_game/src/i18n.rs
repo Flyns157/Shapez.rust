@@ -12,7 +12,7 @@
 
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{OnceLock, RwLock},
 };
 
@@ -305,7 +305,7 @@ fn system_language() -> Option<Language> {
 
 /// Fichiers que [`I18nPlugin`] lit au démarrage pour la langue `preferred` : la version
 /// web les télécharge avant de lancer le jeu (voir [`crate::files`]).
-pub fn startup_files(asset_dir: &Path, preferred: Option<&str>) -> Vec<std::path::PathBuf> {
+pub fn startup_files(asset_dir: &Path, preferred: Option<&str>) -> Vec<PathBuf> {
     let language = detect_language(preferred);
     let mut files = vec![asset_dir.join("fonts/GameFont.ttf")];
     for lang in [LANGUAGES[0], language] {
@@ -487,14 +487,14 @@ pub fn format_big_number(n: u32) -> String {
 #[derive(Debug)]
 pub struct I18nPlugin {
     /// Dossier `assets/` (celui de l'`AssetPlugin`).
-    pub asset_dir: String,
+    pub asset_dir: PathBuf,
     /// Langue choisie dans les paramètres.
     pub preferred: Option<String>,
 }
 
 impl Plugin for I18nPlugin {
     fn build(&self, app: &mut App) {
-        let dir = Path::new(&self.asset_dir);
+        let dir = self.asset_dir.as_path();
         let mut language = detect_language(self.preferred.as_deref());
         // Police complémentaire de la langue, chargée directement : elle doit être prête
         // avant le premier texte.

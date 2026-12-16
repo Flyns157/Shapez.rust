@@ -19,6 +19,14 @@ shapez_save = { path = "crates/shapez_save" }
 slotmap = { version = "1.0", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "audio", "png", "wav", "mp3"] }
+serde_json = "1"
+directories = "6"
+# `SystemTime::now()` de std panique dans le navigateur ; identique à std ailleurs.
+web-time = "1"
+wasm-bindgen = "0.2"
+web-sys = "0.3"
+# Benchmarks et tests.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -41,6 +49,9 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+# Numéros de ligne seulement (les backtraces restent lisibles) : bien moins de
+# débogage à produire et à lier pour Bevy et ses dépendances.
+debug = "line-tables-only"
 
 [profile.release]
 lto = "thin"
