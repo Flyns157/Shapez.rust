@@ -4,3 +4,4 @@ pub(crate) mod camera;
 pub(crate) mod editing_ui;
 pub(crate) mod keybindings;
 pub(crate) mod placement_ui;
+pub(crate) mod player_input;

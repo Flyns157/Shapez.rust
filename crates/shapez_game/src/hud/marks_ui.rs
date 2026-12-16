@@ -31,7 +31,8 @@ use crate::{
     hud::wires_ui::ActiveLayer,
     i18n::{format_big_number as big_number, t, tf},
     input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
-    input::keybindings::{Action, just_pressed, shortcut_modifier},
+    input::keybindings::Action,
+    input::player_input::PlayerInput,
     persistence::settings::Settings,
     render::screenshot::Exporting,
     render::shape_textures::ShapeTextures,
@@ -233,8 +234,7 @@ fn spawn_panels(mut commands: Commands) {
 /// droit hors d'une étiquette : nouvelle balise sous le curseur.
 fn request_marker(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
+    input: PlayerInput,
     zoom: Res<Zoom>,
     exporting: Option<Res<Exporting>>,
     ui: UiPalette,
@@ -244,9 +244,9 @@ fn request_marker(
     other_ui: Query<&Hovered, Without<MapLabel>>,
 ) {
     let (camera, global, transform) = *camera;
-    let at = if !shortcut_modifier(&keys) && just_pressed(&keys, Action::CreateMarker) {
+    let at = if !input.shortcut_modifier() && input.just_pressed(Action::CreateMarker) {
         world_to_tile(transform.translation.truncate())
-    } else if mouse.just_pressed(MouseButton::Right)
+    } else if input.mouse.just_pressed(MouseButton::Right)
         && zoom.is_overview()
         && exporting.is_none()
         && !labels.iter().chain(&other_ui).any(Hovered::get)

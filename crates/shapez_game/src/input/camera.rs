@@ -18,6 +18,7 @@ use crate::{
     input::editing_ui::Editor,
     input::keybindings::{Action, pressed, shortcut_modifier},
     input::placement_ui::PlacementState,
+    input::player_input::PlayerInput,
     persistence::settings::Settings,
 };
 
@@ -271,8 +272,7 @@ impl LeftPress {
 /// Décide à l'appui du clic gauche s'il déplace la carte, et l'arrête au relâchement ou
 /// dès qu'un levier ou un émetteur de signal a pris le clic.
 fn left_drag(
-    buttons: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
+    input: PlayerInput,
     panel: Option<Res<OpenPanel>>,
     placement: Option<Res<PlacementState>>,
     editor: Option<Res<Editor>>,
@@ -280,7 +280,7 @@ fn left_drag(
     ui_nodes: Query<(), With<Node>>,
     mut left: ResMut<LeftDrag>,
 ) {
-    if buttons.just_pressed(MouseButton::Left) {
+    if input.mouse.just_pressed(MouseButton::Left) {
         // Tout nœud d'interface sous la souris (les fonds transparents qui couvrent
         // l'écran sont `Pickable::IGNORE` et n'y figurent pas).
         let over_node = hover
@@ -292,10 +292,10 @@ fn left_drag(
             over_ui: over_node || placement.as_ref().is_some_and(|p| p.over_ui),
             building_in_hand: placement.as_ref().is_some_and(|p| p.selected.is_some()),
             blueprint_in_hand: editor.as_ref().is_some_and(|e| e.blueprint.is_some()),
-            ctrl: pressed(&keys, Action::MassSelectStart),
+            ctrl: input.pressed(Action::MassSelectStart),
         };
         left.0 = press.pans();
-    } else if !buttons.pressed(MouseButton::Left) || editor.is_some_and(|e| e.swallow) {
+    } else if !input.mouse.pressed(MouseButton::Left) || editor.is_some_and(|e| e.swallow) {
         left.0 = false;
     }
 }

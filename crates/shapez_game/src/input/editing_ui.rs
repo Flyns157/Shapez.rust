@@ -7,7 +7,7 @@
 //! raccourcis à lettre suivent la touche logique tant qu'ils ne sont pas réassignés :
 //! Ctrl+Z annule aussi sur un clavier AZERTY.
 
-use bevy::{input::keyboard::Key, prelude::*};
+use bevy::prelude::*;
 use shapez_core::TilePos;
 use shapez_sim::{
     editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprints_unlocked},
@@ -20,11 +20,9 @@ use crate::{
     hud::shop::OpenPanel,
     i18n::{t, tf},
     input::camera::{CameraSet, TILE_SIZE, tile_to_world},
-    input::keybindings::{
-        self, Action, just_pressed, pressed, shortcut_just_pressed, shortcut_key_just_pressed,
-        shortcut_modifier,
-    },
+    input::keybindings::Action,
     input::placement_ui::PlacementState,
+    input::player_input::PlayerInput,
     render::buildings_view::building_sprite,
     sim::Sim,
 };
@@ -128,19 +126,13 @@ impl Plugin for EditingUiPlugin {
     }
 }
 
-fn undo_keys(
-    keys: Res<ButtonInput<KeyCode>>,
-    letters: Res<ButtonInput<Key>>,
-    mut sim: ResMut<Sim>,
-    mut editor: ResMut<Editor>,
-) {
-    if !shortcut_modifier(&keys) {
+fn undo_keys(input: PlayerInput, mut sim: ResMut<Sim>, mut editor: ResMut<Editor>) {
+    if !input.shortcut_modifier() {
         return;
     }
     // Ctrl+Maj+annuler rétablit aussi, comme dans la plupart des logiciels.
-    let undo_key = shortcut_key_just_pressed(&keys, &letters, Action::Undo);
-    let redo = shortcut_key_just_pressed(&keys, &letters, Action::Redo)
-        || (undo_key && keybindings::shift_held(&keys));
+    let undo_key = input.shortcut_key_just_pressed(Action::Undo);
+    let redo = input.shortcut_key_just_pressed(Action::Redo) || (undo_key && input.shift_held());
     let undo = !redo && undo_key;
     if !(undo || redo) {
         return;
@@ -163,8 +155,7 @@ fn undo_keys(
 }
 
 fn mass_select(
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
+    input: PlayerInput,
     panel: Res<OpenPanel>,
     placement: Res<PlacementState>,
     sim: Res<Sim>,
@@ -174,8 +165,8 @@ fn mass_select(
     let Some(tile) = placement.cursor_tile else {
         return;
     };
-    if mouse.just_pressed(MouseButton::Left)
-        && pressed(&keys, Action::MassSelectStart)
+    if input.mouse.just_pressed(MouseButton::Left)
+        && input.pressed(Action::MassSelectStart)
         && editor.blueprint.is_none()
         && !panel.is_open()
     {
@@ -186,14 +177,14 @@ fn mass_select(
     let Some(start) = editor.select_start else {
         return;
     };
-    if mouse.pressed(MouseButton::Left) {
+    if input.mouse.pressed(MouseButton::Left) {
         editor.touch();
         return;
     }
     // Relâché : la sélection remplace l'ancienne, ou s'y ajoute avec Maj.
     editor.select_start = None;
     let found = sim.buildings_in_rect(start, tile, layer.0);
-    if !pressed(&keys, Action::MassSelectSelectMultiple) {
+    if !input.pressed(Action::MassSelectSelectMultiple) {
         editor.selection.clear();
     }
     for id in found {
@@ -210,8 +201,7 @@ fn mass_select(
 }
 
 fn selection_actions(
-    keys: Res<ButtonInput<KeyCode>>,
-    letters: Res<ButtonInput<Key>>,
+    input: PlayerInput,
     mut sim: ResMut<Sim>,
     mut editor: ResMut<Editor>,
     mut placement: ResMut<PlacementState>,
@@ -226,8 +216,8 @@ fn selection_actions(
         editor.touch();
     }
 
-    let ctrl = shortcut_modifier(&keys);
-    if shortcut_just_pressed(&keys, &letters, Action::PasteLastBlueprint) {
+    let ctrl = input.shortcut_modifier();
+    if input.shortcut_just_pressed(Action::PasteLastBlueprint) {
         match editor.last_blueprint.clone() {
             Some(bp) => {
                 editor.blueprint = Some(bp);
@@ -242,13 +232,13 @@ fn selection_actions(
     if editor.selection.is_empty() {
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    if input.keys.just_pressed(KeyCode::Escape) {
         editor.selection.clear();
         editor.touch();
         return;
     }
     // `massSelectClear` : vide les items de la sélection, puis l'abandonne.
-    if !ctrl && just_pressed(&keys, Action::MassSelectClear) {
+    if !ctrl && input.just_pressed(Action::MassSelectClear) {
         let selection = std::mem::take(&mut editor.selection);
         sim.clear_items(&selection);
         editor.say(tf(
@@ -259,10 +249,10 @@ fn selection_actions(
         return;
     }
     let delete = !ctrl
-        && (just_pressed(&keys, Action::ConfirmMassDelete)
-            || just_pressed(&keys, Action::DestroyUnderCursor));
-    let copy = shortcut_just_pressed(&keys, &letters, Action::MassSelectCopy);
-    let cut = shortcut_just_pressed(&keys, &letters, Action::MassSelectCut);
+        && (input.just_pressed(Action::ConfirmMassDelete)
+            || input.just_pressed(Action::DestroyUnderCursor));
+    let copy = input.shortcut_just_pressed(Action::MassSelectCopy);
+    let cut = input.shortcut_just_pressed(Action::MassSelectCut);
     if (copy || cut) && !blueprints_unlocked(&sim) {
         editor.say(t("port.editing.blueprintsLocked"));
         return;
@@ -287,8 +277,7 @@ fn selection_actions(
 }
 
 fn place_blueprint(
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
+    input: PlayerInput,
     panel: Res<OpenPanel>,
     placement: Res<PlacementState>,
     mut sim: ResMut<Sim>,
@@ -297,14 +286,14 @@ fn place_blueprint(
     if editor.blueprint.is_none() {
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) || mouse.just_pressed(MouseButton::Right) {
+    if input.keys.just_pressed(KeyCode::Escape) || input.mouse.just_pressed(MouseButton::Right) {
         editor.blueprint = None;
         editor.swallow = true;
         editor.touch();
         return;
     }
-    if just_pressed(&keys, Action::RotateWhilePlacing) {
-        let ccw = pressed(&keys, Action::RotateInverseModifier);
+    if input.just_pressed(Action::RotateWhilePlacing) {
+        let ccw = input.pressed(Action::RotateInverseModifier);
         if let Some(bp) = editor.blueprint.as_mut() {
             if ccw {
                 bp.rotate_ccw();
@@ -317,7 +306,7 @@ fn place_blueprint(
     let Some(tile) = placement.cursor_tile else {
         return;
     };
-    if !mouse.just_pressed(MouseButton::Left) || panel.is_open() {
+    if !input.mouse.just_pressed(MouseButton::Left) || panel.is_open() {
         return;
     }
     editor.swallow = true;
@@ -336,13 +325,11 @@ fn place_blueprint(
 }
 
 /// Une action à plusieurs étapes s'enregistre quand plus rien n'est maintenu.
-fn flush_pending(
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut editor: ResMut<Editor>,
-) {
-    let held = mouse.any_pressed([MouseButton::Left, MouseButton::Right])
-        || pressed(&keys, Action::DestroyUnderCursor);
+fn flush_pending(input: PlayerInput, mut editor: ResMut<Editor>) {
+    let held = input
+        .mouse
+        .any_pressed([MouseButton::Left, MouseButton::Right])
+        || input.pressed(Action::DestroyUnderCursor);
     if !held {
         editor.swallow = false;
         if !editor.pending.is_empty() {
