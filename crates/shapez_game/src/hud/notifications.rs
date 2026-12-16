@@ -12,6 +12,7 @@ use crate::{
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::shop::{OpenPanel, roman},
     i18n::{t, tf, upgrade_name},
+    input::keybindings::{Action, just_pressed},
     input::placement_ui::PlacementState,
     persistence::saves::LastSave,
     persistence::settings::Settings,
@@ -321,9 +322,9 @@ fn game_keys(
     if overlay.is_open() {
         return;
     }
-    if keys.just_pressed(KeyCode::Space) {
+    if just_pressed(&keys, Action::TogglePause) {
         speed.0 = if speed.0 == 0 { 1 } else { 0 };
-    } else if keys.just_pressed(KeyCode::Tab) {
+    } else if just_pressed(&keys, Action::CycleGameSpeed) {
         // x1 -> x2 -> x4 -> x1
         speed.0 = match speed.0 {
             1 => 2,

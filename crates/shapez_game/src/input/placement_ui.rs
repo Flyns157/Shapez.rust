@@ -325,9 +325,8 @@ fn selection_keys(
             }
         }
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     if just_pressed(&keys, Action::RotateWhilePlacing) {
-        state.rotation = if shift {
+        state.rotation = if keybindings::pressed(&keys, Action::RotateInverseModifier) {
             state.rotation.rotate_ccw()
         } else {
             state.rotation.rotate_cw()
@@ -465,15 +464,15 @@ fn place_and_remove(
         return;
     }
     // Les clics vont au panneau ouvert ou à l'édition de masse, pas à la carte.
-    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if panel.is_open() || editor.is_busy() || editor.swallow || ctrl || state.over_ui {
+    let selecting = keybindings::pressed(&keys, Action::MassSelectStart);
+    if panel.is_open() || editor.is_busy() || editor.swallow || selecting || state.over_ui {
         state.drag_last = None;
         if !mouse.pressed(MouseButton::Right) {
             *right = RightDrag::Released;
         }
         return;
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let shift = keybindings::pressed(&keys, Action::PlaceMultiple);
     let Some(tile) = state.cursor_tile else {
         return;
     };
@@ -503,8 +502,11 @@ fn place_and_remove(
     } else if !held(MouseButton::Right) {
         *right = RightDrag::Released;
     }
-    let deleting = *right == RightDrag::Delete || keys.pressed(KeyCode::KeyX);
-    if held(MouseButton::Right) || keys.pressed(KeyCode::KeyX) {
+    // Ctrl+X coupe la sélection : X ne supprime pas en même temps.
+    let delete_key = keybindings::pressed(&keys, Action::DestroyUnderCursor)
+        && !keybindings::shortcut_modifier(&keys);
+    let deleting = *right == RightDrag::Delete || delete_key;
+    if held(MouseButton::Right) || delete_key {
         if deleting {
             // Tout ce que le curseur a survolé depuis l'image précédente, même vite.
             let from = state.drag_last.unwrap_or(tile);

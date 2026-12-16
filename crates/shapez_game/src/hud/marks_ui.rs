@@ -31,7 +31,7 @@ use crate::{
     hud::wires_ui::ActiveLayer,
     i18n::{format_big_number as big_number, t, tf},
     input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
-    input::keybindings::{Action, just_pressed},
+    input::keybindings::{Action, just_pressed, shortcut_modifier},
     persistence::settings::Settings,
     render::screenshot::Exporting,
     render::shape_textures::ShapeTextures,
@@ -244,8 +244,7 @@ fn request_marker(
     other_ui: Query<&Hovered, Without<MapLabel>>,
 ) {
     let (camera, global, transform) = *camera;
-    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    let at = if !ctrl && just_pressed(&keys, Action::CreateMarker) {
+    let at = if !shortcut_modifier(&keys) && just_pressed(&keys, Action::CreateMarker) {
         world_to_tile(transform.translation.truncate())
     } else if mouse.just_pressed(MouseButton::Right)
         && zoom.is_overview()

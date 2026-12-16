@@ -6,11 +6,12 @@
 //! bleu, crayon (dialogue « CHANGER LES CONTRÔLES ») et réinitialisation, grisée tant que
 //! la touche est celle par défaut.
 //!
-//! Les actions réassignables du portage sont celles de [`keybindings::Action`]. Les
-//! touches que le portage garde fixes et qui ont leur ligne dans le JS (Entrée, Échap,
-//! Ctrl et Maj des sélections et rotations) sont affichées avec le crayon grisé, comme
-//! `back` (`builtin`) dans l'original. Les lignes du JS dont l'action n'existe pas dans le
-//! portage (ATH, IPS, info-bulle de forme…) ne sont pas affichées.
+//! Les actions réassignables du portage sont celles de [`keybindings::Action`], y compris
+//! les modificateurs (Ctrl et Maj des sélections et rotations) et les actions propres au
+//! portage (pause, vitesse, annuler…). Les raccourcis d'édition s'affichent avec leur
+//! Ctrl (« CTRL+C »). Entrée et Échap, que le portage garde fixes, sont affichées avec le
+//! crayon grisé, comme `back` (`builtin`) dans l'original. Les lignes du JS dont l'action
+//! n'existe pas dans le portage (ATH, info-bulle de forme…) ne sont pas affichées.
 
 use bevy::{
     input::{
@@ -28,7 +29,7 @@ use crate::{
     AppState,
     hud::hud_scale::ScaledNode,
     i18n::t,
-    input::keybindings::{self, Action, Category, is_assignable, key_name},
+    input::keybindings::{self, Action, Category, canonical, is_assignable, key_name},
     persistence::settings::Settings,
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
@@ -73,13 +74,14 @@ enum Section {
 }
 
 impl Section {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::General,
         Self::Game(Category::Ingame),
         Self::Game(Category::Navigation),
         Self::Game(Category::Buildings),
         Self::Game(Category::Placement),
         Self::Game(Category::MassSelect),
+        Self::Game(Category::PlacementModifiers),
     ];
 
     fn id(self) -> &'static str {
@@ -95,20 +97,15 @@ impl Section {
 enum FixedKey {
     Enter,
     Escape,
-    Shift,
-    Ctrl,
 }
 
 impl FixedKey {
-    /// Libellé de `getStringForKeyCode`. La police du jeu n'a ni « ⏎ » ni « ⇪ » (le
-    /// navigateur les prend dans une autre police) : Entrée et Maj sont écrites en
-    /// toutes lettres.
+    /// Libellé de `getStringForKeyCode`. La police du jeu n'a pas « ⏎ » (le navigateur
+    /// le prend dans une autre police) : Entrée est écrite en toutes lettres.
     fn label(self) -> String {
         match self {
             Self::Enter => t("port.keybindingsScreen.enter"),
             Self::Escape => t("global.keys.escape"),
-            Self::Shift => t("global.keys.shift"),
-            Self::Ctrl => t("global.keys.control"),
         }
     }
 }
@@ -133,29 +130,15 @@ impl Entry {
 
 /// Lignes d'une catégorie, dans l'ordre de `KEYMAPPINGS`.
 fn entries(section: Section) -> Vec<Entry> {
-    let actions = |category: Category| {
-        Action::all()
-            .filter(move |a| a.category() == category)
-            .map(Entry::Action)
-    };
     match section {
         Section::General => vec![
             Entry::Fixed("confirm", FixedKey::Enter),
             Entry::Fixed("back", FixedKey::Escape),
         ],
-        Section::Game(Category::Placement) => vec![
-            Entry::Action(Action::Pipette),
-            Entry::Action(Action::RotateWhilePlacing),
-            Entry::Fixed("rotateInverseModifier", FixedKey::Shift),
-            Entry::Action(Action::CycleBuildingVariants),
-        ],
-        Section::Game(Category::MassSelect) => vec![
-            Entry::Fixed("massSelectStart", FixedKey::Ctrl),
-            Entry::Fixed("massSelectSelectMultiple", FixedKey::Shift),
-            Entry::Action(Action::MassSelectClear),
-            Entry::Action(Action::ConfirmMassDelete),
-        ],
-        Section::Game(category) => actions(category).collect(),
+        Section::Game(category) => Action::all()
+            .filter(|a| a.category() == category)
+            .map(Entry::Action)
+            .collect(),
     }
 }
 
@@ -426,10 +409,10 @@ fn refresh(
                 ));
                 for entry in entries(section) {
                     let (key, changed) = match entry {
-                        Entry::Action(action) => match overrides.get(&action) {
-                            Some(&key) => (keybindings::key_label(key), true),
-                            None => (keybindings::key_label(action.default_key()), false),
-                        },
+                        Entry::Action(action) => {
+                            let key = overrides.get(&action).copied();
+                            (keybindings::label_with(action, key), key.is_some())
+                        }
                         Entry::Fixed(_, key) => (key.label(), false),
                     };
                     spawn_row(p, theme, entry, key, changed, (&edit, &reset));
@@ -667,8 +650,9 @@ fn on_activate(
 }
 
 /// Pendant la capture, la prochaine touche assignable devient celle de l'action et
-/// ferme le dialogue. Échap annule (bouton ANNULER du dialogue) ; Entrée et les touches
-/// que le portage garde fixes sont ignorées.
+/// ferme le dialogue (un modificateur de droite compte pour celui de gauche). Échap
+/// annule (bouton ANNULER du dialogue) ; Entrée et les touches que le portage garde
+/// fixes sont ignorées.
 fn capture_key(
     mut input: MessageReader<KeyboardInput>,
     mut capturing: ResMut<Capturing>,
@@ -695,8 +679,9 @@ fn capture_key(
             commands.entity(dialog).try_despawn();
             return;
         }
-        if is_assignable(event.key_code) {
-            set_key(&mut settings, action, event.key_code);
+        let key = canonical(event.key_code);
+        if is_assignable(key) {
+            set_key(&mut settings, action, key);
             capturing.0 = None;
             commands.entity(dialog).try_despawn();
             return;
@@ -802,7 +787,9 @@ mod tests {
                 "menuOpenStats",
                 "exportScreenshot",
                 "toggleFPSInfo",
-                "switchLayers"
+                "switchLayers",
+                "togglePause",
+                "cycleGameSpeed"
             ]
         );
         assert_eq!(
@@ -811,7 +798,8 @@ mod tests {
                 "pipette",
                 "rotateWhilePlacing",
                 "rotateInverseModifier",
-                "cycleBuildingVariants"
+                "cycleBuildingVariants",
+                "destroyUnderCursor"
             ]
         );
         assert_eq!(
@@ -819,9 +807,18 @@ mod tests {
             [
                 "massSelectStart",
                 "massSelectSelectMultiple",
+                "massSelectCopy",
+                "massSelectCut",
                 "massSelectClear",
-                "confirmMassDelete"
+                "confirmMassDelete",
+                "pasteLastBlueprint",
+                "undo",
+                "redo"
             ]
+        );
+        assert_eq!(
+            ids(Section::Game(Category::PlacementModifiers)),
+            ["placeMultiple"]
         );
         let buildings = ids(Section::Game(Category::Buildings));
         assert_eq!(buildings.first(), Some(&"belt"));
@@ -843,7 +840,8 @@ mod tests {
     }
 
     /// Le dialogue de capture prend la prochaine touche assignable, ignore Entrée et
-    /// les modificateurs, et se ferme ; Échap annule sans rien changer.
+    /// les flèches, et se ferme ; Échap annule sans rien changer. Un modificateur de
+    /// droite est enregistré comme celui de gauche.
     #[test]
     fn capture_assigns_the_next_key_and_closes_the_dialog() {
         let mut app = App::new();
@@ -869,7 +867,7 @@ mod tests {
 
         let dialog = open(&mut app);
         press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::ShiftLeft);
+        press(&mut app, KeyCode::ArrowUp);
         assert!(app.world().get_entity(dialog).is_ok());
         press(&mut app, KeyCode::KeyK);
         assert_eq!(
@@ -884,6 +882,14 @@ mod tests {
         assert_eq!(
             app.world().resource::<Settings>().keybindings["menuOpenShop"],
             "KeyK"
+        );
+        assert!(app.world().get_entity(dialog).is_err());
+
+        let dialog = open(&mut app);
+        press(&mut app, KeyCode::ControlRight);
+        assert_eq!(
+            app.world().resource::<Settings>().keybindings["menuOpenShop"],
+            "ControlLeft"
         );
         assert!(app.world().get_entity(dialog).is_err());
     }

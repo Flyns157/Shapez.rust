@@ -17,7 +17,7 @@ use crate::{
     i18n::{t, tf},
     input::camera::Zoom,
     input::editing_ui::Editor,
-    input::keybindings::{Action, label},
+    input::keybindings::{Action, base_label},
     input::placement_ui::PlacementState,
     persistence::saves::{Saves, save_now},
     persistence::settings::Settings,
@@ -83,7 +83,10 @@ enum When {
 enum KeyPart {
     LeftMouse,
     RightMouse,
+    /// Touche réglable ; pour un raccourci d'édition, sa lettre seule.
     Key(Action),
+    /// Ctrl des raccourcis d'édition (fixe).
+    Ctrl,
     Fixed(&'static str),
     /// `+` entre deux touches.
     Plus,
@@ -111,7 +114,7 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
         ("pipette", vec![K::Key(Action::Pipette)], When::NotOverview),
         (
             "selectBuildings",
-            vec![K::Fixed("CTRL"), K::Plus, K::LeftMouse],
+            vec![K::Key(Action::MassSelectStart), K::Plus, K::LeftMouse],
             When::Idle,
         ),
         ("placeBuilding", vec![K::LeftMouse], When::Placing),
@@ -122,7 +125,7 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
         ),
         (
             "pasteLastBlueprint",
-            vec![K::Fixed("CTRL"), K::Plus, K::Fixed("V")],
+            vec![K::Ctrl, K::Plus, K::Key(Action::PasteLastBlueprint)],
             When::LastBlueprint,
         ),
         (
@@ -133,12 +136,12 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
         ("clearSelection", vec![K::Fixed("ESC")], When::Selection),
         (
             "cutSelection",
-            vec![K::Fixed("CTRL"), K::Plus, K::Fixed("X")],
+            vec![K::Ctrl, K::Plus, K::Key(Action::MassSelectCut)],
             When::Selection,
         ),
         (
             "copySelection",
-            vec![K::Fixed("CTRL"), K::Plus, K::Fixed("C")],
+            vec![K::Ctrl, K::Plus, K::Key(Action::MassSelectCopy)],
             When::Selection,
         ),
         (
@@ -254,7 +257,11 @@ fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
                             }
                             KeyPart::Key(action) => {
                                 row.spawn(key_box())
-                                    .with_child((KeyText(action), key_text(label(action))));
+                                    .with_child((KeyText(action), key_text(base_label(action))));
+                            }
+                            KeyPart::Ctrl => {
+                                row.spawn(key_box())
+                                    .with_child(key_text(t("global.keys.control")));
                             }
                             KeyPart::Fixed(name) => {
                                 row.spawn(key_box()).with_child(key_text(name.to_owned()));
@@ -329,7 +336,7 @@ fn update_key_hints(
         }
     }
     for (key, mut text) in &mut keys {
-        let wanted = label(key.0);
+        let wanted = base_label(key.0);
         if text.0 != wanted {
             text.0 = wanted;
         }
