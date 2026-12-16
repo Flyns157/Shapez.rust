@@ -3,7 +3,9 @@
 Les menus du portage reproduisent ceux de shapez 1.5.7. Les captures de référence et le
 découpage du travail sont dans les fichiers du projet, `reference-ui/` (`LOTS.md`,
 `BRIEFS.md`). Ce document décrit les briques communes, dans
-`crates/shapez_game/src/ui_kit.rs` et `state.rs`.
+`crates/shapez_game/src/ui_kit/` (palette et texte dans `mod.rs`, puis `buttons.rs`,
+`dialogs.rs`, `controls.rs` et `screens.rs`) et `state.rs`. Tout s'importe depuis
+`crate::ui_kit`.
 
 ## Palette et tailles
 
