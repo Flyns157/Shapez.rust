@@ -63,6 +63,7 @@ impl Category {
 pub enum Action {
     MenuOpenShop,
     MenuOpenStats,
+    ToggleHud,
     ExportScreenshot,
     ToggleFpsInfo,
     SwitchLayers,
@@ -74,6 +75,10 @@ pub enum Action {
     MapMoveRight,
     MapMoveDown,
     MapMoveLeft,
+    MapMoveFaster,
+    CenterMap,
+    MapZoomIn,
+    MapZoomOut,
     CreateMarker,
     Building(BuildingKind),
     Pipette,
@@ -133,6 +138,7 @@ impl Action {
         [
             A::MenuOpenShop,
             A::MenuOpenStats,
+            A::ToggleHud,
             A::ExportScreenshot,
             A::ToggleFpsInfo,
             A::SwitchLayers,
@@ -142,6 +148,10 @@ impl Action {
             A::MapMoveRight,
             A::MapMoveDown,
             A::MapMoveLeft,
+            A::MapMoveFaster,
+            A::CenterMap,
+            A::MapZoomIn,
+            A::MapZoomOut,
             A::CreateMarker,
         ]
         .into_iter()
@@ -169,6 +179,7 @@ impl Action {
         match self {
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
+            Self::ToggleHud => "toggleHud",
             Self::ExportScreenshot => "exportScreenshot",
             Self::ToggleFpsInfo => "toggleFPSInfo",
             Self::SwitchLayers => "switchLayers",
@@ -178,6 +189,10 @@ impl Action {
             Self::MapMoveRight => "mapMoveRight",
             Self::MapMoveDown => "mapMoveDown",
             Self::MapMoveLeft => "mapMoveLeft",
+            Self::MapMoveFaster => "mapMoveFaster",
+            Self::CenterMap => "centerMap",
+            Self::MapZoomIn => "mapZoomIn",
+            Self::MapZoomOut => "mapZoomOut",
             Self::CreateMarker => "createMarker",
             Self::Building(kind) => kind.js_id(),
             Self::Pipette => "pipette",
@@ -206,6 +221,7 @@ impl Action {
         match self {
             Self::MenuOpenShop
             | Self::MenuOpenStats
+            | Self::ToggleHud
             | Self::ExportScreenshot
             | Self::ToggleFpsInfo
             | Self::SwitchLayers
@@ -215,6 +231,10 @@ impl Action {
             | Self::MapMoveRight
             | Self::MapMoveDown
             | Self::MapMoveLeft
+            | Self::MapMoveFaster
+            | Self::CenterMap
+            | Self::MapZoomIn
+            | Self::MapZoomOut
             | Self::CreateMarker => Category::Navigation,
             Self::Building(_) => Category::Buildings,
             Self::Pipette
@@ -280,15 +300,21 @@ impl Action {
         match self {
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
+            Self::ToggleHud => C::F2,
             Self::ExportScreenshot => C::F3,
             Self::ToggleFpsInfo => C::F4,
             Self::SwitchLayers => C::KeyE,
-            Self::TogglePause => C::Space,
+            // Espace recentre la carte, comme dans l'original.
+            Self::TogglePause => C::KeyK,
             Self::CycleGameSpeed => C::Tab,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
             Self::MapMoveDown => C::KeyS,
             Self::MapMoveLeft => C::KeyA,
+            Self::CenterMap => C::Space,
+            // `KEYCODES.Plus` (187) est la touche `=` / `+` du clavier principal.
+            Self::MapZoomIn => C::Equal,
+            Self::MapZoomOut => C::Minus,
             Self::CreateMarker => C::KeyM,
             Self::Building(kind) => match kind {
                 K::Belt | K::Wire => C::Digit1,
@@ -311,9 +337,10 @@ impl Action {
             },
             Self::Pipette => C::KeyQ,
             Self::RotateWhilePlacing => C::KeyR,
-            Self::RotateInverseModifier | Self::MassSelectSelectMultiple | Self::PlaceMultiple => {
-                C::ShiftLeft
-            }
+            Self::MapMoveFaster
+            | Self::RotateInverseModifier
+            | Self::MassSelectSelectMultiple
+            | Self::PlaceMultiple => C::ShiftLeft,
             Self::CycleBuildingVariants => C::KeyT,
             Self::DestroyUnderCursor | Self::MassSelectCut => C::KeyX,
             Self::MassSelectStart => C::ControlLeft,
@@ -530,6 +557,12 @@ pub fn just_pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
             .is_some_and(|k| keys.just_pressed(k))
 }
 
+/// Vrai si la touche physique tapée est celle de l'action (ou l'une de ses jumelles),
+/// pour les actions qui suivent la répétition du clavier (`repeated` du JS).
+pub fn is_key_of(action: Action, typed: KeyCode) -> bool {
+    any_physical(key(action), |k| k == typed) || action.fixed_alternative() == Some(typed)
+}
+
 pub fn pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
     any_physical(key(action), |k| keys.pressed(k))
         || action.fixed_alternative().is_some_and(|k| keys.pressed(k))
@@ -708,7 +741,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 12 + 23 + 15);
+        assert_eq!(seen.len(), 17 + 23 + 15);
     }
 
     #[test]

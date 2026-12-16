@@ -785,11 +785,26 @@ mod tests {
             [
                 "menuOpenShop",
                 "menuOpenStats",
+                "toggleHud",
                 "exportScreenshot",
                 "toggleFPSInfo",
                 "switchLayers",
                 "togglePause",
                 "cycleGameSpeed"
+            ]
+        );
+        assert_eq!(
+            ids(Section::Game(Category::Navigation)),
+            [
+                "mapMoveUp",
+                "mapMoveRight",
+                "mapMoveDown",
+                "mapMoveLeft",
+                "mapMoveFaster",
+                "centerMap",
+                "mapZoomIn",
+                "mapZoomOut",
+                "createMarker"
             ]
         );
         assert_eq!(

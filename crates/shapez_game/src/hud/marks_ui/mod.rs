@@ -143,6 +143,8 @@ fn spawn_panels(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         MapLabels,
+        // Dessinées sur la carte dans le JS, elles restent quand le HUD est masqué.
+        crate::hud::hud_toggle::KeepWithHiddenHud,
         Shown::default(),
         Pickable::IGNORE,
         Node {

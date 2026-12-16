@@ -171,6 +171,7 @@ fn spawn_menu(mut commands: Commands, icons: Res<PauseIcons>, settings: Res<Sett
     commands
         .spawn((
             PauseMenu,
+            crate::hud::hud_toggle::KeepWithHiddenHud,
             Name::new("Menu pause"),
             DespawnOnExit(AppState::InGame),
             GlobalZIndex(Z_INDEX),
