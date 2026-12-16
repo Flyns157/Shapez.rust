@@ -212,7 +212,6 @@ fn keyboard_pan(
 
 /// Déplacement quand le curseur touche le bord de la fenêtre (`enableMousePan`), à la
 /// vitesse du réglage `movementSpeed`, pas pendant un glisser ni sous un panneau.
-#[allow(clippy::too_many_arguments)]
 fn edge_pan(
     settings: Res<Settings>,
     time: Res<Time>,
@@ -269,7 +268,6 @@ impl LeftPress {
 
 /// Décide à l'appui du clic gauche s'il déplace la carte, et l'arrête au relâchement ou
 /// dès qu'un levier ou un émetteur de signal a pris le clic.
-#[allow(clippy::too_many_arguments)]
 fn left_drag(
     buttons: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,

@@ -442,7 +442,6 @@ fn place_building(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn place_and_remove(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -587,7 +586,6 @@ fn place_and_remove(
     state.drag_last = Some(tile);
 }
 
-#[allow(clippy::type_complexity)]
 fn update_ghost(
     mut commands: Commands,
     state: Res<PlacementState>,

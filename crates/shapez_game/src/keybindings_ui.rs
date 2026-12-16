@@ -279,7 +279,6 @@ fn hint_bg(theme: ThemeId) -> Color {
 // Construction
 
 /// Crée ou retire l'écran selon l'état et l'overlay.
-#[allow(clippy::too_many_arguments)]
 fn sync_screen(
     mut commands: Commands,
     state: Res<State<AppState>>,
@@ -385,7 +384,6 @@ fn entry_text(theme: ThemeId) -> Color {
 }
 
 /// Reconstruit la liste quand les touches changent (ou à l'arrivée des icônes claires).
-#[allow(clippy::too_many_arguments)]
 fn refresh(
     mut commands: Commands,
     settings: Res<Settings>,
@@ -625,7 +623,6 @@ fn spawn_reset_ok(commands: &mut Commands, palette: &Palette) {
     ));
 }
 
-#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     buttons: Query<&Control>,

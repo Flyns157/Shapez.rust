@@ -55,7 +55,7 @@ impl OpenPanel {
 }
 
 /// Touches F et G quand aucun panneau n'est ouvert (les entrées de la partie sont
-/// permises). Panneau ouvert, c'est [`panel_keys_open`] qui les traite.
+/// permises). Panneau ouvert, c'est `panel_keys_open` qui les traite.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PanelKeys;
 
@@ -327,7 +327,6 @@ fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn sync_shop(
     mut commands: Commands,
     open: Res<OpenPanel>,
@@ -396,7 +395,6 @@ fn sync_shop(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn build_card(
     commands: &mut Commands,
     card: Entity,
@@ -554,7 +552,6 @@ fn build_card(
 
 /// `.requirement` : forme de 40 px, épingle et « i » à droite, barre de progression
 /// dessous ; 70 px de large.
-#[allow(clippy::too_many_arguments)]
 fn spawn_requirement(
     commands: &mut Commands,
     parent: Entity,

@@ -1,7 +1,7 @@
 //! Lecture des fichiers d'assets dont le jeu a besoin tout de suite, avant que
 //! l'`AssetServer` ne tourne : traductions et polices.
 //!
-//! Sur le web, il n'y a pas de système de fichiers : [`preload`] les télécharge avec
+//! Sur le web, il n'y a pas de système de fichiers : `preload` les télécharge avec
 //! `fetch` avant de démarrer Bevy, puis [`read_asset`] les sert depuis la mémoire.
 
 use std::{io, path::Path};

@@ -308,7 +308,6 @@ pub(crate) fn visible_range(camera_pos: Vec2, half_extent: Vec2) -> (ChunkPos, C
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn sync_visible_chunks(
     mut commands: Commands,
     mut visible: ResMut<VisibleChunks>,
@@ -401,7 +400,6 @@ fn sync_visible_chunks(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn spawn_resource_icons(
     parent: &mut ChildSpawnerCommands,
     chunk: &ChunkResources,

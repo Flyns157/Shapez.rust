@@ -1085,7 +1085,6 @@ fn spawn_rename_dialog(commands: &mut Commands, palette: &Palette, name: &str) {
     ));
 }
 
-#[allow(clippy::too_many_arguments)]
 fn on_activate(
     activate: On<Activate>,
     buttons: Query<&MenuButton>,
