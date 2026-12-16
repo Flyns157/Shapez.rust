@@ -27,7 +27,7 @@ fn app() -> App {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "shapez-rs".into(),
+                    title: "Shapez.rust".into(),
                     // Web : le canevas de `web/index.html`, à la taille de la page.
                     canvas: Some("#game".into()),
                     fit_canvas_to_parent: true,

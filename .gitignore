@@ -23,7 +23,7 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# shapez-rs
+# Shapez.rust
 # Assets importés depuis res_raw/ et translations/ par `cargo xtask import-assets`.
 /assets/sprites
 /assets/sounds

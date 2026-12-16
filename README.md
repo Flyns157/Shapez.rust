@@ -1,14 +1,14 @@
-<p align="center"><img src="branding/logo.png" alt="Logo de shapez-rs" width="160"></p>
+<p align="center"><img src="branding/logo.png" alt="Logo de Shapez.rust" width="160"></p>
 
-# shapez-rs
+# Shapez.rust
 
-shapez-rs est une réécriture en Rust, avec le moteur [Bevy](https://bevy.org) 0.20, du jeu
+Shapez.rust est une réécriture en Rust, avec le moteur [Bevy](https://bevy.org) 0.20, du jeu
 d'automatisation [shapez.io](https://github.com/tobspr-games/shapez.io) (shapez 1). La
 simulation est portée depuis le code JavaScript d'origine et vérifiée contre lui. Le plan
 complet du projet est dans [`docs/plan-rust-bevy.md`](docs/plan-rust-bevy.md).
 
 > [!IMPORTANT]
-> **Projet non officiel.** shapez-rs est un projet de fan, ni affilié ni approuvé par
+> **Projet non officiel.** Shapez.rust est un projet de fan, ni affilié ni approuvé par
 > tobspr Games. Le jeu d'origine, [shapez.io](https://github.com/tobspr-games/shapez.io)
 > (shapez 1), est créé par tobspr Games et ses contributeurs ; ses
 > sprites, sons et traductions, importés par `cargo xtask import-assets`, leur
@@ -272,12 +272,24 @@ Espace, Tab, les flèches et X restent fixes.
 cargo test --workspace
 ```
 
+Les tests qui lisent les assets importés (traductions du jeu d'origine, polices Noto)
+sont marqués `#[ignore]` : sans import, ils seraient passés sans rien vérifier. Après
+`cargo xtask import-assets --fonts`, lancez-les avec :
+
+```sh
+cargo test --workspace --lib --bins --tests -- --ignored
+```
+
+Ils échouent si un fichier manque. La CI importe les assets et les lance à chaque push.
+
 Avant de proposer une modification, lancez aussi les mêmes vérifications que la CI :
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo xtask lint
 ```
+
+Le détail des outils, les hooks git et les conventions du projet sont dans
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Distribuer le jeu
 
@@ -423,7 +435,7 @@ données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
 Le bouton **Importer** du menu principal ouvre le sélecteur de fichiers du système. Il
 accepte :
 
-- une sauvegarde de shapez-rs (`.shapezsave`) : elle est vérifiée (signature, somme de
+- une sauvegarde de Shapez.rust (`.shapezsave`) : elle est vérifiée (signature, somme de
   contrôle, contenu) puis copiée dans le dossier des sauvegardes ;
 - une sauvegarde du **jeu d'origine** (`.bin`, exportée depuis shapez 1 ou copiée depuis
   son dossier de sauvegardes) : elle est décodée, vérifiée puis convertie. Sont repris
@@ -436,7 +448,7 @@ Un fichier abîmé, modifié ou d'un format inconnu est refusé avec un message,
 écrire. Les sauvegardes antérieures au format 1006 du jeu d'origine (très anciennes versions)
 doivent d'abord être ouvertes puis réexportées depuis shapez.
 
-L'icône d'export d'une sauvegarde demande le format, **shapez-rs** (`.shapezsave`) ou
+L'icône d'export d'une sauvegarde demande le format, **Shapez.rust** (`.shapezsave`) ou
 **jeu d'origine** (`.bin`, lisible par l'import de shapez 1.5), puis où enregistrer le
 fichier. La conversion se fait aussi en ligne de commande :
 
@@ -488,9 +500,25 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | `crates/shapez_sim` | Simulation déterministe à 60 ticks/s, en entiers ; génération de carte identique au JS | non |
 | `crates/shapez_save` | Sauvegardes : en-tête, état JSON compressé zstd, CRC32, migrations, dossier | non |
 | `crates/shapez_game` | Binaire Bevy : rendu, entrées, UI, autosave | oui |
-| `xtask` | Tâches de développement (`cargo xtask import-assets`) | non |
+| `xtask` | Tâches de développement : `import-assets` (assets du jeu d'origine), `dist` (archive du jeu), `web` (version web), `lint` et `install-hooks` (vérifications, voir [`CONTRIBUTING.md`](CONTRIBUTING.md)) | non |
 
-La crate `shapez_data` du plan sera ajoutée avec le jalon qui en a besoin.
+Le plan prévoyait aussi une crate `shapez_data` pour décrire bâtiments, niveaux et
+améliorations dans des fichiers de données. Elle n'a pas été créée : ces définitions
+sont écrites en Rust dans `shapez_sim` (`building.rs`, `hub_goals.rs`, `upgrades.rs`,
+`unlocks.rs`), au plus près du code JS qu'elles reprennent.
+
+Les benchmarks de la simulation sont dans `crates/shapez_sim/benches`, les scripts de
+l'[oracle JS](#oracle-js) dans `tools/js-oracle`, le logo dans `branding/` et la page de
+la version web dans `web/`.
+
+### Nom du projet
+
+Le projet s'appelle **Shapez.rust** partout où un joueur ou un lecteur le voit : titre de
+la fenêtre et de la page web, menu principal, documentation. L'identifiant technique
+`shapez-rs` reste celui des dossiers de sauvegardes et de paramètres, des archives
+produites par `cargo xtask dist` et `cargo xtask web`, et du préfixe des clés de
+stockage de la version web : le changer ferait perdre leurs sauvegardes aux joueurs
+existants. Le binaire Cargo s'appelle `shapez_game`, comme sa crate.
 
 ## Oracle JS
 
