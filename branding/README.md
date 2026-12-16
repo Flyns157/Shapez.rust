@@ -1,4 +1,4 @@
-# Logo de shapez-rs
+# Logo de Shapez.rust
 
 L'icône de shapez.io (`electron/favicon.png` du [dépôt d'origine](https://github.com/tobspr-games/shapez.io),
 GPL-3.0), dont le gris bleuté (`#8993B4`) est remplacé par l'orange de Rust

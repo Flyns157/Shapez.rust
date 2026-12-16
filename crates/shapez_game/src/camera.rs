@@ -15,7 +15,7 @@ use bevy::{
 use crate::{
     AppState,
     editing_ui::Editor,
-    keybindings::{Action, pressed},
+    keybindings::{Action, pressed, shortcut_modifier},
     placement_ui::PlacementState,
     settings::Settings,
     shop::OpenPanel,
@@ -187,20 +187,21 @@ fn keyboard_pan(
     mut camera: Single<&mut Transform, With<MainCamera>>,
 ) {
     // Ctrl+lettre est un raccourci (annuler, copier…), pas un déplacement.
-    if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+    if shortcut_modifier(&keys) {
         return;
     }
     let mut dir = Vec2::ZERO;
-    if pressed(&keys, Action::MapMoveUp) || keys.pressed(KeyCode::ArrowUp) {
+    // Les flèches doublent ces touches (`Action::fixed_alternative`).
+    if pressed(&keys, Action::MapMoveUp) {
         dir.y += 1.0;
     }
-    if pressed(&keys, Action::MapMoveDown) || keys.pressed(KeyCode::ArrowDown) {
+    if pressed(&keys, Action::MapMoveDown) {
         dir.y -= 1.0;
     }
-    if pressed(&keys, Action::MapMoveLeft) || keys.pressed(KeyCode::ArrowLeft) {
+    if pressed(&keys, Action::MapMoveLeft) {
         dir.x -= 1.0;
     }
-    if pressed(&keys, Action::MapMoveRight) || keys.pressed(KeyCode::ArrowRight) {
+    if pressed(&keys, Action::MapMoveRight) {
         dir.x += 1.0;
     }
     if dir != Vec2::ZERO {
@@ -251,7 +252,8 @@ pub struct LeftPress {
     pub building_in_hand: bool,
     /// Un plan est en main : le clic le colle (`HUDBlueprintPlacer`).
     pub blueprint_in_hand: bool,
-    /// Ctrl : le clic commence une sélection (`HUDMassSelector`).
+    /// Touche de sélection de masse (Ctrl par défaut) : le clic commence une sélection
+    /// (`HUDMassSelector`).
     pub ctrl: bool,
 }
 
@@ -290,7 +292,7 @@ fn left_drag(
             over_ui: over_node || placement.as_ref().is_some_and(|p| p.over_ui),
             building_in_hand: placement.as_ref().is_some_and(|p| p.selected.is_some()),
             blueprint_in_hand: editor.as_ref().is_some_and(|e| e.blueprint.is_some()),
-            ctrl: keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
+            ctrl: pressed(&keys, Action::MassSelectStart),
         };
         left.0 = press.pans();
     } else if !buttons.pressed(MouseButton::Left) || editor.is_some_and(|e| e.swallow) {

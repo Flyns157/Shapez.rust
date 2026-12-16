@@ -4,6 +4,21 @@
 > de ce dépôt (shapez 1.5.6, `src/js/`) et vise **Bevy 0.20** (dernière version stable
 > au 25/11/2026, 0.20.1).
 
+> [!NOTE]
+> **État au 16/12/2026.** Les jalons M0 à M10 sont livrés et le projet s'appelle
+> **Shapez.rust** (identifiant technique `shapez-rs` pour les dossiers de données et les
+> archives). Le plan est conservé tel qu'il a été écrit, sauf la §4, mise à jour. Écarts
+> principaux avec ce qui a été réalisé :
+>
+> - pas de crate `shapez_data` ni de fichiers RON dans `assets/data/` : bâtiments,
+>   niveaux et améliorations sont écrits en Rust dans `shapez_sim` ;
+> - `xtask` fournit `import-assets`, `dist`, `web`, `lint` et `install-hooks` ;
+>   `pack-atlas`, `gen-golden` et `bench-report` n'ont pas été nécessaires ;
+> - les benchmarks sont dans `crates/shapez_sim/benches`, pas dans un dossier `benches/`
+>   à la racine.
+>
+> Le [README](../README.md#organisation-du-code) décrit l'organisation actuelle du code.
+
 ---
 
 ## 0. Résumé exécutif
@@ -277,31 +292,37 @@ retenue tient en trois points.
 ## 4. Workspace Cargo
 
 ```text
-shapez-rs/
+Shapez.rust/
 ├── Cargo.toml                 # [workspace], resolver = "3", edition 2024, lints communs
 ├── LICENSE (GPL-3.0)  NOTICE  README.md
 ├── rust-toolchain.toml        # stable épinglée
-├── .cargo/config.toml         # alias xtask, linker rapide (mold/lld), opt-level deps en dev
+├── deny.toml                  # cargo deny : licences et avis de sécurité
+├── .cargo/config.toml         # alias xtask
 ├── crates/
 │   ├── shapez_core/           # géométrie de grille, Direction, Rotation, ShapeDef, Color, Item
-│   ├── shapez_data/           # types serde des définitions (bâtiments, niveaux, upgrades) + validation
-│   ├── shapez_sim/            # SimWorld, map, belts, processors, hub, wires, blueprints, commands
-│   ├── shapez_save/           # format natif versionné + import des saves JS (feature "js-import")
+│   ├── shapez_sim/            # SimWorld, map, belts, processors, hub, niveaux, upgrades, wires
+│   │   └── benches/           # criterion : tick complet
+│   ├── shapez_save/           # format natif versionné + import des sauvegardes JS (.bin)
 │   ├── shapez_render_shapes/  # rastérisation ShapeDef -> RGBA (tiny-skia), indépendante de Bevy
-│   └── shapez_game/           # binaire Bevy (plugins ci-dessus)
-├── assets/
-│   ├── data/                  # buildings.ron, levels.ron, upgrades.ron, freeplay.ron, sim.ron
-│   ├── sprites/  sounds/  fonts/
+│   └── shapez_game/           # binaire Bevy (plugins ci-dessus), traductions du port (i18n/)
+├── assets/                    # ignoré par git, rempli par `cargo xtask import-assets`
+│   ├── sprites/  sounds/  fonts/  fonts-noto/  ui/
 │   └── i18n/                  # YAML repris de translations/
+├── branding/                  # logo et icônes
+├── docs/                      # ce plan, guide du kit d'interface
 ├── tools/
 │   └── js-oracle/             # scripts Node qui exécutent le code JS d'origine pour générer des vecteurs de test
-├── xtask/                     # import-assets, pack-atlas, gen-golden, bench-report
-└── benches/                   # criterion : belts, map gen, tick complet
+├── web/                       # page de la version web
+└── xtask/                     # import-assets, dist, web, lint, install-hooks
 ```
+
+Prévu à l'origine mais non créé : une crate `shapez_data` (types serde des définitions,
+chargées depuis `assets/data/*.ron`) et les tâches `xtask pack-atlas`, `gen-golden` et
+`bench-report`.
 
 Règles :
 
-- `shapez_core`, `shapez_data`, `shapez_sim`, `shapez_save` et `shapez_render_shapes`
+- `shapez_core`, `shapez_sim`, `shapez_save` et `shapez_render_shapes`
   n'ont **aucune dépendance Bevy**. On peut ajouter `serde` et une feature `bevy_reflect`
   optionnelle si l'inspecteur en a besoin.
 - Profil dev : `[profile.dev.package."*"] opt-level = 3` pour que Bevy reste fluide en debug.

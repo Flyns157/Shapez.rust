@@ -54,3 +54,12 @@ chaque commit, `cargo xtask lint` avant chaque push. Pour passer outre une fois 
   ensemble, utiliser `#[derive(SystemParam)]`.
 - **Simulation.** `shapez_core`, `shapez_sim`, `shapez_save` et `shapez_render_shapes`
   ne dépendent pas de Bevy (la CI le vérifie) et la simulation reste déterministe.
+- **Nom.** Le projet s'appelle « Shapez.rust » dans tout ce qui est visible (fenêtre,
+  page web, menus, documentation). `shapez-rs` reste l'identifiant technique des
+  dossiers de données, du stockage web et des archives : ne pas le changer, les joueurs
+  perdraient leurs sauvegardes et leurs paramètres.
+- **Tests qui lisent les assets.** Un test qui a besoin des fichiers importés par
+  `cargo xtask import-assets` est marqué `#[ignore = "nécessite cargo xtask
+  import-assets"]` et échoue si ces fichiers manquent, plutôt que de passer sans rien
+  vérifier. La CI les lance après import : `cargo test --workspace --lib --bins --tests
+  -- --ignored`.

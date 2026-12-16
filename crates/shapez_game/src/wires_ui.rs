@@ -28,7 +28,7 @@ use crate::{
     buildings_view::{BuildingView, WIRES_OVERLAY_Z, WIRES_Z, wire_sprite_path},
     camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     editing_ui::{EditingSet, Editor},
-    keybindings::{Action, just_pressed},
+    keybindings::{Action, just_pressed, pressed},
     placement_ui::{PlacementSet, PlacementState},
     screenshot::Exporting,
     settings::Settings,
@@ -315,8 +315,8 @@ fn click_interactions(
     mut signal_edit: ResMut<SignalEdit>,
     mut sim: ResMut<Sim>,
 ) {
-    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if !mouse.just_pressed(MouseButton::Left) || panel.is_open() || editor.is_busy() || ctrl {
+    let selecting = pressed(&keys, Action::MassSelectStart);
+    if !mouse.just_pressed(MouseButton::Left) || panel.is_open() || editor.is_busy() || selecting {
         return;
     }
     let Some(tile) = placement.cursor_tile else {
