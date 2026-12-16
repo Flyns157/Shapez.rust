@@ -13,7 +13,7 @@ shapez_core.workspace = true
 shapez_sim.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-zstd = { version = "0.13", default-features = false }
+zstd = { version = "0.14", default-features = false }
 crc32fast = "1"
 # Somme de contrôle des très vieux `.bin` du jeu d'origine.
 sha1_smol = "1"
