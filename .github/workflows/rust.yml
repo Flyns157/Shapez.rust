@@ -35,7 +35,11 @@ jobs:
             - uses: actions/checkout@v4
             - uses: taiki-e/install-action@v2
               with:
-                  tool: taplo,actionlint
+                  tool: taplo
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: stable
+                  cache: false
             - name: taplo (TOML)
               run: taplo fmt --check
               env:
@@ -43,7 +47,9 @@ jobs:
             - name: yamllint (traductions, workflows)
               run: pipx run yamllint --strict .
             - name: actionlint (workflows)
-              run: actionlint -color
+              run: |
+                  go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+                  "$(go env GOPATH)/bin/actionlint" -color
 
     sim-only:
         name: crates sans Bevy
