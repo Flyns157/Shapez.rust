@@ -18,6 +18,10 @@ fn random_color_set(rng: &mut Alea, allow_uncolored: bool) -> Vec<Color> {
 }
 
 /// Forme demandée au niveau `level` (≥ 27) pour la graine de carte `seed`.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "tirages `Alea` et `clamp(level / 25)` du JS, en f64 comme l'original"
+)]
 pub fn freeplay_shape(seed: u32, level: u32) -> ShapeDef {
     // `clamp(level / 25, 2, 4)` n'est pas entier : la boucle `i < layerCount` arrondit
     // au-dessus.

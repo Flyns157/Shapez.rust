@@ -297,6 +297,10 @@ pub struct Reader {
 
 impl Reader {
     /// Débit en items par seconde (`lastThroughput`, pour l'affichage).
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "débit affiché seulement, jamais relu par la simulation"
+    )]
     pub fn throughput(&self) -> f32 {
         if self.times.len() < 2 {
             return 0.0;
@@ -1370,6 +1374,10 @@ impl Factory {
         out
     }
 
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "positions d'affichage des items, jamais relues par la simulation"
+    )]
     fn push_ejector_items(&self, ejector: &Ejector, out: &mut Vec<VisibleItem>) {
         for slot in &ejector.slots {
             let Some(item) = slot.item else {
@@ -1429,6 +1437,10 @@ fn push_path_items(
 
 /// Position d'un item à `offset` unités du début du convoyeur `b`
 /// (`transformBeltToLocalSpace`).
+#[expect(
+    clippy::float_arithmetic,
+    reason = "positions d'affichage des items, jamais relues par la simulation"
+)]
 fn position_on_belt(b: &Building, offset: u32) -> (f32, f32) {
     let local = (offset as f32 / TILE as f32).min(1.0);
     let curve = CURVED_BELT_LENGTH as f32 / TILE as f32;
@@ -1447,6 +1459,10 @@ fn position_on_belt(b: &Building, offset: u32) -> (f32, f32) {
     (b.origin.x as f32 + 0.5 + rx, b.origin.y as f32 + 0.5 + ry)
 }
 
+#[expect(
+    clippy::float_arithmetic,
+    reason = "positions d'affichage des items, jamais relues par la simulation"
+)]
 fn rotate(x: f32, y: f32, r: shapez_core::Rotation) -> (f32, f32) {
     match r {
         shapez_core::Rotation::R0 => (x, y),
