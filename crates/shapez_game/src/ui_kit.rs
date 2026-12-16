@@ -30,8 +30,8 @@ use bevy::{
 };
 
 use crate::{
-    hud_scale::{HudScale, ScaledFont, ScaledNode},
-    settings::Settings,
+    hud::hud_scale::{HudScale, ScaledFont, ScaledNode},
+    persistence::settings::Settings,
     state::MenuOverlay,
     theme::ThemeId,
 };
@@ -42,18 +42,12 @@ pub mod colors {
 
     /// `$mainBgColor`.
     pub const MAIN_BG: Color = Color::srgb_u8(0xde, 0xe1, 0xea);
-    /// `$accentColorBright`.
-    pub const ACCENT_BRIGHT: Color = Color::srgb_u8(0xe1, 0xe4, 0xed);
-    /// `$accentColorDark`.
-    pub const ACCENT_DARK: Color = Color::srgb_u8(0x7d, 0x80, 0x8a);
     /// `$colorGreenBright`.
     pub const GREEN: Color = Color::srgb_u8(0x66, 0xbb, 0x6a);
     /// `$colorBlueBright`.
     pub const BLUE: Color = Color::srgb_u8(74, 151, 223);
     /// `$colorRedBright`.
     pub const RED: Color = Color::srgb_u8(0xef, 0x50, 0x72);
-    /// `$colorOrangeBright`.
-    pub const ORANGE: Color = Color::srgb_u8(0xef, 0x9d, 0x50);
     /// `$themeColor`.
     pub const THEME: Color = Color::srgb_u8(0x39, 0x37, 0x47);
     /// `$modsColor`.
@@ -67,8 +61,6 @@ pub mod colors {
     );
     /// `$modalDialogBg` : voile derrière les dialogues.
     pub const MODAL_VEIL: Color = Color::srgba(160.0 / 255.0, 165.0 / 255.0, 180.0 / 255.0, 0.8);
-    /// `$darkModeGameBackground`.
-    pub const DARK_MODE_BG: Color = Color::srgb_u8(0x53, 0x58, 0x66);
     /// Bouton désactivé (`.styledButton` grisé).
     pub const DISABLED: Color = Color::srgb_u8(0xc8, 0xcb, 0xd3);
 }
@@ -138,10 +130,6 @@ pub fn palette(theme: ThemeId) -> &'static Palette {
 
 /// Palette courante, à demander dans un système : `ui: UiPalette`.
 #[derive(SystemParam)]
-#[expect(
-    missing_debug_implementations,
-    reason = "les SystemParam empruntent le monde et n'ont pas de Debug utile"
-)]
 pub struct UiPalette<'w> {
     settings: Res<'w, Settings>,
 }
@@ -174,11 +162,11 @@ impl Plugin for UiKitPlugin {
         app.configure_sets(
             Update,
             (
-                crate::camera::CameraSet,
-                crate::placement_ui::PlacementSet,
-                crate::editing_ui::EditingSet,
-                crate::wires_ui::WiresUiSet,
-                crate::shop::PanelKeys,
+                crate::input::camera::CameraSet,
+                crate::input::placement_ui::PlacementSet,
+                crate::input::editing_ui::EditingSet,
+                crate::hud::wires_ui::WiresUiSet,
+                crate::hud::shop::PanelKeys,
             )
                 .run_if(game_input_allowed),
         )
@@ -448,9 +436,7 @@ pub struct InGameDialog;
 
 /// Contenu de la carte d'un dialogue, sous le titre : y ajouter textes et boutons.
 #[derive(Component, Debug)]
-pub struct DialogContent {
-    pub dialog: Entity,
-}
+pub struct DialogContent;
 
 /// Rangée des boutons d'un dialogue, alignée à droite.
 #[derive(Component, Debug)]
@@ -630,7 +616,7 @@ pub fn spawn_dialog(commands: &mut Commands, palette: &Palette, spec: DialogSpec
     }
     let content = commands
         .spawn((
-            DialogContent { dialog: root },
+            DialogContent,
             Node {
                 flex_direction: FlexDirection::Column,
                 ..default()

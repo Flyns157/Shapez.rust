@@ -1,0 +1,11 @@
+//! Rendu de la carte, des bâtiments et des items, et export de la base en image.
+
+pub(crate) mod buildings_view;
+pub(crate) mod items_view;
+pub(crate) mod map_render;
+pub(crate) mod overlays;
+pub(crate) mod screenshot;
+pub(crate) mod shape_textures;
+pub(crate) mod silhouettes;
+pub(crate) mod underlays;
+pub(crate) mod vignette;

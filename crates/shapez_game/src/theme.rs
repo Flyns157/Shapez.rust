@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use shapez_core::Color as ShapeColor;
 use shapez_sim::map::MapResource;
 
-use crate::{AppState, settings::Settings};
+use crate::{AppState, persistence::settings::Settings};
 
 /// Thème choisi dans les paramètres (`THEMES`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
