@@ -65,6 +65,13 @@ port:
             waypointShapes:
                 title: Formes dans le nom des balises
                 description: "Dans le nom d'une balise, un code de forme entre accolades s'affiche comme la forme elle-même, par exemple {CuCuCuCu} usine. Un nom qui n'est qu'un code de forme s'affiche toujours comme une forme."
+            vsync:
+                title: Synchronisation verticale
+                description: "Activée : une image par rafraîchissement de l’écran, sans déchirement. Avec un écran FreeSync ou G-Sync, l’écran suit le jeu tant qu’il reste sous sa fréquence maximale. Adaptative : une image en retard s’affiche aussitôt au lieu d’attendre le rafraîchissement suivant. Désactivée : les images s’affichent dès qu’elles sont prêtes, pour la latence la plus basse, au prix d’un peu de déchirement sur un écran à fréquence fixe."
+                modes:
+                    enabled: Activée
+                    adaptive: Adaptative
+                    disabled: Désactivée
     gallery:
         title: Galerie des formes (Échap = menu)
         cutLeft: découpe gauche

@@ -67,6 +67,13 @@ port:
             waypointShapes:
                 title: Shapes in marker names
                 description: "Shape codes between braces in a marker name are drawn as the shape, for example {CuCuCuCu} factory. A name that is only a shape code is always drawn as the shape."
+            vsync:
+                title: Vertical sync
+                description: "Enabled: one frame per screen refresh, without tearing. With a FreeSync or G-Sync screen, the screen follows the game as long as it stays below its maximum refresh rate. Adaptive: a late frame is shown at once instead of waiting for the next refresh. Disabled: frames are shown as soon as they are ready, for the lowest latency, at the cost of some tearing on a fixed-rate screen."
+                modes:
+                    enabled: Enabled
+                    adaptive: Adaptive
+                    disabled: Disabled
     gallery:
         title: Shape gallery (Esc = menu)
         cutLeft: cut left

@@ -20,7 +20,7 @@ use crate::{
     i18n::{LANGUAGES, language_by_id, t, tf},
     persistence::settings::{
         AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
-        ScrollWheelSensitivity, Settings, UiScale,
+        ScrollWheelSensitivity, Settings, UiScale, Vsync,
     },
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
@@ -347,11 +347,13 @@ static SETTINGS: &[Def] = {
             toggle!(low_quality_textures),
         ),
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
+        // Réglage du portage, après ceux du jeu d'origine.
+        def("vsync", Performance, choice!(Vsync, vsync)),
     ]
 };
 
 /// Réglages absents du jeu d'origine : leurs textes sont sous `port.settings.labels`.
-const PORT_SETTINGS: &[&str] = &["mapViewZoom", "waypointShapes"];
+const PORT_SETTINGS: &[&str] = &["mapViewZoom", "waypointShapes", "vsync"];
 
 /// Texte `field` (`title`, `description`) du réglage `id`.
 fn label(id: &str, field: &str) -> String {
@@ -898,7 +900,8 @@ mod tests {
                 "lowQualityMapResources",
                 "disableTileGrid",
                 "lowQualityTextures",
-                "simplifiedBelts"
+                "simplifiedBelts",
+                "vsync"
             ]
         );
         let advanced = ids(Category::Advanced);
