@@ -1,10 +1,11 @@
-//! Édition de masse : annuler et rétablir (Ctrl+Z, Ctrl+Y), sélection au Ctrl+glisser
-//! (Maj pour ajouter), suppression (Suppr ou X), vidage des items (B), copier (Ctrl+C),
-//! couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié de `hud/parts/mass_selector.js`
-//! et `hud/parts/blueprint_placer.js`.
+//! Édition de masse : annuler et rétablir (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z), sélection au
+//! Ctrl+glisser (Maj pour ajouter), suppression (Suppr ou X), vidage des items (B),
+//! copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
+//! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
-//! Les raccourcis à lettre suivent la touche logique : Ctrl+Z annule aussi sur un
-//! clavier AZERTY.
+//! Les touches sont celles par défaut de [`crate::keybindings`], réassignables ; les
+//! raccourcis à lettre suivent la touche logique tant qu'ils ne sont pas réassignés :
+//! Ctrl+Z annule aussi sur un clavier AZERTY.
 
 use bevy::{input::keyboard::Key, prelude::*};
 use shapez_core::TilePos;
@@ -19,7 +20,10 @@ use crate::{
     buildings_view::building_sprite,
     camera::{CameraSet, TILE_SIZE, tile_to_world},
     i18n::{t, tf},
-    keybindings::{Action, just_pressed},
+    keybindings::{
+        self, Action, just_pressed, pressed, shortcut_just_pressed, shortcut_key_just_pressed,
+        shortcut_modifier,
+    },
     placement_ui::PlacementState,
     shop::OpenPanel,
     sim::Sim,
@@ -124,39 +128,20 @@ impl Plugin for EditingUiPlugin {
     }
 }
 
-fn ctrl(keys: &ButtonInput<KeyCode>) -> bool {
-    // Un raccourci tapé très vite peut relâcher Ctrl dans la même image que la lettre.
-    const CTRL: [KeyCode; 4] = [
-        KeyCode::ControlLeft,
-        KeyCode::ControlRight,
-        KeyCode::SuperLeft,
-        KeyCode::SuperRight,
-    ];
-    keys.any_pressed(CTRL) || keys.any_just_released(CTRL)
-}
-
-fn shift(keys: &ButtonInput<KeyCode>) -> bool {
-    keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
-}
-
-/// Touche logique `c` (minuscule ou majuscule) enfoncée à cette image.
-pub fn letter(keys: &ButtonInput<Key>, c: char) -> bool {
-    let lower = Key::Character(c.to_ascii_lowercase().to_string().into());
-    let upper = Key::Character(c.to_ascii_uppercase().to_string().into());
-    keys.just_pressed(lower) || keys.just_pressed(upper)
-}
-
 fn undo_keys(
     keys: Res<ButtonInput<KeyCode>>,
     letters: Res<ButtonInput<Key>>,
     mut sim: ResMut<Sim>,
     mut editor: ResMut<Editor>,
 ) {
-    if !ctrl(&keys) {
+    if !shortcut_modifier(&keys) {
         return;
     }
-    let redo = letter(&letters, 'y') || (shift(&keys) && letter(&letters, 'z'));
-    let undo = !redo && letter(&letters, 'z');
+    // Ctrl+Maj+annuler rétablit aussi, comme dans la plupart des logiciels.
+    let undo_key = shortcut_key_just_pressed(&keys, &letters, Action::Undo);
+    let redo = shortcut_key_just_pressed(&keys, &letters, Action::Redo)
+        || (undo_key && keybindings::shift_held(&keys));
+    let undo = !redo && undo_key;
     if !(undo || redo) {
         return;
     }
@@ -190,7 +175,7 @@ fn mass_select(
         return;
     };
     if mouse.just_pressed(MouseButton::Left)
-        && ctrl(&keys)
+        && pressed(&keys, Action::MassSelectStart)
         && editor.blueprint.is_none()
         && !panel.is_open()
     {
@@ -208,7 +193,7 @@ fn mass_select(
     // Relâché : la sélection remplace l'ancienne, ou s'y ajoute avec Maj.
     editor.select_start = None;
     let found = sim.buildings_in_rect(start, tile, layer.0);
-    if !shift(&keys) {
+    if !pressed(&keys, Action::MassSelectSelectMultiple) {
         editor.selection.clear();
     }
     for id in found {
@@ -241,8 +226,8 @@ fn selection_actions(
         editor.touch();
     }
 
-    let ctrl = ctrl(&keys);
-    if ctrl && letter(&letters, 'v') {
+    let ctrl = shortcut_modifier(&keys);
+    if shortcut_just_pressed(&keys, &letters, Action::PasteLastBlueprint) {
         match editor.last_blueprint.clone() {
             Some(bp) => {
                 editor.blueprint = Some(bp);
@@ -274,9 +259,10 @@ fn selection_actions(
         return;
     }
     let delete = !ctrl
-        && (just_pressed(&keys, Action::ConfirmMassDelete) || keys.just_pressed(KeyCode::KeyX));
-    let copy = ctrl && letter(&letters, 'c');
-    let cut = ctrl && letter(&letters, 'x');
+        && (just_pressed(&keys, Action::ConfirmMassDelete)
+            || just_pressed(&keys, Action::DestroyUnderCursor));
+    let copy = shortcut_just_pressed(&keys, &letters, Action::MassSelectCopy);
+    let cut = shortcut_just_pressed(&keys, &letters, Action::MassSelectCut);
     if (copy || cut) && !blueprints_unlocked(&sim) {
         editor.say(t("port.editing.blueprintsLocked"));
         return;
@@ -318,7 +304,7 @@ fn place_blueprint(
         return;
     }
     if just_pressed(&keys, Action::RotateWhilePlacing) {
-        let ccw = shift(&keys);
+        let ccw = pressed(&keys, Action::RotateInverseModifier);
         if let Some(bp) = editor.blueprint.as_mut() {
             if ccw {
                 bp.rotate_ccw();
@@ -355,8 +341,8 @@ fn flush_pending(
     mouse: Res<ButtonInput<MouseButton>>,
     mut editor: ResMut<Editor>,
 ) {
-    let held =
-        mouse.any_pressed([MouseButton::Left, MouseButton::Right]) || keys.pressed(KeyCode::KeyX);
+    let held = mouse.any_pressed([MouseButton::Left, MouseButton::Right])
+        || pressed(&keys, Action::DestroyUnderCursor);
     if !held {
         editor.swallow = false;
         if !editor.pending.is_empty() {

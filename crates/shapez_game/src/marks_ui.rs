@@ -29,7 +29,7 @@ use crate::{
     hud_scale::{HudScale, ScaledFont, ScaledNode},
     hud_ui::HUD_TEXT,
     i18n::{format_big_number as big_number, t, tf},
-    keybindings::{Action, just_pressed},
+    keybindings::{Action, just_pressed, shortcut_modifier},
     menu::{NotificationKind, Notify},
     screenshot::Exporting,
     settings::Settings,
@@ -245,8 +245,7 @@ fn request_marker(
     other_ui: Query<&Hovered, Without<MapLabel>>,
 ) {
     let (camera, global, transform) = *camera;
-    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    let at = if !ctrl && just_pressed(&keys, Action::CreateMarker) {
+    let at = if !shortcut_modifier(&keys) && just_pressed(&keys, Action::CreateMarker) {
         world_to_tile(transform.translation.truncate())
     } else if mouse.just_pressed(MouseButton::Right)
         && zoom.is_overview()

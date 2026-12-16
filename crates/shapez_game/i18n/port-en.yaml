@@ -3,16 +3,16 @@
 # A language without its own `port-<id>.yaml` falls back to this file.
 port:
     hud:
-        status: Tick <tick> - speed x<speed> - seed <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>/arrows, wheel, middle click; Tab = speed, Space = pause, Esc = menu)
+        status: Tick <tick> - speed x<speed> - seed <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>/arrows, wheel, middle click; <cycleGameSpeed> = speed, <togglePause> = pause, Esc = menu)
         goal: "<level> - deliver <shape>: <delivered> / <required>"
         goalPerSecond: "<level> - deliver <shape>: <delivered> / <required> per second"
         freeplayLevel: Free play, level <level>
         wiresLayer: "[Wires layer]"
         blueprint: "Blueprint: <count> buildings, costs <cost> blueprint shapes (stored: <stock>) - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
-        selection: "Selection: <count> buildings - <confirmMassDelete>/X = delete, <massSelectClear> = clear items, Ctrl+C = copy, Ctrl+X = cut, Esc = cancel"
-        placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variant, <pipette> = pipette, X/right click = delete)
-        wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, X/right click = delete
-        help: <pipette> = pipette, X/right click = delete, Ctrl+drag = select, Ctrl+Z/Y = undo/redo, Ctrl+V = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
+        selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
+        placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variant, <pipette> = pipette, <destroyUnderCursor>/right click = delete)
+        wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
+        help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
         fps: "FPS: <fps> (<ms> ms)"
         speed: Speed x<speed>
@@ -79,6 +79,13 @@ port:
     keybindings:
         change: Change
         reset: Reset
+        # Port actions missing from the original game's `keybindings.mappings`.
+        mappings:
+            togglePause: Pause / Resume
+            cycleGameSpeed: Change game speed
+            destroyUnderCursor: Delete under cursor (hold)
+            undo: Undo
+            redo: Redo
 
     # Sections réservées aux lots de reproduction des menus (reference-ui/LOTS.md) :
     # chaque lot remplit la sienne, sans toucher aux autres.
