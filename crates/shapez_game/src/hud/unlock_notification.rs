@@ -6,7 +6,7 @@
 //! des bâtiments débloqués (`ui/building_tutorials/<id>.png`) et bouton « NIVEAU
 //! SUIVANT ». La partie est en pause tant qu'elle est ouverte ([`PausesGame`]) et ses
 //! entrées sont coupées ([`Modal`]). Le son de déblocage vient de `audio.rs`. Les
-//! niveaux du mode libre ne font qu'une notification (`menu.rs`).
+//! niveaux du mode libre ne font qu'une notification (`hud/notifications.rs`).
 
 use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_sim::{

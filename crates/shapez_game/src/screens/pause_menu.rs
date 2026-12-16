@@ -2,7 +2,7 @@
 //! voile clair plein écran, trois grandes icônes blanches au centre (Reprendre, Options,
 //! Quitter) et trois compteurs en bas (convoyeurs, bâtiments, temps de jeu).
 //!
-//! S'affiche quand [`MenuOverlay::Pause`] ; Échap l'ouvre et le ferme (`menu.rs`), la
+//! S'affiche quand [`MenuOverlay::Pause`] ; Échap l'ouvre et le ferme (`hud/notifications.rs`), la
 //! simulation et les entrées de la partie sont arrêtées tant qu'il est ouvert. Quitter
 //! revient au menu principal : la sauvegarde de sortie est faite par `saves.rs` en
 //! quittant `AppState::InGame`.
