@@ -84,6 +84,7 @@ port:
     # chaque lot remplit la sienne, sans toucher aux autres.
     # --- L1 menu principal
     mainMenu:
+        unofficial: Unofficial fan project, not affiliated with tobspr Games
         saveFilter: shapez savegames
         importedAs: "It is named “<name>” (level <level>)."
         importConverted: "It came from the original game (.bin) and was converted to the Shapez.rust format."

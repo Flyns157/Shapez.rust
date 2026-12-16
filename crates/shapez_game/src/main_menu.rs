@@ -431,6 +431,27 @@ fn spawn_menu(
             footer_link(MenuButton::Gallery, t("port.menu.shapes"), dark),
         ],
     ));
+
+    // En bas à droite : mention discrète que le jeu n'est pas officiel.
+    let notice = if dark { Color::WHITE } else { Color::BLACK };
+    commands.spawn((
+        Pickable::IGNORE,
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.right = s.px(20.0);
+            n.bottom = s.px(17.0);
+        }),
+        ZIndex(20),
+        ChildOf(root),
+        children![text(
+            t("port.mainMenu.unofficial"),
+            font::SMALL,
+            notice.with_alpha(0.35),
+        )],
+    ));
 }
 
 /// « il y a 3 heures » (`formatSecondsToTimeAgo` de `core/utils.js`).
