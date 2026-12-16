@@ -113,6 +113,10 @@ impl ChunkResources {
     }
 
     /// `internalGeneratePatch`.
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "génération de carte du JS (`Alea`, distances en f64), à reproduire à l'identique"
+    )]
     fn generate_patch(
         &mut self,
         rng: &mut Alea,
@@ -187,6 +191,10 @@ fn shape(key: &str) -> MapResource {
 }
 
 /// Génère la couche basse du chunk (`generateLowerLayer`).
+#[expect(
+    clippy::float_arithmetic,
+    reason = "génération de carte du JS (`Alea`, distances en f64), à reproduire à l'identique"
+)]
 pub fn generate_chunk(seed: u32, pos: ChunkPos) -> ChunkResources {
     let mut chunk = ChunkResources::empty();
     let mut rng = Alea::new(&format!("{}|{}|{}", pos.x, pos.y, seed));
@@ -218,6 +226,10 @@ pub fn generate_chunk(seed: u32, pos: ChunkPos) -> ChunkResources {
     chunk
 }
 
+#[expect(
+    clippy::float_arithmetic,
+    reason = "génération de carte du JS (`Alea`, distances en f64), à reproduire à l'identique"
+)]
 fn patch_size(distance: f64) -> u32 {
     js_round(1.0 + clamp(distance / 8.0, 0.0, 4.0)).max(2.0) as u32
 }
@@ -238,6 +250,10 @@ fn generate_predefined(chunk: &mut ChunkResources, rng: &mut Alea, pos: ChunkPos
 }
 
 /// `internalGenerateShapePatch` : forme non colorée d'un gisement.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "génération de carte du JS (`Alea`, distances en f64), à reproduire à l'identique"
+)]
 fn random_patch_shape(rng: &mut Alea, distance: f64) -> ShapeDef {
     // Ordre d'insertion des clés de l'objet `weights` du JS.
     let mut weights = [
@@ -277,6 +293,10 @@ fn random_patch_shape(rng: &mut Alea, distance: f64) -> ShapeDef {
 }
 
 /// `internalGenerateRandomSubShape`.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "génération de carte du JS (`Alea`, poids en f64), à reproduire à l'identique"
+)]
 fn random_sub_shape(rng: &mut Alea, weights: &[(SubShape, f64); 4]) -> SubShape {
     let sum: f64 = weights.iter().map(|w| w.1).sum();
     let chosen = rng.next_int_range(0.0, sum - 1.0) as f64;

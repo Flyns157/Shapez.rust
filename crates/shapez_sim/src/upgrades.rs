@@ -108,6 +108,10 @@ fn improvement(tier: usize) -> u64 {
 }
 
 /// `findNiceValue`, pour les quantités.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "`findNiceValue` du JS : les paliers d'amélioration en dépendent à l'unité près"
+)]
 fn find_nice_value(num: f64) -> f64 {
     if num > 1e8 {
         return num;
@@ -142,6 +146,10 @@ fn find_nice_value(num: f64) -> f64 {
     }
 }
 
+#[expect(
+    clippy::float_arithmetic,
+    reason = "`Math.round` du JS, utilisé par `findNiceValue`"
+)]
 fn js_round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
@@ -151,6 +159,10 @@ pub(crate) fn find_nice_integer_value(num: f64) -> f64 {
     find_nice_value(num).ceil()
 }
 
+#[expect(
+    clippy::float_arithmetic,
+    reason = "croissance des paliers en f64 comme le JS (`findNiceIntegerValue`)"
+)]
 fn generate(kind: UpgradeKind) -> Vec<Tier> {
     let fixed = fixed_tiers(kind);
     let mut tiers = Vec::with_capacity(TIER_COUNT);
