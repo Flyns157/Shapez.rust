@@ -29,8 +29,9 @@ use crate::{
     hud::signal_edit::SignalEdit,
     input::camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     input::editing_ui::{EditingSet, Editor},
-    input::keybindings::{Action, just_pressed, pressed},
+    input::keybindings::{Action, just_pressed},
     input::placement_ui::{PlacementSet, PlacementState},
+    input::player_input::PlayerInput,
     persistence::settings::Settings,
     render::buildings_view::{BuildingView, WIRES_OVERLAY_Z, WIRES_Z, wire_sprite_path},
     render::screenshot::Exporting,
@@ -306,8 +307,7 @@ fn switch_layer(
 /// Clic sur un levier (`HUDLeverToggle`) ou, sur la couche wires, sur un émetteur
 /// constant (`HUDConstantSignalEdit`) : ils passent avant la pose de bâtiments.
 fn click_interactions(
-    mouse: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
+    input: PlayerInput,
     panel: Res<OpenPanel>,
     layer: Res<ActiveLayer>,
     placement: Res<PlacementState>,
@@ -315,8 +315,12 @@ fn click_interactions(
     mut signal_edit: ResMut<SignalEdit>,
     mut sim: ResMut<Sim>,
 ) {
-    let selecting = pressed(&keys, Action::MassSelectStart);
-    if !mouse.just_pressed(MouseButton::Left) || panel.is_open() || editor.is_busy() || selecting {
+    let selecting = input.pressed(Action::MassSelectStart);
+    if !input.mouse.just_pressed(MouseButton::Left)
+        || panel.is_open()
+        || editor.is_busy()
+        || selecting
+    {
         return;
     }
     let Some(tile) = placement.cursor_tile else {

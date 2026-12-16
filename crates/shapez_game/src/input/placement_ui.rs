@@ -27,6 +27,7 @@ use crate::{
     input::camera::{CameraSet, MainCamera, RightDrag, Zoom, world_to_tile},
     input::editing_ui::{EditingSet, Editor},
     input::keybindings::{self, Action, just_pressed, tk_with},
+    input::player_input::PlayerInput,
     persistence::settings::Settings,
     render::buildings_view::building_sprite,
     sim::Sim,
@@ -442,8 +443,7 @@ fn place_building(
 }
 
 fn place_and_remove(
-    mouse: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
+    input: PlayerInput,
     panel: Res<OpenPanel>,
     layer: Res<ActiveLayer>,
     settings: Res<Settings>,
@@ -464,23 +464,23 @@ fn place_and_remove(
         return;
     }
     // Les clics vont au panneau ouvert ou à l'édition de masse, pas à la carte.
-    let selecting = keybindings::pressed(&keys, Action::MassSelectStart);
+    let selecting = input.pressed(Action::MassSelectStart);
     if panel.is_open() || editor.is_busy() || editor.swallow || selecting || state.over_ui {
         state.drag_last = None;
-        if !mouse.pressed(MouseButton::Right) {
+        if !input.mouse.pressed(MouseButton::Right) {
             *right = RightDrag::Released;
         }
         return;
     }
-    let shift = keybindings::pressed(&keys, Action::PlaceMultiple);
+    let shift = input.pressed(Action::PlaceMultiple);
     let Some(tile) = state.cursor_tile else {
         return;
     };
 
     // `just_pressed` compte aussi : un clic très bref peut commencer et finir dans la
     // même image, auquel cas `pressed` est déjà faux.
-    let held = |b: MouseButton| mouse.pressed(b) || mouse.just_pressed(b);
-    if mouse.just_pressed(MouseButton::Right) {
+    let held = |b: MouseButton| input.mouse.pressed(b) || input.mouse.just_pressed(b);
+    if input.mouse.just_pressed(MouseButton::Right) {
         let on_building = sim.buildings.at_layer(tile, layer.0).is_some();
         *right = if state.selected.is_some() {
             if settings.clear_cursor_on_delete_while_placing || !on_building {
@@ -503,8 +503,7 @@ fn place_and_remove(
         *right = RightDrag::Released;
     }
     // Ctrl+X coupe la sélection : X ne supprime pas en même temps.
-    let delete_key = keybindings::pressed(&keys, Action::DestroyUnderCursor)
-        && !keybindings::shortcut_modifier(&keys);
+    let delete_key = input.pressed(Action::DestroyUnderCursor) && !input.shortcut_modifier();
     let deleting = *right == RightDrag::Delete || delete_key;
     if held(MouseButton::Right) || delete_key {
         if deleting {
@@ -537,7 +536,7 @@ fn place_and_remove(
     }
     let Some(last) = state
         .drag_last
-        .filter(|_| !mouse.just_pressed(MouseButton::Left))
+        .filter(|_| !input.mouse.just_pressed(MouseButton::Left))
     else {
         if let Some(p) = state.placement_at(&sim, tile) {
             place_building(&mut sim, &mut editor, &mut state, &settings, shift, p);

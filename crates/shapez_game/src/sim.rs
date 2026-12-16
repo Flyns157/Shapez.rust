@@ -165,10 +165,9 @@ fn sandbox(world: &mut SimWorld) {
     for def in shapez_sim::hub_goals::LEVELS {
         world.hub.grant_reward(def.reward);
     }
-    let shape = world.registry.intern(
-        shapez_core::ShapeDef::from_short_key(shapez_sim::editing::BLUEPRINT_SHAPE)
-            .expect("forme de plan valide"),
-    );
+    let shape = world
+        .registry
+        .intern(shapez_sim::editing::blueprint_shape());
     world.hub.add_stored(shape, 1_000_000);
 }
 

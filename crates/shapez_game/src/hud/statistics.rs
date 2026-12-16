@@ -210,8 +210,9 @@ pub fn format_rate(value: f64) -> String {
 }
 
 /// Ordre du JS : formes épinglées d'abord ; puis, triées, par nombre décroissant ;
-/// à égalité ou sans tri, par code court décroissant (`b.localeCompare(a)`).
-pub fn sort_entries(entries: &mut [(String, u64, bool)], sorted: bool) {
+/// à égalité ou sans tri, par code court décroissant (`b.localeCompare(a)`). Le
+/// dernier champ accompagne l'entrée sans compter dans l'ordre.
+pub fn sort_entries<T>(entries: &mut [(String, u64, bool, T)], sorted: bool) {
     entries.sort_by(|a, b| {
         b.2.cmp(&a.2).then_with(|| {
             if !sorted || a.1 == b.1 {
@@ -621,18 +622,22 @@ fn entries(sim: &Sim, view: &StatsView) -> Vec<(ShapeId, bool)> {
         DataSource::Stored => hub.stored_shapes().iter().map(|(&k, &v)| (k, v)).collect(),
         source => hub.analytics.current_counts(source).into_iter().collect(),
     };
-    let mut keyed: Vec<(String, u64, bool)> = counts
+    let mut keyed: Vec<(String, u64, bool, ShapeId)> = counts
         .iter()
-        .map(|&(id, n)| (sim.registry.get(id).short_key(), n, sim.marks.is_pinned(id)))
+        .map(|&(id, n)| {
+            (
+                sim.registry.get(id).short_key(),
+                n,
+                sim.marks.is_pinned(id),
+                id,
+            )
+        })
         .collect();
     sort_entries(&mut keyed, view.sorted);
     keyed
         .into_iter()
         .take(MAX_ENTRIES)
-        .map(|(key, _, pinned)| {
-            let def = shapez_core::ShapeDef::from_short_key(&key).expect("code court valide");
-            (sim.registry.find(&def).expect("forme connue"), pinned)
-        })
+        .map(|(_, _, pinned, id)| (id, pinned))
         .collect()
 }
 
@@ -912,10 +917,10 @@ mod tests {
     #[test]
     fn pinned_first_then_count_then_key() {
         let mut e = vec![
-            ("A".to_string(), 5, false),
-            ("B".to_string(), 9, false),
-            ("C".to_string(), 1, true),
-            ("D".to_string(), 5, false),
+            ("A".to_string(), 5, false, ()),
+            ("B".to_string(), 9, false, ()),
+            ("C".to_string(), 1, true, ()),
+            ("D".to_string(), 5, false, ()),
         ];
         sort_entries(&mut e, true);
         let keys: Vec<_> = e.iter().map(|x| x.0.as_str()).collect();

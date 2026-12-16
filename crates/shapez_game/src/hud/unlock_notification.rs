@@ -286,138 +286,10 @@ pub fn spawn_window(
             ScaledNode::new(|n, s| n.padding = UiRect::all(s.px(30.0))),
         ))
         .id();
-    // Titre et sous-titre : `SuperHeading` en capitales, 40 px ; « TERMINÉ » en vert.
-    commands.spawn((
-        ChildOf(dialog),
-        Arrival::Drop(-50.0),
-        UiTransform::from_translation(Val2::new(Val::ZERO, Val::Vh(-50.0))),
-        Text::new(upper(level_title(done.level))),
-        TextColor(Color::WHITE),
-        TextFont::default(),
-        ScaledFont(40.0),
-    ));
-    commands.spawn((
-        ChildOf(dialog),
-        Arrival::Drop(-60.0),
-        UiTransform::from_translation(Val2::new(Val::ZERO, Val::Vh(-60.0))),
-        Text::new(upper(t("ingame.levelCompleteNotification.completed"))),
-        TextColor(colors::GREEN),
-        TextFont::default(),
-        ScaledFont(font::PLAIN),
-        ScaledNode::new(|n, s| n.margin = UiRect::new(Val::ZERO, Val::ZERO, s.px(5.0), s.px(20.0))),
-    ));
-    // Contenu : description de la récompense et images.
-    let contents = commands
-        .spawn((
-            ChildOf(dialog),
-            Arrival::Slide,
-            UiTransform::from_translation(Val2::new(Val::Vw(-100.0), Val::ZERO)),
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            ScaledNode::new(|n, s| {
-                n.width = s.px(400.0);
-                n.row_gap = s.px(10.0);
-            }),
-        ))
-        .id();
-    let desc = commands
-        .spawn((
-            ChildOf(contents),
-            Text::default(),
-            TextColor(DESC_COLOR),
-            TextFont::default(),
-            ScaledFont(font::PLAIN),
-            Node {
-                align_self: AlignSelf::Stretch,
-                ..default()
-            },
-            ScaledNode::new(|n, s| n.margin = UiRect::bottom(s.px(15.0))),
-        ))
-        .id();
-    let key = format!("storyRewards.{}.desc", reward_id(done.reward));
-    for (run, strong) in strong_runs(&key) {
-        commands.spawn((
-            ChildOf(desc),
-            TextSpan::new(run),
-            TextColor(if strong { Color::WHITE } else { DESC_COLOR }),
-            TextFont::default(),
-            ScaledFont(font::PLAIN),
-        ));
-    }
-    let images = commands
-        .spawn((
-            ChildOf(contents),
-            Node::default(),
-            ScaledNode::new(|n, s| n.column_gap = s.px(10.0)),
-        ))
-        .id();
-    for name in reward_images(done.reward) {
-        commands.spawn((
-            ChildOf(images),
-            ImageNode::new(assets.load(format!("ui/building_tutorials/{name}.png"))),
-            Node::default(),
-            ScaledNode::new(|n, s| {
-                n.width = s.px(200.0);
-                n.height = s.px(200.0);
-                n.border_radius = BorderRadius::all(s.px(RADIUS));
-            }),
-            BoxShadow::new(
-                Color::srgba(0.0, 0.0, 0.0, 0.15),
-                px(2),
-                px(3),
-                px(0),
-                px(0),
-            ),
-        ));
-    }
-    // « NIVEAU SUIVANT » : verrouillé 1,5 s quand les astuces sont actives, avec un
-    // voile qui se retire de gauche à droite.
-    let button = commands
-        .spawn((
-            ChildOf(dialog),
-            styled_button(
-                ButtonStyle::Blue,
-                t("ingame.levelCompleteNotification.buttonNextLevel"),
-                font::BUTTON,
-            ),
-            NextLevelButton {
-                unlocked: !offer_hints,
-            },
-            DialogKey(KeyCode::Enter),
-        ))
-        .insert((
-            ScaledNode::new(|n, s| {
-                n.padding = UiRect::axes(s.px(10.0), s.px(3.0));
-                n.border_radius = BorderRadius::all(s.px(0.8 * RADIUS));
-                n.margin = UiRect::top(s.px(30.0));
-            }),
-            Node {
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                overflow: Overflow::clip(),
-                ..default()
-            },
-        ))
-        .id();
-    if offer_hints {
-        commands.spawn((
-            ChildOf(button),
-            ButtonShade,
-            Node {
-                position_type: PositionType::Absolute,
-                left: percent(0),
-                right: percent(0),
-                top: percent(0),
-                bottom: percent(0),
-                ..default()
-            },
-            BackgroundColor(Color::srgba_u8(0, 10, 20, 204)),
-            Pickable::IGNORE,
-        ));
-    }
+    spawn_titles(commands, done.level, dialog);
+    spawn_reward(commands, assets, done.reward, dialog);
+    spawn_next_button(commands, offer_hints, dialog);
+
     root
 }
 
@@ -603,6 +475,151 @@ fn on_hint_button(
             Screen::Keybindings.open(*state.get(), &mut next, &mut overlay);
         }
         HintButton::Ok => {}
+    }
+}
+
+/// Titre du niveau et « TERMINÉ », qui tombent du haut.
+fn spawn_titles(commands: &mut Commands, level: u32, dialog: Entity) {
+    // Titre et sous-titre : `SuperHeading` en capitales, 40 px ; « TERMINÉ » en vert.
+    commands.spawn((
+        ChildOf(dialog),
+        Arrival::Drop(-50.0),
+        UiTransform::from_translation(Val2::new(Val::ZERO, Val::Vh(-50.0))),
+        Text::new(upper(level_title(level))),
+        TextColor(Color::WHITE),
+        TextFont::default(),
+        ScaledFont(40.0),
+    ));
+    commands.spawn((
+        ChildOf(dialog),
+        Arrival::Drop(-60.0),
+        UiTransform::from_translation(Val2::new(Val::ZERO, Val::Vh(-60.0))),
+        Text::new(upper(t("ingame.levelCompleteNotification.completed"))),
+        TextColor(colors::GREEN),
+        TextFont::default(),
+        ScaledFont(font::PLAIN),
+        ScaledNode::new(|n, s| n.margin = UiRect::new(Val::ZERO, Val::ZERO, s.px(5.0), s.px(20.0))),
+    ));
+}
+
+/// Description de la récompense et images des bâtiments débloqués, qui glissent de
+/// la gauche.
+fn spawn_reward(commands: &mut Commands, assets: &AssetServer, reward: Reward, dialog: Entity) {
+    // Contenu : description de la récompense et images.
+    let contents = commands
+        .spawn((
+            ChildOf(dialog),
+            Arrival::Slide,
+            UiTransform::from_translation(Val2::new(Val::Vw(-100.0), Val::ZERO)),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.width = s.px(400.0);
+                n.row_gap = s.px(10.0);
+            }),
+        ))
+        .id();
+    let desc = commands
+        .spawn((
+            ChildOf(contents),
+            Text::default(),
+            TextColor(DESC_COLOR),
+            TextFont::default(),
+            ScaledFont(font::PLAIN),
+            Node {
+                align_self: AlignSelf::Stretch,
+                ..default()
+            },
+            ScaledNode::new(|n, s| n.margin = UiRect::bottom(s.px(15.0))),
+        ))
+        .id();
+    let key = format!("storyRewards.{}.desc", reward_id(reward));
+    for (run, strong) in strong_runs(&key) {
+        commands.spawn((
+            ChildOf(desc),
+            TextSpan::new(run),
+            TextColor(if strong { Color::WHITE } else { DESC_COLOR }),
+            TextFont::default(),
+            ScaledFont(font::PLAIN),
+        ));
+    }
+    let images = commands
+        .spawn((
+            ChildOf(contents),
+            Node::default(),
+            ScaledNode::new(|n, s| n.column_gap = s.px(10.0)),
+        ))
+        .id();
+    for name in reward_images(reward) {
+        commands.spawn((
+            ChildOf(images),
+            ImageNode::new(assets.load(format!("ui/building_tutorials/{name}.png"))),
+            Node::default(),
+            ScaledNode::new(|n, s| {
+                n.width = s.px(200.0);
+                n.height = s.px(200.0);
+                n.border_radius = BorderRadius::all(s.px(RADIUS));
+            }),
+            BoxShadow::new(
+                Color::srgba(0.0, 0.0, 0.0, 0.15),
+                px(2),
+                px(3),
+                px(0),
+                px(0),
+            ),
+        ));
+    }
+}
+
+/// Bouton « NIVEAU SUIVANT ».
+fn spawn_next_button(commands: &mut Commands, offer_hints: bool, dialog: Entity) {
+    // « NIVEAU SUIVANT » : verrouillé 1,5 s quand les astuces sont actives, avec un
+    // voile qui se retire de gauche à droite.
+    let button = commands
+        .spawn((
+            ChildOf(dialog),
+            styled_button(
+                ButtonStyle::Blue,
+                t("ingame.levelCompleteNotification.buttonNextLevel"),
+                font::BUTTON,
+            ),
+            NextLevelButton {
+                unlocked: !offer_hints,
+            },
+            DialogKey(KeyCode::Enter),
+        ))
+        .insert((
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::axes(s.px(10.0), s.px(3.0));
+                n.border_radius = BorderRadius::all(s.px(0.8 * RADIUS));
+                n.margin = UiRect::top(s.px(30.0));
+            }),
+            Node {
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+        ))
+        .id();
+    if offer_hints {
+        commands.spawn((
+            ChildOf(button),
+            ButtonShade,
+            Node {
+                position_type: PositionType::Absolute,
+                left: percent(0),
+                right: percent(0),
+                top: percent(0),
+                bottom: percent(0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba_u8(0, 10, 20, 204)),
+            Pickable::IGNORE,
+        ));
     }
 }
 

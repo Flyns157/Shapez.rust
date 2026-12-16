@@ -147,6 +147,13 @@ impl ShapeDef {
         self.len == 0
     }
 
+    /// Lit un code court écrit dans le code (tables du jeu, forme des plans) : il est
+    /// valide par construction, une erreur est un bug et fait paniquer.
+    pub fn from_const_key(key: &'static str) -> Self {
+        Self::from_short_key(key)
+            .unwrap_or_else(|e| panic!("code court constant invalide {key:?} : {e:?}"))
+    }
+
     /// Lit un code court en appliquant les règles de `isValidShortKeyInternal`.
     pub fn from_short_key(key: &str) -> Result<Self, ParseShapeError> {
         let parts: Vec<&str> = key.split(':').collect();
