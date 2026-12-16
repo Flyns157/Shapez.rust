@@ -13,7 +13,11 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    input::camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+    input::{
+        camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+        keybindings::{Action, just_pressed},
+    },
+    screens::keybindings_ui::capturing_key,
     theme::ThemeId,
 };
 
@@ -304,7 +308,17 @@ impl Plugin for SettingsPlugin {
         app.insert_resource(self.settings.clone())
             .insert_resource(SettingsPath(self.path.clone()))
             .insert_resource(LaunchLanguage(self.settings.language.clone()))
-            .add_systems(Update, (save_settings, apply_fullscreen));
+            .add_systems(
+                Update,
+                (
+                    save_settings,
+                    (
+                        toggle_fullscreen.run_if(not(capturing_key)),
+                        apply_fullscreen,
+                    )
+                        .chain(),
+                ),
+            );
     }
 }
 
@@ -317,6 +331,18 @@ fn save_settings(settings: Res<Settings>, path: Res<SettingsPath>) {
         && let Err(e) = settings.save(path)
     {
         warn!("paramètres non enregistrés ({}) : {e}", path.display());
+    }
+}
+
+/// La touche du plein écran (F11 par défaut, réassignable) bascule le réglage
+/// « Plein écran », partout, menus compris ; [`apply_fullscreen`] suit. Elle attend
+/// pendant que l'écran des contrôles capture une touche, qui peut être celle-ci.
+pub(crate) fn toggle_fullscreen(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    mut settings: ResMut<Settings>,
+) {
+    if keys.is_some_and(|keys| just_pressed(&keys, Action::ToggleFullscreen)) {
+        settings.fullscreen = !settings.fullscreen;
     }
 }
 
@@ -334,6 +360,28 @@ fn apply_fullscreen(settings: Res<Settings>, mut window: Single<&mut Window, Wit
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F11 bascule le réglage dans les deux sens.
+    #[test]
+    fn fullscreen_key_toggles_the_setting() {
+        let mut app = App::new();
+        app.insert_resource(Settings::default())
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, toggle_fullscreen);
+        let press = |app: &mut App| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.clear();
+            keys.release(KeyCode::F11);
+            keys.press(KeyCode::F11);
+            app.update();
+        };
+        app.update();
+        assert!(!app.world().resource::<Settings>().fullscreen);
+        press(&mut app);
+        assert!(app.world().resource::<Settings>().fullscreen);
+        press(&mut app);
+        assert!(!app.world().resource::<Settings>().fullscreen);
+    }
 
     #[test]
     fn settings_round_trip_and_fill_missing_fields() {
