@@ -15,4 +15,5 @@ pub(crate) mod signal_edit;
 pub(crate) mod statistics;
 pub(crate) mod toolbar_ui;
 pub(crate) mod unlock_notification;
+pub(crate) mod wire_info;
 pub(crate) mod wires_ui;
