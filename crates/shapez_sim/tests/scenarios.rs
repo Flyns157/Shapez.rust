@@ -584,3 +584,38 @@ fn buying_a_miner_upgrade_speeds_up_extraction() {
     // ×1,5 : 0,6 forme/s.
     assert_eq!(delivered(&world, "CuCuCuCu") - first, 60);
 }
+
+/// Utilisation des machines : un extracteur relié au hub travaille sans arrêt ; sans
+/// sortie, il s'arrête dès sa première extraction. Un équilibreur sans entrée ne fait
+/// rien, et un hub n'a pas de mesure.
+#[test]
+fn machine_utilization_follows_work_and_blocking() {
+    let (seed, x, y) = find_row_resource(4, is_full_circle);
+    let mut world = miner_line_to_hub(seed, x, y);
+    let miner = world.buildings.at(TilePos::new(x, y)).unwrap();
+    place(
+        &mut world,
+        BuildingKind::Balancer,
+        Variant::Default,
+        0,
+        10,
+        Rotation::R0,
+    );
+    let balancer = world.buildings.at(TilePos::new(0, 10)).unwrap();
+    world.advance(20 * SECOND);
+    let percent = |world: &SimWorld, id| world.factory.utilization(id).unwrap().percent();
+    assert_eq!(percent(&world, miner), 100);
+    assert_eq!(percent(&world, balancer), 0);
+    let hub = world.buildings.at(TilePos::new(0, 0)).unwrap();
+    assert!(world.factory.utilization(hub).is_none());
+
+    // Sans le convoyeur de sortie, l'extracteur reste bloqué.
+    world
+        .apply(SimCommand::Remove {
+            tile: TilePos::new(x - 1, y),
+            layer: shapez_sim::building::Layer::Regular,
+        })
+        .unwrap();
+    world.advance(10 * SECOND);
+    assert_eq!(percent(&world, miner), 0);
+}

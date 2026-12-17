@@ -6,7 +6,7 @@ use shapez_core::Item;
 
 use crate::{map::MapResource, placement::BuildingId, units::TICK};
 
-use super::{CHAIN_BUFFER_SIZE, Factory, TickContext};
+use super::{CHAIN_BUFFER_SIZE, Factory, TickContext, Utilization};
 
 /// Cache `cachedChainedMiner` : `Unknown` correspond au `null` du JS, `None` à `false`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -24,6 +24,9 @@ pub struct Miner {
     pub(super) chain_buffer: VecDeque<Item>,
     pub(super) mined: Option<Item>,
     pub(super) chain: ChainCache,
+    /// Mesure d'affichage, non sauvegardée : elle repart de zéro au chargement.
+    #[serde(skip)]
+    pub(super) utilization: Utilization,
 }
 
 impl Factory {
@@ -35,6 +38,13 @@ impl Factory {
             if reset {
                 self.miners[id].chain = ChainCache::Unknown;
             }
+            // Extraction en cours tant que sa durée n'est pas écoulée ; le temps passé
+            // au-delà, sortie bloquée (ou ressource absente), est perdu.
+            let since = ctx.now.saturating_sub(self.miners[id].last_mining_time);
+            let miner = &mut self.miners[id];
+            miner
+                .utilization
+                .record(TICK.saturating_sub(since.saturating_sub(duration)));
             if self.miners[id].mined.is_none() {
                 let Some(origin) = ctx.buildings.get(id).map(|b| b.origin) else {
                     continue;

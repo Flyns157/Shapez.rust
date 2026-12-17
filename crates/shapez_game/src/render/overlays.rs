@@ -1,12 +1,18 @@
 //! Informations dessinées par-dessus certains bâtiments de la couche normale : valeur
 //! d'un afficheur (`systems/display.js`), contenu d'un stockage (`systems/storage.js`),
 //! débit d'un lecteur et témoins « non relié » / « désactivé » des filtres et du
-//! peintre quadruple (`systems/item_processor_overlays.js`), et objectif du hub
-//! (`systems/hub.js`).
+//! peintre quadruple (`systems/item_processor_overlays.js`), objectif du hub
+//! (`systems/hub.js`), et, avec le réglage `machineUtilization` (repris d'un mod),
+//! pourcentage d'utilisation des machines.
 
 use std::collections::HashMap;
 
-use bevy::{prelude::*, sprite::Anchor};
+use bevy::{
+    asset::RenderAssetUsages,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    sprite::Anchor,
+};
 use shapez_core::{Color as ShapeColor, Item};
 use shapez_sim::{
     building::{Building, BuildingKind, Variant},
@@ -20,6 +26,7 @@ use crate::{
     i18n::{decimal, format_big_number, reward_name, t, tf},
     input::camera::{TILE_SIZE, Zoom, tile_to_world},
     input::placement_ui::PlacementSet,
+    persistence::settings::Settings,
     render::shape_textures::ShapeTextures,
     sim::Sim,
 };
@@ -37,6 +44,8 @@ enum Look {
     Label(String, [u8; 3], f32, Align, bool),
     /// Forme à un diamètre donné, en unités monde.
     Shape(Item, f32),
+    /// Pastille blanche aux bords arrondis, de cette taille en unités monde.
+    Pill(Vec2),
 }
 
 /// Alignement horizontal d'un [`Look::Label`] (`textAlign` du canvas JS).
@@ -111,8 +120,53 @@ fn px(v: f32) -> f32 {
     v / 32.0 * TILE_SIZE
 }
 
+/// Couleur du pourcentage d'utilisation : rouge à 0 %, vert à 100 %.
+fn utilization_color(percent: u8) -> [u8; 3] {
+    const IDLE: [f32; 3] = [214.0, 48.0, 64.0];
+    const BUSY: [f32; 3] = [52.0, 164.0, 74.0];
+    let t = f32::from(percent.min(100)) / 100.0;
+    std::array::from_fn(|k| (IDLE[k] + (BUSY[k] - IDLE[k]) * t).round() as u8)
+}
+
+/// Étiquette d'utilisation d'une machine : une pastille blanche au bas du bâtiment.
+fn utilization_parts(
+    id: BuildingId,
+    building: &Building,
+    percent: u8,
+    out: &mut HashMap<(BuildingId, u8), Part>,
+) {
+    let (_, (_, h)) = building.bounds();
+    let pos = center_of(building) - Vec2::new(0.0, h as f32 * TILE_SIZE / 2.0 - px(4.0));
+    let part = |look, z| Part {
+        look,
+        pos,
+        z,
+        pulse: false,
+    };
+    out.insert(
+        (id, UTILIZATION_KEY),
+        part(Look::Pill(Vec2::new(px(30.0), px(13.0))), OVERLAY_Z + 0.3),
+    );
+    out.insert(
+        (id, UTILIZATION_KEY + 1),
+        part(
+            Look::Label(
+                format!("{percent}%"),
+                utilization_color(percent),
+                px(9.0),
+                Align::Center,
+                true,
+            ),
+            OVERLAY_Z + 0.4,
+        ),
+    );
+}
+
+/// Clés des éléments d'utilisation, après celles des autres overlays d'un bâtiment.
+const UTILIZATION_KEY: u8 = 10;
+
 /// Éléments voulus pour chaque bâtiment.
-fn wanted_parts(sim: &Sim) -> HashMap<(BuildingId, u8), Part> {
+fn wanted_parts(sim: &Sim, utilization: bool) -> HashMap<(BuildingId, u8), Part> {
     let mut out = HashMap::new();
     let part = |look, pos, z| Part {
         look,
@@ -121,6 +175,9 @@ fn wanted_parts(sim: &Sim) -> HashMap<(BuildingId, u8), Part> {
         pulse: false,
     };
     for (id, building) in sim.buildings.iter() {
+        if utilization && let Some(u) = sim.factory.utilization(id) {
+            utilization_parts(id, building, u.percent(), &mut out);
+        }
         let origin = tile_to_world(
             building.origin.x as f32 + 0.5,
             building.origin.y as f32 + 0.5,
@@ -363,10 +420,12 @@ fn sync_overlays(
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
+    mut pill: Local<Option<Handle<Image>>>,
     alive: Query<(), With<OverlayPart>>,
 ) {
-    let mut wanted = wanted_parts(&sim);
+    let mut wanted = wanted_parts(&sim, settings.machine_utilization);
     shown.retain(|key, (entity, part)| {
         // Parties supprimées en quittant la partie : à recréer au retour.
         if !alive.contains(*entity) {
@@ -422,6 +481,14 @@ fn sync_overlays(
                     transform,
                 ))
             }
+            Look::Pill(size) => commands.spawn((
+                Sprite {
+                    image: pill.get_or_insert_with(|| images.add(pill_image())).clone(),
+                    custom_size: Some(*size),
+                    ..default()
+                },
+                transform,
+            )),
             Look::Image(path, size) => commands.spawn((
                 Sprite {
                     image: assets.load(*path),
@@ -471,6 +538,38 @@ fn sync_overlays(
         let id = entity.id();
         shown.insert(key, (id, part));
     }
+}
+
+/// Image de [`Look::Pill`] : rectangle blanc aux extrémités arrondies, bordé d'un
+/// liseré gris clair, lissé sur un pixel.
+fn pill_image() -> Image {
+    const W: usize = 120;
+    const H: usize = 52;
+    const BORDER: f32 = 3.0;
+    let radius = H as f32 / 2.0;
+    let mut data = Vec::with_capacity(W * H * 4);
+    for y in 0..H {
+        for x in 0..W {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            // Distance au bord de la pastille (négative à l'intérieur).
+            let cx = px.clamp(radius, W as f32 - radius);
+            let d = Vec2::new(px - cx, py - radius).length() - radius;
+            let alpha = (0.5 - d).clamp(0.0, 1.0);
+            let shade = if d > -BORDER { 214 } else { 255 };
+            data.extend_from_slice(&[shade, shade, shade, (alpha * 255.0).round() as u8]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: W as u32,
+            height: H as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
 fn hide_in_overview(zoom: Res<Zoom>, mut parts: Query<&mut Visibility, With<OverlayPart>>) {
