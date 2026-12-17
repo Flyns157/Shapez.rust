@@ -192,7 +192,6 @@ fn keyboard_pan(
         return;
     }
     let mut dir = Vec2::ZERO;
-    // Les flèches doublent ces touches (`Action::fixed_alternative`).
     if pressed(&keys, Action::MapMoveUp) {
         dir.y += 1.0;
     }

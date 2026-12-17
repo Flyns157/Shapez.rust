@@ -9,6 +9,7 @@
 
 use bevy::{
     prelude::*,
+    ui::Checked,
     ui_widgets::{
         Activate, ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb, ValueChange,
     },
@@ -20,7 +21,7 @@ use crate::{
     i18n::{LANGUAGES, language_by_id, t, tf},
     persistence::settings::{
         AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
-        ScrollWheelSensitivity, Settings, UiScale,
+        ScrollWheelSensitivity, Settings, UiScale, Vsync,
     },
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
@@ -41,7 +42,7 @@ impl Plugin for SettingsUiPlugin {
             .add_systems(Update, sync_screen)
             .add_systems(
                 Update,
-                (back_on_escape, rebuild, update_percentages)
+                (back_on_escape, rebuild, update_percentages, update_toggles)
                     .chain()
                     .after(sync_screen)
                     .run_if(Screen::Settings.shown()),
@@ -347,11 +348,13 @@ static SETTINGS: &[Def] = {
             toggle!(low_quality_textures),
         ),
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
+        // Réglage du portage, après ceux du jeu d'origine.
+        def("vsync", Performance, choice!(Vsync, vsync)),
     ]
 };
 
 /// Réglages absents du jeu d'origine : leurs textes sont sous `port.settings.labels`.
-const PORT_SETTINGS: &[&str] = &["mapViewZoom", "waypointShapes"];
+const PORT_SETTINGS: &[&str] = &["mapViewZoom", "waypointShapes", "vsync"];
 
 /// Texte `field` (`title`, `description`) du réglage `id`.
 fn label(id: &str, field: &str) -> String {
@@ -741,6 +744,29 @@ fn update_percentages(settings: Res<Settings>, mut texts: Query<(&PercentText, &
     }
 }
 
+/// Les interrupteurs suivent les réglages changés hors de l'écran (F11 pour le plein
+/// écran).
+fn update_toggles(
+    settings: Res<Settings>,
+    toggles: Query<(Entity, &Widget, Has<Checked>)>,
+    mut commands: Commands,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    for (entity, &Widget(index), checked) in &toggles {
+        if let Kind::Toggle { get, .. } = SETTINGS[index].kind
+            && get(&settings) != checked
+        {
+            if checked {
+                commands.entity(entity).remove::<Checked>();
+            } else {
+                commands.entity(entity).insert(Checked);
+            }
+        }
+    }
+}
+
 fn on_toggle(
     change: On<ValueChange<bool>>,
     widgets: Query<&Widget>,
@@ -898,7 +924,8 @@ mod tests {
                 "lowQualityMapResources",
                 "disableTileGrid",
                 "lowQualityTextures",
-                "simplifiedBelts"
+                "simplifiedBelts",
+                "vsync"
             ]
         );
         let advanced = ids(Category::Advanced);

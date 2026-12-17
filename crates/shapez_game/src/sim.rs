@@ -44,7 +44,41 @@ impl TickBudget {
         self.remainder %= rate;
         u32::try_from(ticks).unwrap_or(u32::MAX)
     }
+
+    /// Ticks de jeu dus depuis le dernier tick exécuté, en fraction : le reliquat, plus
+    /// la part déjà écoulée du pas fixe en cours (`overstep`, de 0 à 1).
+    pub fn pending(&self, rate: u32, speed: u32, overstep: f64) -> f64 {
+        let due = overstep * f64::from(TICKS_PER_SECOND) * f64::from(speed);
+        (self.remainder as f64 + due) / f64::from(rate.max(1))
+    }
 }
+
+/// Retard du rendu sur la simulation, en ticks entiers : le plus grand
+/// [`TickBudget::pending`] possible, arrondi au-dessus. Le rendu montre le monde à
+/// `tick - retard + pending`, toujours entre deux états déjà calculés.
+pub fn render_delay(rate: u32, speed: u32) -> u32 {
+    let rate = rate.max(1);
+    let per_step = TICKS_PER_SECOND * speed;
+    if per_step == 0 {
+        return 0;
+    }
+    // Le reliquat est un multiple de pgcd(per_step, rate), au plus rate - pgcd.
+    let (mut a, mut b) = (per_step, rate);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    (rate - a + per_step).div_ceil(rate)
+}
+
+/// Instant du monde que montre le rendu, en ticks (fractionnaires) : un peu en retard
+/// sur le dernier tick, pour interpoler entre deux états calculés. En pause, c'est le
+/// dernier tick.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct DisplayTick(pub f64);
+
+/// [`DisplayTick`] est à jour après ce set.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DisplayTickSet;
 
 /// Fréquence du pas fixe pour le réglage.
 pub fn fixed_hz(rate: RefreshRate) -> u32 {
@@ -109,7 +143,14 @@ impl Plugin for SimPlugin {
                     .run_if(in_state(AppState::InGame))
                     .run_if(crate::state::no_overlay),
             )
+            .init_resource::<DisplayTick>()
             .add_systems(Update, apply_refresh_rate)
+            .add_systems(
+                Update,
+                update_display_tick
+                    .in_set(DisplayTickSet)
+                    .run_if(in_state(AppState::InGame)),
+            )
             .add_systems(
                 Update,
                 forward_events
@@ -126,6 +167,27 @@ fn apply_refresh_rate(settings: Option<Res<Settings>>, mut fixed: ResMut<Time<Fi
     if fixed.timestep() != wanted {
         fixed.set_timestep(wanted);
     }
+}
+
+fn update_display_tick(
+    sim: Res<Sim>,
+    speed: Res<GameSpeed>,
+    settings: Option<Res<Settings>>,
+    budget: Res<TickBudget>,
+    fixed: Res<Time<Fixed>>,
+    overlay: Option<Res<crate::state::MenuOverlay>>,
+    pausing: Query<(), With<crate::state::PausesGame>>,
+    mut display: ResMut<DisplayTick>,
+) {
+    let tick = sim.tick_count() as f64;
+    let running = speed.0 > 0 && crate::state::no_overlay(overlay, pausing);
+    display.0 = if running {
+        let rate = fixed_hz(settings.map(|s| s.refresh_rate).unwrap_or_default());
+        let pending = budget.pending(rate, speed.0, fixed.overstep_fraction_f64());
+        tick - f64::from(render_delay(rate, speed.0)) + pending
+    } else {
+        tick
+    };
 }
 
 fn start_world(mut commands: Commands, mut next: ResMut<NextGame>, mut budget: ResMut<TickBudget>) {
@@ -259,6 +321,32 @@ mod tests {
         app.update();
         let step = app.world().resource::<Time<Fixed>>().timestep();
         assert!((step.as_secs_f64() - 1.0 / 120.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn display_tick_stays_between_computed_ticks() {
+        use crate::persistence::settings::EnumChoice;
+        for &rate in RefreshRate::ALL {
+            for speed in 1..=4 {
+                let hz = fixed_hz(rate);
+                let delay = f64::from(render_delay(hz, speed));
+                let mut budget = TickBudget::default();
+                let mut tick = 0_u64;
+                let mut last = f64::MIN;
+                for _ in 0..(2 * hz) {
+                    tick += u64::from(budget.step(hz, speed));
+                    for i in 0..10 {
+                        let overstep = f64::from(i) / 10.0;
+                        let shown = tick as f64 - delay + budget.pending(hz, speed, overstep);
+                        // Jamais au-delà du dernier tick, jamais plus d'un pas en arrière
+                        // de lui, et toujours croissant : pas de saccade ni de recul.
+                        assert!(shown <= tick as f64 + 1e-9, "{rate:?} ×{speed}");
+                        assert!(shown >= last - 1e-9, "{rate:?} ×{speed}");
+                        last = shown;
+                    }
+                }
+            }
+        }
     }
 
     #[test]

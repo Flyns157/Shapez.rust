@@ -8,12 +8,16 @@ use std::{
 
 use bevy::{
     prelude::*,
-    window::{MonitorSelection, PrimaryWindow, WindowMode},
+    window::{MonitorSelection, PresentMode, PrimaryWindow, WindowMode},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    input::camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+    input::{
+        camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+        keybindings::{Action, just_pressed},
+    },
+    screens::keybindings_ui::capturing_key,
     theme::ThemeId,
 };
 
@@ -46,6 +50,9 @@ pub struct Settings {
     /// « Waypoint shapes » ; absente du jeu d'origine.
     pub waypoint_shapes: bool,
     pub refresh_rate: RefreshRate,
+    /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
+    /// chargeait pour le JS).
+    pub vsync: Vsync,
     pub low_quality_map_resources: bool,
     pub disable_tile_grid: bool,
     pub low_quality_textures: bool,
@@ -88,6 +95,7 @@ impl Default for Settings {
             compact_building_info: false,
             waypoint_shapes: false,
             refresh_rate: RefreshRate::Hz60,
+            vsync: Vsync::Enabled,
             low_quality_map_resources: false,
             disable_tile_grid: false,
             low_quality_textures: false,
@@ -241,6 +249,47 @@ enum_setting! {
     }
 }
 
+/// Synchronisation verticale de l'affichage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vsync {
+    /// Une image par rafraîchissement de l'écran (`Fifo`, le défaut de Bevy). Avec un
+    /// écran FreeSync ou G-Sync, l'écran suit le jeu tant qu'il reste sous sa fréquence
+    /// maximale.
+    #[default]
+    Enabled,
+    /// Comme `Enabled`, mais une image en retard s'affiche tout de suite au lieu
+    /// d'attendre le rafraîchissement suivant (`FifoRelaxed` quand le pilote le permet).
+    Adaptive,
+    /// Aucune attente : le jeu affiche ses images dès qu'elles sont prêtes, l'écran à
+    /// fréquence variable les suit (`Immediate`, sinon `Mailbox`).
+    Disabled,
+}
+
+impl Vsync {
+    pub fn present_mode(self) -> PresentMode {
+        match self {
+            Self::Enabled => PresentMode::Fifo,
+            Self::Adaptive => PresentMode::AutoVsync,
+            Self::Disabled => PresentMode::AutoNoVsync,
+        }
+    }
+}
+
+impl EnumChoice for Vsync {
+    const ALL: &'static [Self] = &[Self::Enabled, Self::Adaptive, Self::Disabled];
+    fn id(self) -> &'static str {
+        match self {
+            Self::Enabled => "enabled",
+            Self::Adaptive => "adaptive",
+            Self::Disabled => "disabled",
+        }
+    }
+    fn label(self) -> String {
+        crate::i18n::t(&format!("port.settings.labels.vsync.modes.{}", self.id()))
+    }
+}
+
 enum_setting! {
     /// `autosaveInterval` : secondes entre deux sauvegardes, 0 = désactivé.
     AutosaveInterval, "autosaveInterval.intervals", default TwoMinutes {
@@ -304,7 +353,18 @@ impl Plugin for SettingsPlugin {
         app.insert_resource(self.settings.clone())
             .insert_resource(SettingsPath(self.path.clone()))
             .insert_resource(LaunchLanguage(self.settings.language.clone()))
-            .add_systems(Update, (save_settings, apply_fullscreen));
+            .add_systems(
+                Update,
+                (
+                    save_settings,
+                    (
+                        toggle_fullscreen.run_if(not(capturing_key)),
+                        apply_fullscreen,
+                    )
+                        .chain(),
+                    apply_vsync,
+                ),
+            );
     }
 }
 
@@ -320,6 +380,18 @@ fn save_settings(settings: Res<Settings>, path: Res<SettingsPath>) {
     }
 }
 
+/// La touche du plein écran (F11 par défaut, réassignable) bascule le réglage
+/// « Plein écran », partout, menus compris ; [`apply_fullscreen`] suit. Elle attend
+/// pendant que l'écran des contrôles capture une touche, qui peut être celle-ci.
+pub(crate) fn toggle_fullscreen(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    mut settings: ResMut<Settings>,
+) {
+    if keys.is_some_and(|keys| just_pressed(&keys, Action::ToggleFullscreen)) {
+        settings.fullscreen = !settings.fullscreen;
+    }
+}
+
 fn apply_fullscreen(settings: Res<Settings>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
     let wanted = if settings.fullscreen {
         WindowMode::BorderlessFullscreen(MonitorSelection::Current)
@@ -331,9 +403,39 @@ fn apply_fullscreen(settings: Res<Settings>, mut window: Single<&mut Window, Wit
     }
 }
 
+/// Applique la synchronisation verticale sans relancer le jeu.
+fn apply_vsync(settings: Res<Settings>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    let wanted = settings.vsync.present_mode();
+    if window.present_mode != wanted {
+        window.present_mode = wanted;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F11 bascule le réglage dans les deux sens.
+    #[test]
+    fn fullscreen_key_toggles_the_setting() {
+        let mut app = App::new();
+        app.insert_resource(Settings::default())
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, toggle_fullscreen);
+        let press = |app: &mut App| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.clear();
+            keys.release(KeyCode::F11);
+            keys.press(KeyCode::F11);
+            app.update();
+        };
+        app.update();
+        assert!(!app.world().resource::<Settings>().fullscreen);
+        press(&mut app);
+        assert!(app.world().resource::<Settings>().fullscreen);
+        press(&mut app);
+        assert!(!app.world().resource::<Settings>().fullscreen);
+    }
 
     #[test]
     fn settings_round_trip_and_fill_missing_fields() {
@@ -349,6 +451,7 @@ mod tests {
             keybindings: BTreeMap::from([("pipette".into(), "KeyH".into())]),
             ui_scale: UiScale::Huge,
             refresh_rate: RefreshRate::Hz120,
+            vsync: Vsync::Disabled,
             autosave_interval: AutosaveInterval::Disabled,
             movement_speed: MovementSpeed::ExtremelyFast,
             vignette: false,
@@ -378,6 +481,7 @@ mod tests {
             "{text}"
         );
         assert!(text.contains(r#""refreshRate":"60""#), "{text}");
+        assert!(text.contains(r#""vsync":"enabled""#), "{text}");
 
         std::fs::write(&path, "pas du json").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
