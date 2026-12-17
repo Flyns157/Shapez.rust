@@ -314,6 +314,11 @@ static SETTINGS: &[Def] = {
         ),
         def("waypointShapes", UserInterface, toggle!(waypoint_shapes)),
         def(
+            "machineUtilization",
+            UserInterface,
+            toggle!(machine_utilization),
+        ),
+        def(
             "disableCutDeleteWarnings",
             Advanced,
             toggle!(disable_cut_delete_warnings),
@@ -354,7 +359,12 @@ static SETTINGS: &[Def] = {
 };
 
 /// Réglages absents du jeu d'origine : leurs textes sont sous `port.settings.labels`.
-const PORT_SETTINGS: &[&str] = &["mapViewZoom", "waypointShapes", "vsync"];
+const PORT_SETTINGS: &[&str] = &[
+    "mapViewZoom",
+    "waypointShapes",
+    "machineUtilization",
+    "vsync",
+];
 
 /// Texte `field` (`title`, `description`) du réglage `id`.
 fn label(id: &str, field: &str) -> String {
@@ -914,7 +924,8 @@ mod tests {
                 "theme",
                 "vignette",
                 "compactBuildingInfo",
-                "waypointShapes"
+                "waypointShapes",
+                "machineUtilization"
             ]
         );
         assert_eq!(

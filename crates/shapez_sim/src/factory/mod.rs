@@ -28,7 +28,7 @@ use crate::{
     hub_goals::HubGoals,
     map::Map,
     placement::{BuildingId, Buildings, SimEvent},
-    units::{SECOND, TILE, Upgrades},
+    units::{SECOND, TICK, TILE, Upgrades},
     wires::Wiring,
 };
 
@@ -47,6 +47,38 @@ pub const STORAGE_CAPACITY: u32 = 5000;
 const FILTER_QUEUE: usize = 2;
 /// `readerAnalyzeIntervalSeconds`.
 const READER_WINDOW: u64 = 10 * SECOND;
+/// Durée sur laquelle [`Utilization`] mesure l'activité d'une machine.
+pub const UTILIZATION_WINDOW: u64 = 2 * SECOND;
+
+/// Utilisation d'une machine : part du temps passé à travailler (une charge en cours
+/// de traitement, une extraction en cours) sur les [`UTILIZATION_WINDOW`] dernières
+/// unités de temps. Une machine qui attend ses entrées, ou dont la sortie est
+/// bloquée, ne travaille pas. Absent du jeu d'origine (repris d'un mod), sans effet
+/// sur la simulation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Utilization {
+    busy: u64,
+    elapsed: u64,
+    percent: u8,
+}
+
+impl Utilization {
+    /// Note un tick, dont `busy` unités de temps de travail (au plus [`TICK`]).
+    pub(crate) fn record(&mut self, busy: u64) {
+        self.busy += busy.min(TICK);
+        self.elapsed += TICK;
+        if self.elapsed >= UTILIZATION_WINDOW {
+            self.percent = ((self.busy * 100 + self.elapsed / 2) / self.elapsed).min(100) as u8;
+            self.busy = 0;
+            self.elapsed = 0;
+        }
+    }
+
+    /// Pourcentage mesuré sur la dernière fenêtre complète, de 0 à 100.
+    pub fn percent(&self) -> u8 {
+        self.percent
+    }
+}
 
 /// Où un slot d'éjection livre ses items (cache recalculé quand le voisinage change).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -367,6 +399,7 @@ impl Factory {
                             chain_buffer: VecDeque::new(),
                             mined: None,
                             chain: ChainCache::Unknown,
+                            utilization: Utilization::default(),
                         },
                     );
                     self.miners_dirty |= chainable;
@@ -707,6 +740,22 @@ impl Factory {
 
     pub fn processor(&self, id: BuildingId) -> Option<&Processor> {
         self.receivers.processors.get(id)
+    }
+
+    /// Utilisation d'une machine (voir [`Utilization`]) : processeurs qui transforment
+    /// ou répartissent des items, et extracteurs. `None` pour les autres bâtiments.
+    pub fn utilization(&self, id: BuildingId) -> Option<Utilization> {
+        if let Some(miner) = self.miners.get(id) {
+            return Some(miner.utilization);
+        }
+        let p = self.receivers.processors.get(id)?;
+        let tracked = !matches!(
+            p.kind,
+            crate::units::ProcessorKind::Hub
+                | crate::units::ProcessorKind::Trash
+                | crate::units::ProcessorKind::Reader
+        );
+        tracked.then_some(p.utilization)
     }
 
     pub fn storage(&self, id: BuildingId) -> Option<&Storage> {

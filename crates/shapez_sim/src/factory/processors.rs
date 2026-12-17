@@ -11,7 +11,7 @@ use crate::{
     wires::{Wiring, is_truthy},
 };
 
-use super::{Factory, MAX_QUEUED_CHARGES, TickContext};
+use super::{Factory, MAX_QUEUED_CHARGES, TickContext, Utilization};
 
 /// Item produit par une charge, avec sa contrainte de sortie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -49,6 +49,9 @@ pub struct Processor {
     pub(super) bonus_time: i64,
     pub(super) queued: Vec<OutItem>,
     pub(super) next_output_slot: usize,
+    /// Mesure d'affichage, non sauvegardée : elle repart de zéro au chargement.
+    #[serde(skip)]
+    pub(super) utilization: Utilization,
 }
 
 impl Processor {
@@ -62,6 +65,7 @@ impl Processor {
             bonus_time: 0,
             queued: Vec::new(),
             next_output_slot: 0,
+            utilization: Utilization::default(),
         }
     }
 
@@ -283,6 +287,9 @@ impl Factory {
         // Champs distincts de `self` : pas besoin de copier les identifiants (une
         // allocation par tick, vue au profilage).
         for (id, p) in self.receivers.processors.iter_mut() {
+            // Une charge en cours de traitement : la machine travaille.
+            let busy = p.charges.front().map_or(0, |c| c.remaining.max(0) as u64);
+            p.utilization.record(busy);
             if let Some(charge) = p.charges.front_mut() {
                 if charge.remaining > 0 {
                     charge.remaining -= TICK as i64;

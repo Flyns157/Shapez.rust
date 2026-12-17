@@ -49,6 +49,9 @@ pub struct Settings {
     /// Formes dans les noms de balises (`{CuCuCuCu} usine`), option reprise du mod
     /// « Waypoint shapes » ; absente du jeu d'origine.
     pub waypoint_shapes: bool,
+    /// Pourcentage d'utilisation sous chaque machine, repris d'un mod ; absent du jeu
+    /// d'origine.
+    pub machine_utilization: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -94,6 +97,7 @@ impl Default for Settings {
             vignette: true,
             compact_building_info: false,
             waypoint_shapes: false,
+            machine_utilization: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
