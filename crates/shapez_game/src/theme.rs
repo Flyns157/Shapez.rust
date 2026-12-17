@@ -57,6 +57,10 @@ pub struct Theme {
     pub color_blind_tile: Color,
     /// Texte du HUD sur la carte (le CSS du JS : clair en sombre, foncé en clair).
     pub hud_text: Color,
+    /// `map.wires.previewColor` : fond de l'aperçu de la couche wires.
+    pub wires_preview: Color,
+    /// `map.wires.highlightColor` : réseau survolé sur la couche wires.
+    pub wires_highlight: Color,
 }
 
 impl Theme {
@@ -85,6 +89,8 @@ pub const DARK: Theme = Theme {
     overview_belt: [0x90, 0x96, 0xa3],
     color_blind_tile: Color::srgba(1.0, 1.0, 1.0, 0.5),
     hud_text: Color::WHITE,
+    wires_preview: Color::srgba(97.0 / 255.0, 161.0 / 255.0, 152.0 / 255.0, 0.5),
+    wires_highlight: Color::srgba(0.0, 0.0, 1.0, 0.5),
 };
 
 pub const LIGHT: Theme = Theme {
@@ -101,6 +107,8 @@ pub const LIGHT: Theme = Theme {
     overview_belt: [0x77, 0x77, 0x77],
     color_blind_tile: Color::srgba(50.0 / 255.0, 50.0 / 255.0, 50.0 / 255.0, 0.4),
     hud_text: Color::srgb_u8(0x39, 0x3c, 0x45),
+    wires_preview: Color::srgba(97.0 / 255.0, 161.0 / 255.0, 152.0 / 255.0, 0.4),
+    wires_highlight: Color::srgb_u8(72, 137, 255),
 };
 
 /// Thème actif ; change avec les paramètres.

@@ -35,7 +35,7 @@ use crate::{
     input::keybindings::{self, Action, just_pressed, tk_with},
     input::player_input::PlayerInput,
     persistence::settings::Settings,
-    render::buildings_view::building_sprite,
+    render::buildings_view::{blueprint_sprite_path, building_sprite},
     sim::Sim,
     theme::ThemedText,
 };
@@ -119,6 +119,9 @@ pub struct PlacementState {
     pub rotation: Rotation,
     /// Tuile sous le curseur.
     pub cursor_tile: Option<TilePos>,
+    /// Position du curseur dans le monde : le fantôme la suit sans se caler sur la
+    /// grille.
+    pub cursor_world: Option<Vec2>,
     /// Dernière tuile posée pendant un glisser.
     drag_last: Option<TilePos>,
     /// Le curseur survole la barre des bâtiments : la carte ignore les clics.
@@ -292,12 +295,12 @@ impl PlacementState {
     }
 
     /// Le planificateur est-il actif (`isDirectionLockActive`) ?
-    fn direction_lock_active(&self, keys: &ButtonInput<KeyCode>) -> bool {
+    pub(crate) fn direction_lock_active(&self, keys: &ButtonInput<KeyCode>) -> bool {
         self.selected.is_some_and(has_direction_lock)
             && keybindings::pressed(keys, Action::LockBeltDirection)
     }
 
-    fn placement_at(&self, sim: &Sim, tile: TilePos) -> Option<Placement> {
+    pub(crate) fn placement_at(&self, sim: &Sim, tile: TilePos) -> Option<Placement> {
         let kind = self.selected?;
         let variant = current_variant(kind, self.variant_index, sim);
         let mut p = Placement::new(kind, tile, self.rotation).with_variant(variant);
@@ -394,6 +397,9 @@ fn pipette_on_empty_tile(
 #[derive(Component, Debug)]
 struct Ghost;
 
+/// Profondeur du fantôme de placement, au-dessus des bâtiments et de la couche wires.
+pub const GHOST_Z: f32 = 50.0;
+
 #[derive(Component, Debug)]
 struct ToolbarText;
 
@@ -437,13 +443,13 @@ fn track_cursor(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
 ) {
     let (camera, global) = *camera;
-    state.cursor_tile = window
+    state.cursor_world = window
         .cursor_position()
-        .and_then(|c| camera.viewport_to_world_2d(global, c).ok())
-        .map(|w| {
-            let t = world_to_tile(w).floor();
-            TilePos::new(t.x as i32, t.y as i32)
-        });
+        .and_then(|c| camera.viewport_to_world_2d(global, c).ok());
+    state.cursor_tile = state.cursor_world.map(|w| {
+        let t = world_to_tile(w).floor();
+        TilePos::new(t.x as i32, t.y as i32)
+    });
 }
 
 fn selection_keys(
@@ -982,32 +988,37 @@ fn draw_direction_lock(
     }
 }
 
+/// Fantôme du bâtiment en main (`drawRegularPlacement`) : son sprite de plan
+/// (`getBlueprintSprite`) suit le curseur sans se caler sur la grille, la tuile visée
+/// étant marquée à part (voir [`crate::render::placement_preview`]). Rien en vue
+/// d'ensemble, où l'on ne pose pas.
 fn update_ghost(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     state: Res<PlacementState>,
     sim: Res<Sim>,
+    zoom: Res<Zoom>,
     assets: Res<AssetServer>,
     mut ghost: Query<(Entity, &mut Sprite, &mut Transform), With<Ghost>>,
 ) {
     // Le planificateur remplace le fantôme par son tracé.
     let placement = state
         .cursor_tile
-        .filter(|_| !state.direction_lock_active(&keys))
+        .filter(|_| !state.direction_lock_active(&keys) && !zoom.is_overview())
         .and_then(|t| state.placement_at(&sim, t));
-    let Some(p) = placement else {
+    let (Some(p), Some(cursor)) = (placement, state.cursor_world) else {
         for (entity, ..) in &ghost {
             commands.entity(entity).despawn();
         }
         return;
     };
     let building = p.building();
-    let (mut sprite, transform) = building_sprite(&building, &assets, 50.0);
-    sprite.color = if sim.buildings.can_place(&p).is_ok() {
-        Color::WHITE.with_alpha(0.6)
-    } else {
-        Color::srgba(1.0, 0.3, 0.3, 0.6)
-    };
+    let (mut sprite, mut transform) = building_sprite(&building, &assets, GHOST_Z);
+    sprite.image = assets.load(blueprint_sprite_path(&building));
+    // `origin = worldPos / tileSize - (0.5, 0.5)` : la tuile d'origine est centrée sur
+    // le curseur, quelle que soit la rotation.
+    let origin_center = tile_to_world(p.origin.x as f32 + 0.5, p.origin.y as f32 + 0.5);
+    transform.translation += (cursor - origin_center).extend(0.0);
     match ghost.single_mut() {
         Ok((_, mut s, mut t)) => {
             *s = sprite;

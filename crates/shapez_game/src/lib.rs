@@ -120,6 +120,8 @@ impl Plugin for GamePlugin {
             render::vignette::VignettePlugin,
             hud::statistics::StatisticsPlugin,
             hud::shape_viewer::ShapeViewerPlugin,
+            render::placement_preview::PlacementPreviewPlugin,
+            hud::wire_info::WireInfoPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.

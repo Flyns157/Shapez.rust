@@ -166,6 +166,16 @@ pub fn sprite_path(kind: BuildingKind, variant: Variant, rotation_variant: u8) -
     format!("sprites/buildings/{name}.png")
 }
 
+/// Sprite de plan d'un bâtiment (`getBlueprintSprite`) : la version bleue de
+/// `sprites/blueprints`, sauf pour les câbles qui gardent leur sprite.
+pub fn blueprint_sprite_path(building: &Building) -> String {
+    let path = sprite_path(building.kind, building.variant, building.rotation_variant);
+    match path.strip_prefix("sprites/buildings/") {
+        Some(name) => format!("sprites/blueprints/{name}"),
+        None => path,
+    }
+}
+
 fn variant_suffix(variant: Variant) -> Option<&'static str> {
     Some(match variant {
         Variant::Default | Variant::Tier2 | Variant::Second => return None,

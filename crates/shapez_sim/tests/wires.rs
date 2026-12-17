@@ -189,3 +189,44 @@ fn hub_emits_the_goal_shape_on_its_left_pin() {
     assert_eq!(wire_at(&world, -3, 0), WireState::Value(Some(goal)));
     assert_eq!(wire_at(&world, -3, 1), WireState::Value(Some(goal)));
 }
+
+#[test]
+fn entity_networks_follow_wires_and_the_pins_of_the_hovered_tile() {
+    let mut world = lever_not_circuit();
+    world.tick();
+    world.tick();
+    let networks = |world: &SimWorld, x: i32, y: i32| {
+        let tile = TilePos::new(x, y);
+        let id = world
+            .buildings
+            .at_layer(tile, Layer::Wires)
+            .expect("bâtiment");
+        let building = world.buildings.get(id).unwrap();
+        world.wiring.entity_networks(id, building, tile).map(|n| {
+            n.iter()
+                .map(|n| (n.wires.clone(), n.value))
+                .collect::<Vec<_>>()
+        })
+    };
+    let input = world
+        .buildings
+        .at_layer(TilePos::new(0, 1), Layer::Wires)
+        .unwrap();
+    let output = world
+        .buildings
+        .at_layer(TilePos::new(0, -1), Layer::Wires)
+        .unwrap();
+    // Le câble d'entrée : un réseau, celui du levier (faux).
+    assert_eq!(
+        networks(&world, 0, 1),
+        Some(vec![(vec![input], Some(Item::Bool(false)))])
+    );
+    // La porte : les réseaux de ses deux pins, posés sur sa tuile.
+    let gate = networks(&world, 0, 0).expect("la porte a des pins");
+    assert_eq!(gate.len(), 2);
+    assert!(gate.iter().any(|(w, _)| w == &vec![input]));
+    assert!(
+        gate.iter()
+            .any(|(w, v)| w == &vec![output] && *v == Some(Item::Bool(true)))
+    );
+}

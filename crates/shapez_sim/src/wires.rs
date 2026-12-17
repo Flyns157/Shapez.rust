@@ -202,6 +202,60 @@ impl Wiring {
         }
     }
 
+    /// Réseau d'un câble (`WireComponent.linkedNetwork`).
+    pub fn wire_network(&self, id: BuildingId) -> Option<&Network> {
+        let &n = self.wire_network.get(id)?;
+        self.networks.get(n as usize)
+    }
+
+    /// Réseaux reliés à un bâtiment de la couche wires sur une de ses tuiles
+    /// (`GameLogic.getEntityWireNetworks`) : celui d'un câble, ceux d'un tunnel, ceux
+    /// des pins posés sur `tile`. `None` si rien ne peut s'y brancher ; un réseau
+    /// n'apparaît qu'une fois.
+    pub fn entity_networks(
+        &self,
+        id: BuildingId,
+        building: &Building,
+        tile: TilePos,
+    ) -> Option<Vec<&Network>> {
+        let mut can_connect = false;
+        let mut found: Vec<NetworkId> = Vec::new();
+        let mut add = |n: NetworkId| {
+            if !found.contains(&n) {
+                found.push(n);
+            }
+        };
+        match building.kind {
+            BuildingKind::Wire => {
+                can_connect = true;
+                if let Some(&n) = self.wire_network.get(id) {
+                    add(n);
+                }
+            }
+            BuildingKind::WireTunnel => {
+                can_connect = true;
+                for &n in self.tunnel_networks.get(id).into_iter().flatten() {
+                    add(n);
+                }
+            }
+            _ => {}
+        }
+        for (k, pin) in building.world_pins().iter().enumerate() {
+            if pin.pos != tile {
+                continue;
+            }
+            can_connect = true;
+            if let Some(n) = self
+                .pin_networks
+                .get(id)
+                .and_then(|p| p.get(k).copied().flatten())
+            {
+                add(n);
+            }
+        }
+        can_connect.then(|| found.iter().map(|&n| &self.networks[n as usize]).collect())
+    }
+
     /// Réseaux traversant un tunnel de câbles.
     pub fn tunnel_networks(&self, id: BuildingId) -> impl Iterator<Item = &Network> {
         self.tunnel_networks
