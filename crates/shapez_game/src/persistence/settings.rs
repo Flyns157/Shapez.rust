@@ -260,6 +260,8 @@ pub enum Vsync {
     Enabled,
     /// Comme `Enabled`, mais une image en retard s'affiche tout de suite au lieu
     /// d'attendre le rafraîchissement suivant (`FifoRelaxed` quand le pilote le permet).
+    /// Le limiteur de `frame_limit.rs` plafonne les images à la fréquence de l'écran,
+    /// car certains pilotes ne le font pas dans ce mode.
     Adaptive,
     /// Aucune attente : le jeu affiche ses images dès qu'elles sont prêtes, l'écran à
     /// fréquence variable les suit (`Immediate`, sinon `Mailbox`).
