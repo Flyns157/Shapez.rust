@@ -836,7 +836,14 @@ mod tests {
                 "pipette",
                 "rotateWhilePlacing",
                 "rotateInverseModifier",
+                "rotateToUp",
+                "rotateToDown",
+                "rotateToRight",
+                "rotateToLeft",
                 "cycleBuildingVariants",
+                "cycleBuildings",
+                "switchDirectionLockSide",
+                "copyWireValue",
                 "destroyUnderCursor"
             ]
         );
@@ -856,7 +863,12 @@ mod tests {
         );
         assert_eq!(
             ids(Section::Game(Category::PlacementModifiers)),
-            ["placeMultiple"]
+            [
+                "lockBeltDirection",
+                "placementDisableAutoOrientation",
+                "placeMultiple",
+                "placeInverse"
+            ]
         );
         let buildings = ids(Section::Game(Category::Buildings));
         assert_eq!(buildings.first(), Some(&"belt"));
@@ -878,8 +890,8 @@ mod tests {
     }
 
     /// Le dialogue de capture prend la prochaine touche assignable, ignore Entrée et
-    /// les flèches, et se ferme ; Échap annule sans rien changer. Un modificateur de
-    /// droite est enregistré comme celui de gauche.
+    /// les touches non assignables, et se ferme ; Échap annule sans rien changer. Un
+    /// modificateur de droite est enregistré comme celui de gauche.
     #[test]
     fn capture_assigns_the_next_key_and_closes_the_dialog() {
         let mut app = App::new();
@@ -905,7 +917,7 @@ mod tests {
 
         let dialog = open(&mut app);
         press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::ArrowUp);
+        press(&mut app, KeyCode::PrintScreen);
         assert!(app.world().get_entity(dialog).is_ok());
         press(&mut app, KeyCode::KeyK);
         assert_eq!(
