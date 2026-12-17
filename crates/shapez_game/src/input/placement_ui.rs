@@ -319,6 +319,16 @@ impl PlacementState {
         }
         Some(p)
     }
+
+    /// Tuile du tunnel auquel celui en main se relierait s'il était posé en `tile`
+    /// (`connectedEntities` de `computeOptimalDirectionAndRotationVariantAtTile`).
+    pub(crate) fn tunnel_link_at(&self, sim: &Sim, tile: TilePos) -> Option<TilePos> {
+        let kind = self
+            .selected
+            .filter(|&k| k == BuildingKind::UndergroundBelt)?;
+        let variant = current_variant(kind, self.variant_index, sim);
+        sim.buildings.tunnel_link(tile, self.rotation, variant).2
+    }
 }
 
 /// Bâtiments qui restent en main après la pose (`getStayInPlacementMode`).

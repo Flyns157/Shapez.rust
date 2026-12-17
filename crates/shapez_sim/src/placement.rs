@@ -523,6 +523,19 @@ impl Buildings {
         rotation: Rotation,
         variant: Variant,
     ) -> (Rotation, u8) {
+        let (rotation, mode, _) = self.tunnel_link(tile, rotation, variant);
+        (rotation, mode)
+    }
+
+    /// Comme [`Self::optimal_tunnel`], avec en plus la tuile du tunnel auquel le
+    /// nouveau se relierait (`connectedEntities`) : l'émetteur qui le précède s'il
+    /// devient récepteur, ou le récepteur qui l'attend devant lui.
+    pub fn tunnel_link(
+        &self,
+        tile: TilePos,
+        rotation: Rotation,
+        variant: Variant,
+    ) -> (Rotation, u8, Option<TilePos>) {
         let search = Direction::Top.rotated(rotation);
         let target_rotation = rotation.then(Rotation::R180);
         let tier2 = variant == Variant::Tier2;
@@ -541,15 +554,19 @@ impl Buildings {
                 if other.rotation_variant != tunnel_variant::SENDER {
                     break;
                 }
-                return (target_rotation, tunnel_variant::RECEIVER);
+                return (
+                    target_rotation,
+                    tunnel_variant::RECEIVER,
+                    Some(other.origin),
+                );
             } else if other.rotation == rotation {
                 if other.rotation_variant == tunnel_variant::RECEIVER {
-                    return (rotation, tunnel_variant::SENDER);
+                    return (rotation, tunnel_variant::SENDER, Some(other.origin));
                 }
                 break;
             }
         }
-        (rotation, tunnel_variant::SENDER)
+        (rotation, tunnel_variant::SENDER, None)
     }
 }
 
@@ -676,5 +693,40 @@ mod tests {
         // Hors de portée pour le niveau 1, mais pas pour le niveau 2 (qui ne voit pas le niveau 1).
         let far = b.optimal_tunnel(TilePos::new(6, 0), Rotation::R270, Variant::Default);
         assert_eq!(far.1, tunnel_variant::SENDER);
+    }
+
+    #[test]
+    fn tunnel_link_names_the_partner_tile() {
+        let mut b = Buildings::default();
+        let tunnel = |x, rotation| {
+            Placement::new(BuildingKind::UndergroundBelt, TilePos::new(x, 0), rotation)
+        };
+        place(&mut b, tunnel(0, Rotation::R90)).unwrap();
+        // Un récepteur posé plus loin se relie à l'émetteur en (0, 0).
+        assert_eq!(
+            b.tunnel_link(TilePos::new(4, 0), Rotation::R270, Variant::Default),
+            (
+                Rotation::R90,
+                tunnel_variant::RECEIVER,
+                Some(TilePos::new(0, 0))
+            )
+        );
+        // Rien en vue : pas de lien.
+        assert_eq!(
+            b.tunnel_link(TilePos::new(0, 3), Rotation::R0, Variant::Default),
+            (Rotation::R0, tunnel_variant::SENDER, None)
+        );
+        // Un émetteur posé derrière un récepteur qui l'attend s'y relie aussi.
+        let mut receiver = tunnel(10, Rotation::R90);
+        receiver.rotation_variant = tunnel_variant::RECEIVER;
+        place(&mut b, receiver).unwrap();
+        assert_eq!(
+            b.tunnel_link(TilePos::new(7, 0), Rotation::R90, Variant::Default),
+            (
+                Rotation::R90,
+                tunnel_variant::SENDER,
+                Some(TilePos::new(10, 0))
+            )
+        );
     }
 }

@@ -6,6 +6,8 @@
 //! - une flèche par entrée et par sortie du bâtiment, pâle si rien n'est en face,
 //!   franche s'il est relié à son voisin, remplacée par une croix rouge si un
 //!   bâtiment en face ne s'y branche pas ;
+//! - pendant la pose d'un tunnel, un trait vert entre le fantôme et le tunnel auquel
+//!   il se relierait ;
 //! - pour les bâtiments reliés aux câbles (lecteur, filtre, afficheur), un aperçu
 //!   circulaire de la couche wires autour du curseur.
 
@@ -147,6 +149,10 @@ fn shows_wires_preview(kind: BuildingKind) -> bool {
 #[derive(Component, Debug)]
 struct SlotArrowSprite;
 
+/// Trait entre le tunnel en main et celui auquel il se relierait.
+#[derive(Component, Debug)]
+struct TunnelLinkLine;
+
 /// Aperçu de la couche wires (`HUDLayerPreview`).
 #[derive(Component, Debug)]
 struct LayerPeek;
@@ -180,7 +186,12 @@ impl Plugin for PlacementPreviewPlugin {
             })
             .add_systems(
                 Update,
-                (draw_target_frame, update_slot_arrows, update_layer_peek)
+                (
+                    draw_target_frame,
+                    update_slot_arrows,
+                    update_tunnel_link,
+                    update_layer_peek,
+                )
                     .after(PlacementSet)
                     .run_if(in_state(AppState::InGame)),
             );
@@ -288,6 +299,71 @@ fn update_slot_arrows(
     }
     for (_, _, _, mut v) in pool {
         *v = Visibility::Hidden;
+    }
+}
+
+/// Segment du trait de liaison, en unités monde (y vers le bas comme dans le JS) :
+/// du centre de `from` à celui de `to`, raccourci de 30 % de tuile à chaque bout
+/// (`drawRegularPlacement`, boucle sur `connectedEntities`).
+pub fn tunnel_link_segment(from: TilePos, to: TilePos) -> (Vec2, Vec2) {
+    let center = |t: TilePos| Vec2::new(t.x as f32 + 0.5, t.y as f32 + 0.5) * TILE_SIZE;
+    let (start, end) = (center(from), center(to));
+    let offset = (end - start).normalize_or_zero() * TILE_SIZE * 0.3;
+    (start + offset, end - offset)
+}
+
+/// Épaisseur du trait (`lineWidth = 10`), en unités monde.
+const TUNNEL_LINK_WIDTH: f32 = 10.0;
+
+/// Trait vert (`#7f7` à 60 %) vers le tunnel relié. Le JS le trace avant le
+/// fantôme, que la pose soit possible ou non.
+fn update_tunnel_link(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    state: Res<PlacementState>,
+    sim: Res<Sim>,
+    zoom: Res<Zoom>,
+    mut shown: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<TunnelLinkLine>>,
+) {
+    let link = state
+        .cursor_tile
+        .filter(|_| {
+            state.cursor_world.is_some()
+                && !zoom.is_overview()
+                && !state.direction_lock_active(&keys)
+        })
+        .and_then(|tile| Some((tile, state.tunnel_link_at(&sim, tile)?)));
+    let Some((from, to)) = link else {
+        for (_, _, mut v) in &mut shown {
+            *v = Visibility::Hidden;
+        }
+        return;
+    };
+    let (start, end) = tunnel_link_segment(from, to);
+    // Passage en coordonnées Bevy (y vers le haut).
+    let (start, end) = (Vec2::new(start.x, -start.y), Vec2::new(end.x, -end.y));
+    let delta = end - start;
+    let sprite = Sprite {
+        color: Color::srgba_u8(0x77, 0xff, 0x77, 153),
+        custom_size: Some(Vec2::new(delta.length(), TUNNEL_LINK_WIDTH)),
+        ..default()
+    };
+    let transform = Transform::from_translation(((start + end) / 2.0).extend(GHOST_Z - 1.0))
+        .with_rotation(Quat::from_rotation_z(delta.y.atan2(delta.x)));
+    match shown.single_mut() {
+        Ok((mut s, mut t, mut v)) => {
+            *s = sprite;
+            *t = transform;
+            *v = Visibility::Inherited;
+        }
+        Err(_) => {
+            commands.spawn((
+                TunnelLinkLine,
+                DespawnOnExit(AppState::InGame),
+                sprite,
+                transform,
+            ));
+        }
     }
 }
 
@@ -544,6 +620,14 @@ mod tests {
         );
         let arrows = slot_arrows(&buildings, &ghost(BuildingKind::Belt, 0, 0, Rotation::R0));
         assert_eq!(arrows[0].mark, SlotMark::Blocked);
+    }
+
+    #[test]
+    fn tunnel_link_stops_short_of_both_tunnels() {
+        let (start, end) = tunnel_link_segment(TilePos::new(0, 3), TilePos::new(0, 0));
+        let t = TILE_SIZE;
+        assert_eq!(start, Vec2::new(0.5 * t, 3.2 * t));
+        assert_eq!(end, Vec2::new(0.5 * t, 0.8 * t));
     }
 
     #[test]
