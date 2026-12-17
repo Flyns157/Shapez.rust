@@ -102,6 +102,7 @@ impl Plugin for GamePlugin {
             hud::hud_ui::HudUiPlugin,
             hud::fps_counter::FpsCounterPlugin,
             hud::shape_tooltip::ShapeTooltipPlugin,
+            render::low_quality::LowQualityPlugin,
         ))
         // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
         // (`reference-ui/LOTS.md` dans les fichiers du projet).

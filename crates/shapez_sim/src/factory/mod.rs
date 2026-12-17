@@ -285,6 +285,23 @@ pub struct VisibleItem {
     pub x: f32,
     pub y: f32,
     pub item: Item,
+    /// Identité de l'item d'un tick à l'autre, pour interpoler son affichage.
+    pub key: ItemKey,
+}
+
+/// Identité d'un item affiché : la même clé à deux ticks voisins désigne le même item
+/// tant qu'il reste au même endroit logique (même chemin, même slot d'éjection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemKey {
+    /// Item d'un chemin de convoyeurs, avec son rang ([`BeltPath::item_ordinals`]).
+    Belt(BeltPathId, u64),
+    /// Item en sortie du slot `slot` d'un bâtiment, poussé vers `to`. Un slot reprend
+    /// un nouvel item quand le précédent part : l'item d'un slot n'avance que vers `to`.
+    Ejector {
+        building: BuildingId,
+        slot: u8,
+        to: Direction,
+    },
 }
 
 /// État logistique de tous les bâtiments.
@@ -764,11 +781,11 @@ impl Factory {
     /// (`BeltPath.draw` et `ItemEjectorSystem.drawChunk`).
     pub fn visible_items(&self, buildings: &Buildings) -> Vec<VisibleItem> {
         let mut out = Vec::new();
-        for path in self.paths.values() {
-            push_path_items(path, buildings, None, &mut out);
+        for (id, path) in &self.paths {
+            push_path_items(id, path, buildings, None, &mut out);
         }
-        for ejector in self.ejectors.values() {
-            self.push_ejector_items(ejector, &mut out);
+        for (id, ejector) in &self.ejectors {
+            self.push_ejector_items(id, ejector, &mut out);
         }
         out
     }
@@ -802,10 +819,28 @@ impl Factory {
         ejectors.dedup();
         let mut out = Vec::new();
         for p in paths {
-            push_path_items(&self.paths[p], buildings, Some((min, max)), &mut out);
+            push_path_items(p, &self.paths[p], buildings, Some((min, max)), &mut out);
         }
         for id in ejectors {
-            self.push_ejector_items(&self.ejectors[id], &mut out);
+            self.push_ejector_items(id, &self.ejectors[id], &mut out);
+        }
+        out
+    }
+
+    /// Items, dans le rectangle `min..=max`, du seul chemin de convoyeur qui passe par
+    /// `belt` ; aucun si `belt` n'est pas un convoyeur. Sert au réglage « convoyeurs
+    /// simplifiés » (`BeltPath.checkIsPotatoMode`), qui ne dessine que le chemin
+    /// survolé, et pas les items en sortie de bâtiment.
+    pub fn path_items_in(
+        &self,
+        buildings: &Buildings,
+        belt: BuildingId,
+        min: TilePos,
+        max: TilePos,
+    ) -> Vec<VisibleItem> {
+        let mut out = Vec::new();
+        if let Some(&p) = self.belt_path.get(belt) {
+            push_path_items(p, &self.paths[p], buildings, Some((min, max)), &mut out);
         }
         out
     }
@@ -814,8 +849,8 @@ impl Factory {
         clippy::float_arithmetic,
         reason = "positions d'affichage des items, jamais relues par la simulation"
     )]
-    fn push_ejector_items(&self, ejector: &Ejector, out: &mut Vec<VisibleItem>) {
-        for slot in &ejector.slots {
+    fn push_ejector_items(&self, id: BuildingId, ejector: &Ejector, out: &mut Vec<VisibleItem>) {
+        for (index, slot) in ejector.slots.iter().enumerate() {
             let Some(item) = slot.item else {
                 continue;
             };
@@ -835,6 +870,11 @@ impl Factory {
                 x: slot.pos.x as f32 + 0.5 + dx as f32 * 0.5 * progress,
                 y: slot.pos.y as f32 + 0.5 + dy as f32 * 0.5 * progress,
                 item,
+                key: ItemKey::Ejector {
+                    building: id,
+                    slot: u8::try_from(index).unwrap_or(u8::MAX),
+                    to: slot.to,
+                },
             });
         }
     }

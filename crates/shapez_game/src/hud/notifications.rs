@@ -279,6 +279,7 @@ fn notify_autosave(last: Res<LastSave>, mut notes: MessageWriter<Notify>) {
 /// achetables augmente, avec le son du badge.
 fn notify_new_upgrades(
     sim: Option<Res<Sim>>,
+    settings: Res<Settings>,
     mut available: ResMut<AvailableUpgrades>,
     mut notes: MessageWriter<Notify>,
     mut sfx: MessageWriter<PlaySfx>,
@@ -286,6 +287,15 @@ fn notify_new_upgrades(
     let Some(sim) = sim else {
         return;
     };
+    // Bouton du shop masqué (`offerHints` avant le niveau 3) : pas de notification. Le
+    // compte repart de zéro, et celles déjà disponibles s'annoncent à son apparition,
+    // comme `lastRenderAmount` dans `game_menu.js`.
+    if !crate::hud::hud_ui::menu_buttons_unlocked(&settings, &sim) {
+        if available.0 != Some(0) {
+            available.0 = Some(0);
+        }
+        return;
+    }
     let count = UpgradeKind::ALL
         .into_iter()
         .filter(|&kind| sim.hub.can_unlock_upgrade(kind, &sim.registry))
