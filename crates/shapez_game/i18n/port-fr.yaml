@@ -86,6 +86,7 @@ port:
         reset: Réinitialiser
         # Actions du portage, absentes de `keybindings.mappings` du jeu d'origine.
         mappings:
+            toggleFullscreen: Plein écran / fenêtré
             togglePause: Pause / reprendre
             cycleGameSpeed: Changer la vitesse du jeu
             destroyUnderCursor: Supprimer sous le curseur (maintenir)

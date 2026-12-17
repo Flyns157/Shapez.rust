@@ -88,6 +88,7 @@ port:
         reset: Reset
         # Port actions missing from the original game's `keybindings.mappings`.
         mappings:
+            toggleFullscreen: Toggle fullscreen
             togglePause: Pause / Resume
             cycleGameSpeed: Change game speed
             destroyUnderCursor: Delete under cursor (hold)

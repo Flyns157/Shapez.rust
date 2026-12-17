@@ -9,6 +9,7 @@
 
 use bevy::{
     prelude::*,
+    ui::Checked,
     ui_widgets::{
         Activate, ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb, ValueChange,
     },
@@ -41,7 +42,7 @@ impl Plugin for SettingsUiPlugin {
             .add_systems(Update, sync_screen)
             .add_systems(
                 Update,
-                (back_on_escape, rebuild, update_percentages)
+                (back_on_escape, rebuild, update_percentages, update_toggles)
                     .chain()
                     .after(sync_screen)
                     .run_if(Screen::Settings.shown()),
@@ -738,6 +739,29 @@ fn update_percentages(settings: Res<Settings>, mut texts: Query<(&PercentText, &
             let label = percent_label(get(&settings));
             if text.0 != label {
                 text.0 = label;
+            }
+        }
+    }
+}
+
+/// Les interrupteurs suivent les réglages changés hors de l'écran (F11 pour le plein
+/// écran).
+fn update_toggles(
+    settings: Res<Settings>,
+    toggles: Query<(Entity, &Widget, Has<Checked>)>,
+    mut commands: Commands,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    for (entity, &Widget(index), checked) in &toggles {
+        if let Kind::Toggle { get, .. } = SETTINGS[index].kind
+            && get(&settings) != checked
+        {
+            if checked {
+                commands.entity(entity).remove::<Checked>();
+            } else {
+                commands.entity(entity).insert(Checked);
             }
         }
     }
