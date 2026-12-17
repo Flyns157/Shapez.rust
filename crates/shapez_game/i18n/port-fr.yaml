@@ -1,7 +1,7 @@
 # Textes propres au portage Rust, absents des traductions du jeu d'origine.
 port:
     hud:
-        status: Tick <tick> - vitesse x<speed> - graine <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>/flèches, molette, clic milieu ; <cycleGameSpeed> = vitesse, <togglePause> = pause, Échap = menu)
+        status: Tick <tick> - vitesse x<speed> - graine <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>, molette, clic milieu ; <cycleGameSpeed> = vitesse, <togglePause> = pause, Échap = menu)
         goal: "<level> - livrer <shape> : <delivered> / <required>"
         goalPerSecond: "<level> - livrer <shape> : <delivered> / <required> par seconde"
         freeplayLevel: Mode libre, niveau <level>
@@ -65,6 +65,13 @@ port:
             waypointShapes:
                 title: Formes dans le nom des balises
                 description: "Dans le nom d'une balise, un code de forme entre accolades s'affiche comme la forme elle-même, par exemple {CuCuCuCu} usine. Un nom qui n'est qu'un code de forme s'affiche toujours comme une forme."
+            vsync:
+                title: Synchronisation verticale
+                description: "Activée : une image par rafraîchissement de l’écran, sans déchirement. Avec un écran FreeSync ou G-Sync, l’écran suit le jeu tant qu’il reste sous sa fréquence maximale. Adaptative : une image en retard s’affiche aussitôt au lieu d’attendre le rafraîchissement suivant. Désactivée : les images s’affichent dès qu’elles sont prêtes, pour la latence la plus basse, au prix d’un peu de déchirement sur un écran à fréquence fixe."
+                modes:
+                    enabled: Activée
+                    adaptive: Adaptative
+                    disabled: Désactivée
     gallery:
         title: Galerie des formes (Échap = menu)
         cutLeft: découpe gauche
@@ -79,6 +86,7 @@ port:
         reset: Réinitialiser
         # Actions du portage, absentes de `keybindings.mappings` du jeu d'origine.
         mappings:
+            toggleFullscreen: Plein écran / fenêtré
             togglePause: Pause / reprendre
             cycleGameSpeed: Changer la vitesse du jeu
             destroyUnderCursor: Supprimer sous le curseur (maintenir)

@@ -76,6 +76,23 @@ impl PartialEq for Dormancy {
 
 impl Eq for Dormancy {}
 
+/// Items sortis par la fin du chemin depuis sa création : l'item à `k` places de la fin
+/// a pour rang `sortis + k`, constant tant qu'il reste sur le chemin. Le rendu s'en
+/// sert pour suivre un item d'un tick à l'autre et interpoler sa position.
+///
+/// Comme [`Dormancy`], c'est un cache d'affichage : ni sauvegardé ni comparé, sans
+/// effet sur la simulation.
+#[derive(Debug, Clone, Copy, Default)]
+struct Exited(u64);
+
+impl PartialEq for Exited {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Exited {}
+
 /// Chemin de convoyeurs et ses items.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BeltPath {
@@ -90,6 +107,8 @@ pub struct BeltPath {
     num_compressed: usize,
     #[serde(skip)]
     asleep: Dormancy,
+    #[serde(skip)]
+    exited: Exited,
 }
 
 impl BeltPath {
@@ -105,6 +124,7 @@ impl BeltPath {
             target: PathTarget::None,
             num_compressed: 0,
             asleep: Dormancy(false),
+            exited: Exited(0),
         }
     }
 
@@ -161,6 +181,27 @@ impl BeltPath {
             pos += next;
             (here, item)
         })
+    }
+
+    /// Rang de chaque item, dans l'ordre de [`Self::items_with_progress`] : le nombre
+    /// d'items sortis par la fin avant lui. Deux items de même rang à deux ticks d'écart
+    /// sont le même item ; le rendu s'en sert pour interpoler.
+    pub fn item_ordinals(&self) -> impl Iterator<Item = u64> + '_ {
+        let base = self.exited.0;
+        let len = self.items.len() as u64;
+        (0..len).map(move |i| base.wrapping_add(len - 1 - i))
+    }
+
+    /// Retire l'item de fin, qui sort du chemin.
+    fn pop_exiting(&mut self) {
+        self.items.pop_back();
+        self.exited.0 = self.exited.0.wrapping_add(1);
+    }
+
+    /// Les rangs changent sans que les items avancent (fin du chemin modifiée) : on
+    /// les décale assez pour qu'aucun ne retrouve l'ancien rang d'un autre item.
+    fn renumber(&mut self) {
+        self.exited.0 = self.exited.0.wrapping_add(1 << 32);
     }
 
     /// `clearAllItems`.
@@ -234,7 +275,7 @@ impl BeltPath {
                 let item = self.items[idx].1;
                 if self.deliver(item, speed, &mut acceptor) {
                     changed = true;
-                    self.items.pop_back();
+                    self.pop_exiting();
                     if self.num_compressed > 0
                         && last >= 1
                         && let Some(behind) = self.items.get_mut(idx - 1)
@@ -265,7 +306,7 @@ impl BeltPath {
             && self.deliver(item, speed, &mut acceptor)
         {
             changed = true;
-            self.items.pop_back();
+            self.pop_exiting();
             self.num_compressed = self.num_compressed.saturating_sub(1);
         }
         changed || self.num_compressed != compressed_before
@@ -311,6 +352,7 @@ impl BeltPath {
             None => self.spacing_to_first = old_length + other.spacing_to_first,
         }
         self.items.extend(other.items);
+        self.renumber();
     }
 
     /// `deleteEntityOnEnd` : les items du dernier convoyeur sont perdus.
@@ -334,6 +376,7 @@ impl BeltPath {
             offset += next;
         }
         self.items.truncate(kept);
+        self.renumber();
         match self.items.back_mut() {
             Some(last) => last.0 = self.total_length - last_offset,
             None => self.spacing_to_first = self.total_length,
@@ -401,6 +444,7 @@ impl BeltPath {
             pos += next;
         }
         self.items = kept;
+        self.renumber();
         self.total_length = first_length;
         if self.items.is_empty() {
             self.spacing_to_first = self.total_length;
@@ -514,6 +558,33 @@ mod tests {
         merged.extend_by_path(second.clone());
         merged.check_integrity().unwrap();
         assert_eq!(merged.len_items(), path.len_items() + second.len_items());
+    }
+
+    /// Un item garde son rang en avançant, même quand ceux de devant sortent.
+    #[test]
+    fn item_ordinals_follow_items_across_ticks() {
+        let mut path = BeltPath::new(straight(&ids(3)));
+        let mut previous: Vec<(u64, u32)> = Vec::new();
+        for _ in 0..600 {
+            path.try_accept_item(RED, SPEED);
+            path.update(SPEED, Acceptor::Other(&mut |_| true));
+            let now: Vec<(u64, u32)> = path
+                .item_ordinals()
+                .zip(path.items_with_progress().map(|(p, _)| p))
+                .collect();
+            for &(ordinal, progress) in &now {
+                if let Some(&(_, before)) = previous.iter().find(|(o, _)| *o == ordinal) {
+                    assert!(progress >= before && progress - before <= SPEED);
+                }
+            }
+            let ordinals: Vec<u64> = now.iter().map(|&(o, _)| o).collect();
+            assert!(ordinals.windows(2).all(|w| w[0] > w[1]), "{ordinals:?}");
+            previous = now;
+        }
+        // Couper la fin du chemin renumérote : aucun rang ne désigne un autre item.
+        let before: Vec<u64> = path.item_ordinals().collect();
+        path.delete_on_end();
+        assert!(path.item_ordinals().all(|o| !before.contains(&o)));
     }
 
     #[test]
