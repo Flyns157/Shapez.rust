@@ -177,8 +177,11 @@ fn mass_select(
     let Some(tile) = placement.cursor_tile else {
         return;
     };
+    // Avec un bâtiment en main, le clic le pose, même avec Ctrl
+    // (`placementDisableAutoOrientation`) : le JS donne la main au placement d'abord.
     if input.mouse.just_pressed(MouseButton::Left)
         && input.pressed(Action::MassSelectStart)
+        && placement.selected.is_none()
         && editor.blueprint.is_none()
         && !panel.is_open()
     {

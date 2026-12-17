@@ -10,7 +10,7 @@ use crate::{
     units::{CURVED_BELT_LENGTH, TILE},
 };
 
-use super::{Factory, TickContext, VisibleItem, filter_accepts};
+use super::{Factory, ItemKey, TickContext, VisibleItem, filter_accepts};
 
 pub(super) fn belt_length(b: &Building) -> u32 {
     if b.rotation_variant == belt_variant::STRAIGHT {
@@ -40,6 +40,7 @@ pub(super) fn belt_accepting(b: &Building) -> Direction {
 /// parcours : les items sont rangés du début vers la fin, le convoyeur courant ne fait
 /// qu'avancer. Avec `rect`, seuls les items dont le convoyeur y est posé sont gardés.
 pub(super) fn push_path_items(
+    id: BeltPathId,
     path: &BeltPath,
     buildings: &Buildings,
     rect: Option<(TilePos, TilePos)>,
@@ -48,7 +49,7 @@ pub(super) fn push_path_items(
     let belts = path.belts();
     let mut index = 0;
     let mut start = 0;
-    for (progress, item) in path.items_with_progress() {
+    for ((progress, item), ordinal) in path.items_with_progress().zip(path.item_ordinals()) {
         // Premier convoyeur dont la fin atteint `progress`, ou le dernier.
         while index + 1 < belts.len() && start + belts[index].length < progress {
             start += belts[index].length;
@@ -63,7 +64,12 @@ pub(super) fn push_path_items(
             continue;
         }
         let (x, y) = position_on_belt(b, progress - start.min(progress));
-        out.push(VisibleItem { x, y, item });
+        out.push(VisibleItem {
+            x,
+            y,
+            item,
+            key: ItemKey::Belt(id, ordinal),
+        });
     }
 }
 
