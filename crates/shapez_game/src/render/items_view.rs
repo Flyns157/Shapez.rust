@@ -42,6 +42,21 @@ const ITEM_DIAMETER: f32 = TILE_SIZE * 20.0 / 32.0;
 
 /// Cache de l'extracteur : entre les items (6) et les bâtiments (7).
 const MINER_COVER_Z: f32 = ITEM_Z + 0.5;
+/// Les items s'étagent de [`ITEM_Z`] à `ITEM_Z + ITEM_SPAN`, sous le cache de
+/// l'extracteur.
+const ITEM_SPAN: f32 = 0.4;
+
+/// Profondeur du `rank`-ième des `count` items affichés.
+///
+/// Sur un convoyeur bloqué, les items se chevauchent (diamètre 20 pour un écart de 16).
+/// À profondeur égale, Bevy les départageait au hasard, différemment d'une image à
+/// l'autre, et les items clignotaient l'un sur l'autre. Les items arrivent dans l'ordre
+/// des chemins, de l'amont vers l'aval : comme `BeltPath.draw` du JS, qui les dessine
+/// dans cet ordre, chacun passe devant celui qui le précède sur le convoyeur. Les
+/// profondeurs restent distinctes en `f32` jusqu'à environ 800 000 items à l'écran.
+fn item_depth(rank: usize, count: usize) -> f32 {
+    ITEM_Z + ITEM_SPAN * rank as f32 / count.max(1) as f32
+}
 
 #[derive(Component, Debug)]
 struct ItemSprite;
@@ -183,10 +198,10 @@ fn draw_items(
     frames.record(sim.tick_count(), &items);
     // L'export montre l'état exact du dernier tick.
     let blend = if export { 1.0 } else { frames.blend(display.0) };
-    for visible in &items {
+    for (rank, visible) in items.iter().enumerate() {
         if let Some((image, size)) = item_image(visible.item) {
             let at = frames.position(visible, blend);
-            let at = tile_to_world(at.x, at.y).extend(ITEM_Z);
+            let at = tile_to_world(at.x, at.y).extend(item_depth(rank, items.len()));
             shown.push((image, size, Color::WHITE, at));
         }
     }
@@ -302,6 +317,18 @@ mod tests {
             y: 0.5,
             item: RED,
             key: ItemKey::Belt(path, ordinal),
+        }
+    }
+
+    #[test]
+    fn each_item_draws_over_the_one_before_it() {
+        for count in [1, 2, 37, 10_000, 500_000] {
+            let depths: Vec<f32> = (0..count).map(|rank| item_depth(rank, count)).collect();
+            // Jamais deux items à la même profondeur, sinon Bevy les départage au hasard.
+            assert!(depths.windows(2).all(|d| d[0] < d[1]), "{count} items");
+            // Au-dessus des convoyeurs, sous le cache de l'extracteur et les bâtiments.
+            assert!(depths[0] >= ITEM_Z && depths[count - 1] < MINER_COVER_Z);
+            assert!(depths[0] > crate::render::buildings_view::BELT_Z + 0.8);
         }
     }
 
