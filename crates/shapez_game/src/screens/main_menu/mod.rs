@@ -38,7 +38,7 @@ use self::{
         spawn_language_dialog, spawn_rename_dialog,
     },
     layout::spawn_menu,
-    save_list::{invert_dark_icons, refresh_saves, saves_level, scroll_saves},
+    save_list::{refresh_saves, saves_level, scroll_saves},
 };
 
 /// Fond du menu (`#state_MainMenuState { background: #bbc2cf }`).
@@ -83,7 +83,6 @@ impl Plugin for MainMenuPlugin {
                     refresh_saves,
                     finish_file_dialog,
                     scroll_saves,
-                    invert_dark_icons,
                     refresh_flag,
                 )
                     .run_if(in_state(AppState::MainMenu)),
@@ -158,10 +157,6 @@ struct SaveList;
 /// Drapeau de la langue choisie.
 #[derive(Component, Debug)]
 struct LanguageFlag;
-
-/// Icône sombre à inverser dans le thème sombre (`@include DarkThemeInvert`).
-#[derive(Component, Debug)]
-struct DarkInvert;
 
 fn reset_menu_state(mut state: ResMut<MenuState>) {
     *state = MenuState { dirty: true };
@@ -431,13 +426,12 @@ fn spawn_delete_dialog(
 mod tests {
     use std::fs;
 
-    use bevy::render::render_resource::TextureFormat;
     use shapez_save::{SaveMeta, encode, storage::SaveDir};
     use shapez_sim::SimWorld;
 
     use super::{
         dialogs::{RenameError, rename_save, valid_name},
-        save_list::{invert_image, time_ago},
+        save_list::time_ago,
         *,
     };
 
@@ -500,22 +494,5 @@ mod tests {
         assert!(decode(&dir.read("ma base").unwrap()).is_ok());
         assert_eq!(rename_save(&dir, "ma base", "ma base"), Ok(()));
         let _ = fs::remove_dir_all(dir.root());
-    }
-
-    #[test]
-    fn inverting_keeps_alpha() {
-        let image = Image::new_fill(
-            bevy::render::render_resource::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            bevy::render::render_resource::TextureDimension::D2,
-            &[10, 20, 30, 40],
-            TextureFormat::Rgba8UnormSrgb,
-            default(),
-        );
-        let out = invert_image(&image).unwrap();
-        assert_eq!(out.data.unwrap(), vec![245, 235, 225, 40]);
     }
 }

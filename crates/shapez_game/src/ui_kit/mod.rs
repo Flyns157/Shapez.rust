@@ -19,6 +19,7 @@
 
 mod buttons;
 mod controls;
+mod dark_invert;
 mod dialogs;
 mod screens;
 
@@ -32,6 +33,7 @@ use crate::{
 
 pub use self::buttons::{ButtonStyle, icon_button, key_badge, styled_button};
 pub use self::controls::{slider, toggle};
+pub use self::dark_invert::DarkThemeInvert;
 pub use self::dialogs::{
     ChoiceMade, DialogButtons, DialogClose, DialogDismissed, DialogKey, DialogParts, DialogSpec,
     FocusOnOpen, InGameDialog, Modal, dialog_button, spawn_choice_dialog, spawn_confirm_dialog,
@@ -178,6 +180,7 @@ impl Plugin for UiKitPlugin {
         )
         .add_systems(Update, hover_fade);
         controls::build(app);
+        dark_invert::build(app);
         dialogs::build(app);
     }
 }

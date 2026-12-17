@@ -14,7 +14,7 @@ use bevy::{
     text::{EditableText, TextCursorStyle, TextEdit},
     ui_widgets::{Activate, ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb, TextInput},
 };
-use shapez_core::ShapeId;
+use shapez_core::{ShapeDef, ShapeId};
 use shapez_sim::{
     building::Layer,
     marks::{Waypoint, is_valid_label},
@@ -26,6 +26,7 @@ use crate::{
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::hud_ui::HUD_TEXT,
     hud::notifications::{NotificationKind, Notify},
+    hud::shape_viewer::ViewShapeDetails,
     hud::wires_ui::ActiveLayer,
     i18n::{t, tf},
     input::camera::{MainCamera, Zoom, tile_to_world, world_to_tile},
@@ -126,6 +127,10 @@ enum MarkerButton {
 /// Bouton de retrait d'une forme épinglée.
 #[derive(Component, Debug, Clone, Copy)]
 struct UnpinButton(ShapeId);
+
+/// Bouton « i » d'une forme épinglée : ouvre le dialogue des couches.
+#[derive(Component, Debug, Clone, Copy)]
+struct PinInfoButton(ShapeDef);
 
 /// Icône du hub : flèche vers le hub quand il est loin, sinon le repère.
 #[derive(Component, Debug)]
@@ -519,6 +524,7 @@ fn on_activate(
     markers: Query<&MarkerButton>,
     inputs: Query<&EditableText>,
     unpin: Query<&UnpinButton>,
+    infos: Query<&PinInfoButton>,
     ui: UiPalette,
     sim: Option<ResMut<Sim>>,
     mut zoom: ResMut<Zoom>,
@@ -527,10 +533,14 @@ fn on_activate(
     mut notify: MessageWriter<Notify>,
     mut commands: Commands,
 ) {
+    let target = activate.event_target();
+    if let Ok(&PinInfoButton(def)) = infos.get(target) {
+        commands.trigger(ViewShapeDetails(def));
+        return;
+    }
     let (Some(mut sim), Some(mut layer)) = (sim, layer) else {
         return;
     };
-    let target = activate.event_target();
     if let Ok(&WaypointButton(index)) = waypoints.get(target) {
         for mut transform in &mut camera {
             move_to(&mut sim, index, &mut zoom, &mut layer, &mut transform);
