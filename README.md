@@ -260,11 +260,17 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
 | Exporter la base en image | F3 |
 | Afficher ou cacher le compteur d'images par seconde | F4 |
+| Masquer ou afficher le HUD | F2 |
+| Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
+| Recentrer la carte sur le hub | Espace |
+| Zoomer, dézoomer | = (+), - |
+| Pause, reprendre | K |
+| Vitesse x1, x2, x4 | H |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
 rotation, variante, améliorations, statistiques, couche, repère, export, compteur
-d'images, vider et supprimer la sélection) se changent dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap,
-Espace, Tab, les flèches et X restent fixes.
+d'images, vider et supprimer la sélection, navigation, HUD, pause, vitesse) se changent
+dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
 ### 6. Lancer les tests
 

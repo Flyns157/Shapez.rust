@@ -101,6 +101,7 @@ impl Plugin for GamePlugin {
             hud::hud_scale::HudScalePlugin,
             hud::hud_ui::HudUiPlugin,
             hud::fps_counter::FpsCounterPlugin,
+            hud::hud_toggle::HudTogglePlugin,
             render::low_quality::LowQualityPlugin,
         ))
         // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
