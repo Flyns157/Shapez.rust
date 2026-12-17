@@ -123,3 +123,29 @@ fn path_query_keeps_only_the_hovered_path() {
         assert!(all.contains(&key(v)));
     }
 }
+
+/// Le rendu dessine les items dans l'ordre de la liste, le dernier devant : sur un
+/// convoyeur bloqué, où ils se chevauchent, chaque item doit venir après celui qui le
+/// précède, comme dans `BeltPath.draw` du JS (l'item en aval passe devant).
+#[test]
+fn blocked_belt_lists_items_from_upstream_to_downstream() {
+    let mut world = SimWorld::new(3);
+    // Ligne vers la droite qui débouche sur le vide : les items s'y entassent.
+    for x in 0..6 {
+        place(&mut world, BuildingKind::Belt, 200 + x, 200, Rotation::R90);
+    }
+    for _ in 0..1200 {
+        world.inject_item(TilePos::new(200, 200), Item::Color(Color::Red));
+        world.tick();
+    }
+    let (min, max) = (TilePos::new(190, 190), TilePos::new(210, 210));
+    for items in [
+        world.factory.visible_items_in(&world.buildings, min, max),
+        world.factory.visible_items(&world.buildings),
+    ] {
+        assert!(items.len() >= 10, "{} items seulement", items.len());
+        for pair in items.windows(2) {
+            assert!(pair[0].x < pair[1].x, "{pair:?}");
+        }
+    }
+}
