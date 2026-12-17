@@ -124,7 +124,7 @@ pub(super) fn start(commands: &mut Commands, dir: Option<&SaveDir>, name: &str) 
 #[derive(Component, Debug)]
 struct LoadingOverlay;
 
-/// Texte et disque, qui oscillent ensemble.
+/// Disque qui oscille : seul le disque bouge dans le jeu d'origine, le texte reste fixe.
 #[derive(Component, Debug)]
 struct Wobble {
     age: f32,
@@ -246,12 +246,10 @@ fn spawn_overlay(commands: &mut Commands, theme: ThemeId, quarter: &Handle<Image
     let row = commands
         .spawn((
             ChildOf(root),
-            Wobble { age: 0.0 },
             Node {
                 align_items: AlignItems::Center,
                 ..default()
             },
-            UiTransform::default(),
             children![text(
                 upper(t("global.loading")),
                 font::TEXT,
@@ -262,7 +260,9 @@ fn spawn_overlay(commands: &mut Commands, theme: ThemeId, quarter: &Handle<Image
     let spinner = commands
         .spawn((
             ChildOf(row),
+            Wobble { age: 0.0 },
             Node::default(),
+            UiTransform::default(),
             ScaledNode::new(|n, s| {
                 n.width = s.px(SPINNER);
                 n.height = s.px(SPINNER);
@@ -331,11 +331,11 @@ fn spin(time: Res<Time<Real>>, mut arcs: Query<(&mut SpinnerArc, &mut UiTransfor
     }
 }
 
-/// Oscillation du texte et du disque : à mi-parcours, `scale(1.2) rotate(160deg)`.
-fn wobble(time: Res<Time<Real>>, mut rows: Query<(&mut Wobble, &mut UiTransform)>) {
-    for (mut row, mut transform) in &mut rows {
-        row.age += time.delta_secs();
-        let f = wobble_amount(row.age);
+/// Oscillation du disque : à mi-parcours, `scale(1.2) rotate(160deg)`.
+fn wobble(time: Res<Time<Real>>, mut spinners: Query<(&mut Wobble, &mut UiTransform)>) {
+    for (mut spinner, mut transform) in &mut spinners {
+        spinner.age += time.delta_secs();
+        let f = wobble_amount(spinner.age);
         transform.scale = Vec2::splat(1.0 + 0.2 * f);
         transform.rotation = Rot2::degrees(160.0 * f);
     }
