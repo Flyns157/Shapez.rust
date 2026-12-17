@@ -5404,11 +5404,11 @@ checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
 
 [[package]]
 name = "shapez_assets"
-version = "0.1.0"
+version = "0.5.0"
 
 [[package]]
 name = "shapez_core"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "proptest",
  "serde",
@@ -5417,7 +5417,7 @@ dependencies = [
 
 [[package]]
 name = "shapez_game"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "bevy",
  "directories",
@@ -5442,7 +5442,7 @@ dependencies = [
 
 [[package]]
 name = "shapez_render_shapes"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "shapez_core",
  "tiny-skia 0.12.0",
@@ -5450,7 +5450,7 @@ dependencies = [
 
 [[package]]
 name = "shapez_save"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "base64",
  "crc32fast",
@@ -5468,7 +5468,7 @@ dependencies = [
 
 [[package]]
 name = "shapez_sim"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "criterion",
  "dhat",
@@ -7179,7 +7179,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "resvg",
  "woff2-patched",

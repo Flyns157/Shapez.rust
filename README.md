@@ -303,7 +303,7 @@ Le détail des outils, les hooks git et les conventions du projet sont dans
 débogage) et prépare un dossier prêt à archiver dans `target/packages/` :
 
 ```text
-shapez-rs-0.1.0-x86_64-unknown-linux-gnu/
+shapez-rs-0.5.0-x86_64-unknown-linux-gnu/
 ├── shapez-rs          (shapez-rs.exe sous Windows), assets intégrés
 ├── LICENSE
 ├── NOTICE
@@ -331,7 +331,7 @@ Linux x86_64, Windows x86_64, macOS (Apple Silicon et Intel) et le web :
 
 - lancé à la main depuis l'onglet Actions (« Run workflow »), il produit les cinq
   archives comme artefacts du run ;
-- sur un tag `v*` (`git tag v0.1.0 && git push origin v0.1.0`), il les joint en plus à
+- sur un tag `v*` (`git tag v0.5.0 && git push origin v0.5.0`), il les joint en plus à
   une release GitHub **en brouillon**, à relire puis publier depuis l'onglet Releases.
 
 ### Version web
@@ -340,7 +340,7 @@ Linux x86_64, Windows x86_64, macOS (Apple Silicon et Intel) et le web :
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130   # la version de wasm-bindgen dans Cargo.lock
 cargo xtask web
-cd target/packages/shapez-rs-0.1.0-web && python3 -m http.server 8000
+cd target/packages/shapez-rs-0.5.0-web && python3 -m http.server 8000
 ```
 
 puis ouvrir <http://localhost:8000>. Le dossier contient `index.html`, `favicon.png`, `shapez.js`,
