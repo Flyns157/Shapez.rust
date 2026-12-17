@@ -1,0 +1,13 @@
+[package]
+name = "shapez_assets"
+description = "Assets importés (`assets/`) intégrés au binaire, pour un exécutable qui se lance seul."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lints]
+workspace = true

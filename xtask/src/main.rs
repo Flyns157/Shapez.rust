@@ -342,8 +342,9 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<usize> {
 const DIST_NAME: &str = "shapez-rs";
 
 /// Compile le jeu avec le profil `dist` et prépare `target/packages/<nom>-<version>-<triplet>/` :
-/// l'exécutable, `assets/` (que le jeu cherche à côté de lui), LICENSE, NOTICE et README.
-/// La musique n'est copiée qu'avec `--music`, ses droits n'étant pas vérifiés (NOTICE).
+/// l'exécutable, LICENSE, NOTICE et README. Les assets sont intégrés à l'exécutable
+/// (crate `shapez_assets`), sauf la musique : elle n'est copiée dans `assets/sounds/music`
+/// qu'avec `--music`, ses droits n'étant pas vérifiés (NOTICE).
 /// Le dossier est ensuite archivé par la CI (`.github/workflows/release.yml`).
 fn dist(target: Option<&str>, with_music: bool) -> io::Result<()> {
     let workspace = workspace_root();
@@ -363,12 +364,16 @@ fn dist(target: Option<&str>, with_music: bool) -> io::Result<()> {
     } else {
         ("shapez_game", DIST_NAME.to_string())
     };
-    let (out, count) = package_dir(&workspace, &triple, with_music)?;
+    let (out, count) = package_dir(&workspace, &triple, AssetCopy::MusicOnly(with_music))?;
     fs::copy(release.join(exe), out.join(&exe_out))?;
     println!(
-        "{} : {exe_out} et {count} fichiers d'assets{}",
+        "{} : {exe_out} (assets intégrés){}",
         out.display(),
-        if with_music { "" } else { " (sans la musique)" }
+        if with_music {
+            format!(" et {count} fichiers de musique")
+        } else {
+            " sans la musique".to_string()
+        }
     );
     Ok(())
 }
@@ -385,7 +390,7 @@ fn web(with_music: bool) -> io::Result<()> {
     // `target_features`, mais le résultat fonctionne et pèse 51 Mo au lieu de 82.
     build_game(&workspace, "dist", Some(target))?;
 
-    let (out, count) = package_dir(&workspace, "web", with_music)?;
+    let (out, count) = package_dir(&workspace, "web", AssetCopy::All { with_music })?;
     let wasm = workspace
         .join("target")
         .join(target)
@@ -461,9 +466,19 @@ fn build_game(workspace: &Path, profile: &str, target: Option<&str>) -> io::Resu
     }
 }
 
+/// Assets copiés à côté du jeu par [`package_dir`].
+#[derive(Clone, Copy)]
+enum AssetCopy {
+    /// Tout `assets/` (version web, qui les télécharge par HTTP), musique selon le booléen.
+    All { with_music: bool },
+    /// Version de bureau : le reste est intégré à l'exécutable ; la musique seulement
+    /// si le booléen est vrai.
+    MusicOnly(bool),
+}
+
 /// Crée (vide) `target/packages/<nom>-<version>-<suffixe>/` avec LICENSE, NOTICE, README
-/// et `assets/`. Renvoie le dossier et le nombre de fichiers d'assets copiés.
-fn package_dir(workspace: &Path, suffix: &str, with_music: bool) -> io::Result<(PathBuf, usize)> {
+/// et les assets de `copy`. Renvoie le dossier et le nombre de fichiers d'assets copiés.
+fn package_dir(workspace: &Path, suffix: &str, copy: AssetCopy) -> io::Result<(PathBuf, usize)> {
     let out = workspace.join("target/packages").join(format!(
         "{DIST_NAME}-{}-{suffix}",
         env!("CARGO_PKG_VERSION")
@@ -471,10 +486,23 @@ fn package_dir(workspace: &Path, suffix: &str, with_music: bool) -> io::Result<(
     if out.exists() {
         fs::remove_dir_all(&out)?;
     }
-    fs::create_dir_all(out.join("assets"))?;
+    fs::create_dir_all(&out)?;
     for file in ["LICENSE", "NOTICE", "README.md"] {
         fs::copy(workspace.join(file), out.join(file))?;
     }
+    let with_music = match copy {
+        AssetCopy::MusicOnly(false) => return Ok((out, 0)),
+        AssetCopy::MusicOnly(true) => {
+            let music = workspace.join("assets").join(MUSIC.1);
+            if !music.is_dir() {
+                return Ok((out, 0));
+            }
+            let count = copy_dist_tree(&music, &out.join("assets").join(MUSIC.1), true)?;
+            return Ok((out, count));
+        }
+        AssetCopy::All { with_music } => with_music,
+    };
+    fs::create_dir_all(out.join("assets"))?;
     let mut count = 0;
     for entry in fs::read_dir(workspace.join("assets"))? {
         let entry = entry?;

@@ -130,9 +130,9 @@ impl Plugin for GamePlugin {
     }
 }
 
-/// Dossiers et fichiers importés par `cargo xtask import-assets` qui manquent : une
-/// mise à jour du jeu peut en demander de nouveaux (icônes de l'interface…). Vide sur
-/// le web, où l'archive les contient tous.
+/// Dossiers et fichiers importés par `cargo xtask import-assets` qui manquent, ni sur
+/// disque ni intégrés au binaire : une mise à jour du jeu peut en demander de nouveaux
+/// (icônes de l'interface…). Vide sur le web, où l'archive les contient tous.
 pub fn missing_assets() -> Vec<&'static str> {
     if cfg!(target_arch = "wasm32") {
         return Vec::new();
@@ -152,7 +152,7 @@ pub fn missing_assets() -> Vec<&'static str> {
         "ui/dialog_bg_pattern.png",
     ]
     .into_iter()
-    .filter(|p| !dir.join(p).exists())
+    .filter(|p| !dir.join(p).exists() && !files::is_embedded(Path::new(p)))
     .collect()
 }
 
@@ -163,7 +163,11 @@ pub fn missing_assets() -> Vec<&'static str> {
 ///   par `CARGO_MANIFEST_DIR` : celui de `cargo run` (y compris `--release`), sinon, en
 ///   debug seulement, celui de la compilation. Un binaire de release ne contient donc pas
 ///   le chemin de la machine qui l'a compilé ;
-/// - à défaut, `assets/` à côté de l'exécutable : le menu signale ce qui manque.
+/// - à défaut, `assets/` à côté de l'exécutable.
+///
+/// Tout fichier absent de ce dossier est cherché parmi les assets intégrés au binaire
+/// (voir [`files`]) : le dossier n'est donc pas nécessaire pour lancer le jeu, et le menu
+/// ne signale que ce qui manque des deux côtés.
 ///
 /// Sur le web, c'est `assets` à côté de la page, lu par HTTP.
 pub fn asset_dir() -> &'static Path {
