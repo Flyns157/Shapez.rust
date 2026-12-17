@@ -136,7 +136,10 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
                             .with_child((
                                 ToolbarIcon { kind, secondary },
                                 ImageNode::new(assets.load(icon_path(kind))),
-                                Node::default(),
+                                Node {
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
                             ));
                         }
                     });
@@ -255,9 +258,12 @@ fn update_toolbar(
             image.image = handle;
         }
         // `background: center / 70%` (45 % en rangée secondaire, cadenas de 13 px),
-        // et `opacity: 0.15` pour une case verrouillée.
+        // et `opacity: 0.15` pour une case verrouillée. Le pourcentage se rapporte à
+        // la largeur de la case : une case verrouillée ne fait que 25 px de large, son
+        // cadenas fait donc 70 % de 25 px et non de 40 px (sinon il déborde et se tasse).
         let side = match (icon.secondary, unlocked) {
-            (false, _) => scale.px(SLOT * 0.7),
+            (false, true) => scale.px(SLOT * 0.7),
+            (false, false) => scale.px(LOCKED_WIDTH * 0.7),
             (true, true) => scale.px(SECONDARY_SLOT * 0.45),
             (true, false) => scale.px(SECONDARY_LOCK),
         };
