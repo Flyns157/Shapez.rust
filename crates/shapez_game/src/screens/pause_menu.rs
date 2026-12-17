@@ -171,6 +171,7 @@ fn spawn_menu(mut commands: Commands, icons: Res<PauseIcons>, settings: Res<Sett
     commands
         .spawn((
             PauseMenu,
+            crate::hud::hud_toggle::KeepWithHiddenHud,
             Name::new("Menu pause"),
             DespawnOnExit(AppState::InGame),
             GlobalZIndex(Z_INDEX),
@@ -348,7 +349,7 @@ impl PauseStats {
 }
 
 /// `formatBigNumberFull` de `core/utils.js` : 12345 → « 12,345 ».
-fn format_big_number_full(num: u64, divider: &str) -> String {
+pub(crate) fn format_big_number_full(num: u64, divider: &str) -> String {
     let digits = num.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3 * divider.len());
     for (i, c) in digits.chars().enumerate() {

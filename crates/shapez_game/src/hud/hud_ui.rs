@@ -43,6 +43,7 @@ impl Plugin for HudUiPlugin {
                 update_key_hints,
                 mouse_icon_fallback,
                 update_game_menu,
+                update_menu_visibility,
                 update_upgrade_badge,
                 update_speed_badge,
             )
@@ -575,6 +576,28 @@ fn update_upgrade_badge(
     }
 }
 
+/// Améliorations et statistiques sont accessibles depuis le menu du coin : avec le
+/// réglage `offerHints`, leurs boutons n'apparaissent qu'au niveau 3 (`visible` de
+/// `game_menu.js`). Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
+pub fn menu_buttons_unlocked(settings: &Settings, sim: &Sim) -> bool {
+    !settings.offer_hints || sim.hub.level >= 3
+}
+
+fn update_menu_visibility(
+    sim: Res<Sim>,
+    settings: Res<Settings>,
+    mut buttons: Query<(&MenuButton, &mut Node)>,
+) {
+    let unlocked = menu_buttons_unlocked(&settings, &sim);
+    for (&button, mut node) in &mut buttons {
+        let shown = unlocked || !matches!(button, MenuButton::Shop | MenuButton::Statistics);
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+}
+
 fn update_game_menu(
     sim: Res<Sim>,
     time: Res<Time<Real>>,
@@ -671,6 +694,20 @@ mod tests {
         assert_eq!(badge_label(0), None);
         assert_eq!(badge_label(1).as_deref(), Some("1"));
         assert_eq!(badge_label(3).as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn hints_hide_shop_and_statistics_before_level_three() {
+        let mut sim = Sim::default();
+        let mut settings = Settings::default();
+        assert!(settings.offer_hints);
+        sim.hub.level = 2;
+        assert!(!menu_buttons_unlocked(&settings, &sim));
+        sim.hub.level = 3;
+        assert!(menu_buttons_unlocked(&settings, &sim));
+        sim.hub.level = 1;
+        settings.offer_hints = false;
+        assert!(menu_buttons_unlocked(&settings, &sim));
     }
 
     #[test]

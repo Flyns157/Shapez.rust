@@ -81,3 +81,45 @@ fn rect_query_matches_the_whole_factory() {
         assert!(all.iter().any(|a| key(a) == key(v)));
     }
 }
+
+/// Convoyeurs simplifiés : seuls les items du chemin survolé, sans ceux des autres
+/// chemins ni ceux en sortie de bâtiment.
+#[test]
+fn path_query_keeps_only_the_hovered_path() {
+    let world = world();
+    let (min, max) = (TilePos::new(90, 90), TilePos::new(140, 120));
+    let ring = world.buildings.at(TilePos::new(105, 100)).unwrap();
+    let line = world.buildings.at(TilePos::new(123, 105)).unwrap();
+    let rotater = world.buildings.at(TilePos::new(128, 105)).unwrap();
+
+    let on_ring = world
+        .factory
+        .path_items_in(&world.buildings, ring, min, max);
+    let on_line = world
+        .factory
+        .path_items_in(&world.buildings, line, min, max);
+    assert!(!on_ring.is_empty() && !on_line.is_empty());
+    assert!(on_ring.iter().all(|v| v.x <= 111.5), "{on_ring:?}");
+    assert!(
+        on_line.iter().all(|v| v.x >= 119.5 && v.y < 106.0),
+        "{on_line:?}"
+    );
+    assert!(
+        world
+            .factory
+            .path_items_in(&world.buildings, rotater, min, max)
+            .is_empty()
+    );
+
+    // Tous viennent de la requête complète, qui en montre davantage.
+    let all: Vec<_> = world
+        .factory
+        .visible_items_in(&world.buildings, min, max)
+        .iter()
+        .map(key)
+        .collect();
+    assert!(on_ring.len() + on_line.len() <= all.len());
+    for v in on_ring.iter().chain(&on_line) {
+        assert!(all.contains(&key(v)));
+    }
+}
