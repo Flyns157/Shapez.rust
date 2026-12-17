@@ -805,6 +805,24 @@ impl Factory {
         out
     }
 
+    /// Items, dans le rectangle `min..=max`, du seul chemin de convoyeur qui passe par
+    /// `belt` ; aucun si `belt` n'est pas un convoyeur. Sert au réglage « convoyeurs
+    /// simplifiés » (`BeltPath.checkIsPotatoMode`), qui ne dessine que le chemin
+    /// survolé, et pas les items en sortie de bâtiment.
+    pub fn path_items_in(
+        &self,
+        buildings: &Buildings,
+        belt: BuildingId,
+        min: TilePos,
+        max: TilePos,
+    ) -> Vec<VisibleItem> {
+        let mut out = Vec::new();
+        if let Some(&p) = self.belt_path.get(belt) {
+            push_path_items(p, &self.paths[p], buildings, Some((min, max)), &mut out);
+        }
+        out
+    }
+
     #[expect(
         clippy::float_arithmetic,
         reason = "positions d'affichage des items, jamais relues par la simulation"

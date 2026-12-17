@@ -4,6 +4,10 @@
 //! (le JS ne les dessine pas non plus à ce zoom) : le coût suit l'écran, pas l'usine.
 //! Pendant l'export de la base (F3), c'est toute la zone exportée.
 //!
+//! Avec le réglage « convoyeurs simplifiés » (`simplifiedBelts`), seuls les items du
+//! chemin de convoyeur survolé sont dessinés, et aucun en sortie de bâtiment ni sur la
+//! couche des câbles (`BeltPath.checkIsPotatoMode`, `ItemEjectorSystem.drawChunk`).
+//!
 //! Un réservoir de sprites est réutilisé d'une image à l'autre : on n'en crée que
 //! lorsque le nombre d'items visibles augmente.
 //!
@@ -15,13 +19,16 @@
 use bevy::{platform::collections::HashMap, prelude::*};
 use shapez_core::{Item, TilePos};
 use shapez_sim::{
+    building::Layer,
     factory::{ItemKey, VisibleItem},
     map::{CHUNK_SIZE, MapResource},
 };
 
 use crate::{
     AppState,
+    hud::wires_ui::ActiveLayer,
     input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
+    input::placement_ui::PlacementState,
     persistence::settings::Settings,
     render::buildings_view::ITEM_Z,
     render::screenshot::Exporting,
@@ -129,6 +136,8 @@ fn draw_items(
     camera: Single<&Transform, (With<MainCamera>, Without<ItemSprite>)>,
     exporting: Option<Res<Exporting>>,
     settings: Res<Settings>,
+    layer: Res<ActiveLayer>,
+    placement: Res<PlacementState>,
     mut frames: ResMut<ItemFrames>,
     display: Res<DisplayTick>,
 ) {
@@ -144,7 +153,17 @@ fn draw_items(
         Some(screen_tiles(camera.translation.truncate(), &window, zoom.0))
     };
     let items = rect.map_or_else(Vec::new, |(min, max)| {
-        sim.factory.visible_items_in(&sim.buildings, min, max)
+        if !settings.simplified_belts {
+            return sim.factory.visible_items_in(&sim.buildings, min, max);
+        }
+        // Convoyeur sous le curseur, sur la couche normale seulement.
+        let hovered = placement
+            .cursor_tile
+            .filter(|_| layer.0 == Layer::Regular)
+            .and_then(|tile| sim.buildings.at(tile));
+        hovered.map_or_else(Vec::new, |belt| {
+            sim.factory.path_items_in(&sim.buildings, belt, min, max)
+        })
     });
     // (image, taille, teinte, position) de chaque sprite à montrer.
     let mut shown: Vec<(Handle<Image>, f32, Color, Vec3)> = Vec::new();
