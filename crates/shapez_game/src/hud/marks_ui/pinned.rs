@@ -1,5 +1,6 @@
 //! Formes épinglées à gauche (`hud/parts/pinned_shapes.js`) : objectif courant, forme
-//! des plans et formes choisies dans le shop.
+//! des plans et formes choisies dans le shop. Chaque ligne a son bouton « i » qui ouvre
+//! le dialogue des couches de la forme.
 
 use bevy::{
     picking::hover::Hovered,
@@ -19,12 +20,14 @@ use crate::{
     persistence::settings::Settings,
     render::shape_textures::ShapeTextures,
     sim::Sim,
+    theme::ThemeId,
+    ui_kit::{DarkThemeInvert, HoverFade},
 };
 
-use super::{PinnedPanel, Shown, UnpinButton, hud_text, label};
+use super::{PinInfoButton, PinnedPanel, Shown, UnpinButton, hud_text, label};
 
 /// Formes épinglées : forme de 25 px, quantité en gras (10 px) et objectif « /N » en
-/// 7 px ; repère d'objectif ou bouton de retrait de 8 px à gauche.
+/// 7 px ; à gauche, repère d'objectif ou bouton de retrait, puis bouton « i », de 8 px.
 pub(super) fn update_pinned(
     mut commands: Commands,
     sim: Res<Sim>,
@@ -47,9 +50,16 @@ pub(super) fn update_pinned(
     }
     shown.0 = model;
 
-    let goal_marker: Handle<Image> = assets.load("ui/icons/current_goal_marker.png");
-    let blueprint_marker: Handle<Image> = assets.load("ui/icons/blueprint_marker.png");
+    // Thème sombre : repères `*_inverted.png` ; les boutons sont inversés à la volée
+    // (`DarkThemeInvert`).
+    let dark = settings.theme == ThemeId::Dark;
+    let suffix = if dark { "_inverted" } else { "" };
+    let goal_marker: Handle<Image> =
+        assets.load(format!("ui/icons/current_goal_marker{suffix}.png"));
+    let blueprint_marker: Handle<Image> =
+        assets.load(format!("ui/icons/blueprint_marker{suffix}.png"));
     let unpin: Handle<Image> = assets.load("ui/icons/unpin_shape.png");
+    let info: Handle<Image> = assets.load("ui/icons/info_button.png");
     commands
         .entity(entity)
         .despawn_children()
@@ -91,9 +101,43 @@ pub(super) fn update_pinned(
                             }),
                         ));
                         if let Some(button) = button {
-                            m.insert((button, Button, ActivateOnPress, Hovered::default()));
+                            m.insert((
+                                button,
+                                Button,
+                                ActivateOnPress,
+                                Hovered::default(),
+                                HoverFade {
+                                    rest: 0.7 * alpha,
+                                    hover: 0.8 * alpha,
+                                },
+                                DarkThemeInvert,
+                            ));
                         }
                     }
+                    // `.infoButton` : 13 px sous le haut de la ligne, sous le repère.
+                    row.spawn((
+                        PinInfoButton(*sim.registry.get(id)),
+                        Button,
+                        ActivateOnPress,
+                        Hovered::default(),
+                        HoverFade {
+                            rest: 0.7 * alpha,
+                            hover: 0.8 * alpha,
+                        },
+                        DarkThemeInvert,
+                        ImageNode::new(info.clone())
+                            .with_color(Color::WHITE.with_alpha(0.7 * alpha)),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            ..default()
+                        },
+                        ScaledNode::new(|n, s| {
+                            n.width = s.px(8.0);
+                            n.height = s.px(8.0);
+                            n.left = s.px(-7.0);
+                            n.top = s.px(13.0);
+                        }),
+                    ));
                     row.spawn((
                         ImageNode::new(handle).with_color(Color::WHITE.with_alpha(alpha)),
                         Node::default(),

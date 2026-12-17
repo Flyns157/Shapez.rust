@@ -5,7 +5,6 @@ use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
     picking::hover::Hovered,
     prelude::*,
-    render::render_resource::TextureFormat,
     ui_widgets::{ActivateOnPress, Button},
 };
 use shapez_save::storage::{SaveDir, SaveEntry};
@@ -15,12 +14,12 @@ use crate::{
     i18n::{t, tf},
     persistence::saves::Saves,
     persistence::settings::Settings,
-    ui_kit::{self, ButtonStyle, HoverFade, colors, font, styled_button, text},
+    ui_kit::{self, ButtonStyle, DarkThemeInvert, HoverFade, colors, font, styled_button, text},
 };
 
 use super::{
-    BUTTONS_BG, DARK_CARD, DARK_CONTROLS, DarkInvert, LINE_PIXELS, MainPanel, MenuButton,
-    MenuState, RESUME_BG, RESUME_BG_DARK, SaveList, is_dark,
+    BUTTONS_BG, DARK_CARD, DARK_CONTROLS, LINE_PIXELS, MainPanel, MenuButton, MenuState, RESUME_BG,
+    RESUME_BG_DARK, SaveList, is_dark,
 };
 
 /// « il y a 3 heures » (`formatSecondsToTimeAgo` de `core/utils.js`).
@@ -93,7 +92,7 @@ pub(super) fn card_icon(
             rest: 0.4,
             hover: 0.55,
         },
-        DarkInvert,
+        DarkThemeInvert,
         ImageNode::new(image),
         node,
         ScaledNode::new(move |n, s| {
@@ -229,57 +228,6 @@ pub(super) fn scroll_saves(
         // La mise en page ramène la position dans les bornes de la liste.
         list.y = (list.y - dy).max(0.0);
     }
-}
-
-/// Thème sombre : les icônes sombres des cartes sont inversées
-/// (`@include DarkThemeInvert`, `filter: invert(1)`).
-pub(super) fn invert_dark_icons(
-    settings: Res<Settings>,
-    mut icons: Query<&mut ImageNode, With<DarkInvert>>,
-    mut images: ResMut<Assets<Image>>,
-    mut inverted: Local<bevy::platform::collections::HashMap<AssetId<Image>, Handle<Image>>>,
-) {
-    if !is_dark(&settings) {
-        return;
-    }
-    for mut icon in &mut icons {
-        let id = icon.image.id();
-        if inverted.values().any(|h| h.id() == id) {
-            continue;
-        }
-        let handle = if let Some(handle) = inverted.get(&id) {
-            handle.clone()
-        } else {
-            let Some(source) = images.get(id) else {
-                continue;
-            };
-            let Some(image) = invert_image(source) else {
-                continue;
-            };
-            let handle = images.add(image);
-            inverted.insert(id, handle.clone());
-            handle
-        };
-        icon.image = handle;
-    }
-}
-
-/// Copie de `image` aux couleurs inversées (alpha conservé) ; `None` si le format
-/// n'est pas du RGBA 8 bits.
-pub(super) fn invert_image(image: &Image) -> Option<Image> {
-    if !matches!(
-        image.texture_descriptor.format,
-        TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm
-    ) {
-        return None;
-    }
-    let mut out = image.clone();
-    for pixel in out.data.as_mut()?.chunks_exact_mut(4) {
-        for c in &mut pixel[..3] {
-            *c = 255 - *c;
-        }
-    }
-    Some(out)
 }
 
 /// Niveau d'une sauvegarde pour le dialogue de suppression (« ? » si illisible).
