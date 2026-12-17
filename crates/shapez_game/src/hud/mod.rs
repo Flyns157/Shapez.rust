@@ -4,6 +4,7 @@ pub(crate) mod building_info;
 pub(crate) mod color_blind;
 pub(crate) mod fps_counter;
 pub(crate) mod hud_scale;
+pub(crate) mod hud_toggle;
 pub(crate) mod hud_ui;
 pub(crate) mod marks_ui;
 pub(crate) mod notifications;
