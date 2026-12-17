@@ -27,9 +27,9 @@ use crate::{
     hud::hud_ui::HUD_TEXT,
     hud::notifications::{NotificationKind, Notify},
     hud::wires_ui::ActiveLayer,
-    i18n::t,
+    i18n::{t, tf},
     input::camera::{MainCamera, Zoom, tile_to_world, world_to_tile},
-    input::keybindings::Action,
+    input::keybindings::{self, Action},
     input::player_input::PlayerInput,
     persistence::settings::Settings,
     render::screenshot::Exporting,
@@ -51,7 +51,7 @@ pub struct MarksUiPlugin;
 
 impl Plugin for MarksUiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), spawn_panels)
+        app.add_systems(OnEnter(AppState::InGame), (spawn_panels, spawn_hint))
             .add_observer(on_activate)
             .add_systems(
                 Update,
@@ -62,6 +62,7 @@ impl Plugin for MarksUiPlugin {
                     update_map_labels,
                     update_pinned,
                     update_compass,
+                    update_hint,
                 )
                     .chain()
                     .before(crate::input::placement_ui::PlacementSet)
@@ -129,6 +130,28 @@ struct UnpinButton(ShapeId);
 /// Icône du hub : flèche vers le hub quand il est loin, sinon le repère.
 #[derive(Component, Debug)]
 struct HubCompass;
+
+/// Encadré d'aide en bas à droite, en vue d'ensemble (`ingame_HUD_Waypoints_Hint`),
+/// avec le réglage `offerHints`.
+#[derive(Component, Debug)]
+struct WaypointsHint;
+
+/// Texte de l'encadré d'aide, refait quand la touche de `createMarker` change.
+#[derive(Component, Debug)]
+struct WaypointsHintText;
+
+/// Description de l'encadré d'aide, avec la touche courante de `createMarker`. Les
+/// espaces en début de ligne (« <br><br> Appuyez » en français) disparaissaient en HTML.
+fn hint_text() -> String {
+    tf(
+        "ingame.waypoints.description",
+        &[("keybinding", &keybindings::label(Action::CreateMarker))],
+    )
+    .lines()
+    .map(str::trim_start)
+    .collect::<Vec<_>>()
+    .join("\n")
+}
 
 /// Couleur des textes : `#333438`, ou blanc en thème sombre (`DarkThemeInvert`).
 fn hud_text(settings: &Settings) -> Color {
@@ -232,6 +255,73 @@ fn spawn_panels(mut commands: Commands) {
             n.left = s.px(9.0);
         }),
     ));
+}
+
+/// `#ingame_HUD_Waypoints_Hint` : 150 px de large, à 10 px du coin, fond `$ingameHudBg`,
+/// titre `#eee` en gras et texte `#babcbf` (`waypoints.scss`).
+fn spawn_hint(mut commands: Commands) {
+    commands
+        .spawn((
+            DespawnOnExit(AppState::InGame),
+            WaypointsHint,
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                flex_direction: FlexDirection::Column,
+                display: Display::None,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.right = s.px(10.0);
+                n.bottom = s.px(10.0);
+                n.width = s.px(150.0);
+                n.padding = UiRect::all(s.px(7.0));
+                n.border_radius = BorderRadius::all(s.px(RADIUS));
+            }),
+            BackgroundColor(colors::INGAME_HUD_BG),
+        ))
+        .with_children(|hint| {
+            hint.spawn((
+                Text::new(t("ingame.waypoints.waypoints")),
+                TextFont {
+                    weight: FontWeight::BOLD,
+                    ..default()
+                },
+                ScaledFont(font::PLAIN),
+                TextColor(Color::srgb_u8(0xee, 0xee, 0xee)),
+                Pickable::IGNORE,
+            ));
+            hint.spawn((
+                WaypointsHintText,
+                ui_kit::text(hint_text(), font::SMALL, Color::srgb_u8(0xba, 0xbc, 0xbf)),
+                Pickable::IGNORE,
+            ));
+        });
+}
+
+/// L'encadré d'aide ne s'affiche qu'en vue d'ensemble, si `offerHints` est actif.
+fn update_hint(
+    zoom: Res<Zoom>,
+    settings: Res<Settings>,
+    exporting: Option<Res<Exporting>>,
+    mut hints: Query<&mut Node, With<WaypointsHint>>,
+    mut texts: Query<&mut Text, With<WaypointsHintText>>,
+) {
+    let shown = settings.offer_hints && zoom.is_overview() && exporting.is_none();
+    let display = if shown { Display::Flex } else { Display::None };
+    for mut node in &mut hints {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    if settings.is_changed() {
+        let wanted = hint_text();
+        for mut text in &mut texts {
+            if text.0 != wanted {
+                text.0.clone_from(&wanted);
+            }
+        }
+    }
 }
 
 /// M (`createMarker`) : nouvelle balise au centre de la vue ; en vue d'ensemble, clic

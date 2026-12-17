@@ -2,6 +2,7 @@
 
 pub(crate) mod buildings_view;
 pub(crate) mod items_view;
+pub(crate) mod low_quality;
 pub(crate) mod map_render;
 pub(crate) mod overlays;
 pub(crate) mod screenshot;

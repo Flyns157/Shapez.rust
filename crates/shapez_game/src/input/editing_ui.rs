@@ -3,11 +3,15 @@
 //! copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
 //! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
+//! Au-delà de [`MASS_WARNING_THRESHOLD`] bâtiments, couper et supprimer demandent
+//! confirmation (`confirmDelete` et `confirmCut`), sauf si le réglage
+//! `disableCutDeleteWarnings` est actif.
+//!
 //! Les touches sont celles par défaut de [`crate::input::keybindings`], réassignables ; les
 //! raccourcis à lettre suivent la touche logique tant qu'ils ne sont pas réassignés :
 //! Ctrl+Z annule aussi sur un clavier AZERTY.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_core::TilePos;
 use shapez_sim::{
     editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprints_unlocked},
@@ -23,9 +27,16 @@ use crate::{
     input::keybindings::Action,
     input::placement_ui::PlacementState,
     input::player_input::PlayerInput,
+    persistence::settings::Settings,
     render::buildings_view::building_sprite,
+    screens::pause_menu::format_big_number_full,
     sim::Sim,
+    ui_kit::{ButtonStyle, DialogSpec, InGameDialog, Modal, UiPalette, spawn_confirm_dialog},
 };
+
+/// Au-delà de ce nombre de bâtiments sélectionnés, couper et supprimer demandent
+/// confirmation (`selectedUids.size > 100` dans `mass_selector.js`).
+pub const MASS_WARNING_THRESHOLD: usize = 100;
 
 /// Durée d'affichage d'un message de l'éditeur, en secondes.
 const MESSAGE_SECONDS: f32 = 4.0;
@@ -96,6 +107,7 @@ pub struct EditingUiPlugin;
 impl Plugin for EditingUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Editor>()
+            .add_observer(on_mass_confirm)
             .add_systems(OnExit(AppState::InGame), |mut editor: ResMut<Editor>| {
                 *editor = Editor::default();
             })
@@ -203,8 +215,116 @@ fn mass_select(
     editor.touch();
 }
 
+/// Action de masse en attente de confirmation (bouton OK du dialogue).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum MassConfirm {
+    Delete,
+    Cut,
+}
+
+impl MassConfirm {
+    /// Clé du dialogue (`dialogs.massDeleteConfirm`, `dialogs.massCutConfirm`).
+    fn dialog_key(self) -> &'static str {
+        match self {
+            Self::Delete => "dialogs.massDeleteConfirm",
+            Self::Cut => "dialogs.massCutConfirm",
+        }
+    }
+}
+
+/// Couper ou supprimer `count` bâtiments demande-t-il confirmation ?
+fn needs_confirmation(count: usize, settings: &Settings) -> bool {
+    !settings.disable_cut_delete_warnings && count > MASS_WARNING_THRESHOLD
+}
+
+/// `showWarning` : ANNULER (vert, Échap) et OK (rouge, Entrée). La sélection reste en
+/// place jusqu'au choix.
+fn spawn_mass_confirm(commands: &mut Commands, ui: &UiPalette, action: MassConfirm, count: usize) {
+    let key = action.dialog_key();
+    let parts = spawn_confirm_dialog(
+        commands,
+        ui.get(),
+        DialogSpec::new(t(&format!("{key}.title"))).text(tf(
+            &format!("{key}.desc"),
+            &[(
+                "count",
+                &format_big_number_full(count as u64, &t("global.thousandsDivider")),
+            )],
+        )),
+        ((), t("dialogs.buttons.cancel")),
+        (action, t("dialogs.buttons.ok"), ButtonStyle::Red),
+    );
+    commands.entity(parts.root).insert(InGameDialog);
+}
+
+fn on_mass_confirm(
+    activate: On<Activate>,
+    buttons: Query<(&MassConfirm, &ChildOf)>,
+    dialogs: Query<&crate::ui_kit::DialogButtons>,
+    // L'observateur voit tous les boutons, y compris hors de la partie (menu
+    // principal), où `Sim` n'existe pas.
+    sim: Option<ResMut<Sim>>,
+    mut editor: ResMut<Editor>,
+    mut placement: ResMut<PlacementState>,
+    mut sfx: MessageWriter<PlaySfx>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut commands: Commands,
+) {
+    let (Ok((&action, &ChildOf(row))), Some(mut sim)) = (buttons.get(activate.event_target()), sim)
+    else {
+        return;
+    };
+    if let Ok(row) = dialogs.get(row) {
+        commands.entity(row.dialog).try_despawn();
+    }
+    // Le clic sur OK ne doit pas poser un bâtiment ou un plan dans la même image.
+    mouse.clear_just_pressed(MouseButton::Left);
+    match action {
+        MassConfirm::Delete => do_delete(&mut sim, &mut editor),
+        MassConfirm::Cut => do_cut(&mut sim, &mut editor, &mut placement, &mut sfx),
+    }
+}
+
+/// `doDelete` : supprime la sélection, en une seule étape d'annulation.
+fn do_delete(sim: &mut Sim, editor: &mut Editor) {
+    editor.flush();
+    let selection = std::mem::take(&mut editor.selection);
+    let tx = sim.remove_all(&selection);
+    editor.history.record(tx);
+    editor.touch();
+}
+
+/// Copie la sélection dans le presse-papiers et le plan en main.
+fn do_copy(
+    sim: &Sim,
+    editor: &mut Editor,
+    placement: &mut PlacementState,
+    sfx: &mut MessageWriter<PlaySfx>,
+) {
+    sfx.write(PlaySfx(Sfx::Copy));
+    let bp = Blueprint::from_buildings(sim, &editor.selection);
+    editor.last_blueprint = bp.clone();
+    editor.blueprint = bp;
+    placement.selected = None;
+}
+
+/// `doCut` : copie, puis supprime.
+fn do_cut(
+    sim: &mut Sim,
+    editor: &mut Editor,
+    placement: &mut PlacementState,
+    sfx: &mut MessageWriter<PlaySfx>,
+) {
+    do_copy(sim, editor, placement, sfx);
+    do_delete(sim, editor);
+}
+
 fn selection_actions(
     input: PlayerInput,
+    settings: Res<Settings>,
+    ui: UiPalette,
+    modals: Query<(), With<Modal>>,
+    mut commands: Commands,
     mut sim: ResMut<Sim>,
     mut editor: ResMut<Editor>,
     mut placement: ResMut<PlacementState>,
@@ -217,6 +337,10 @@ fn selection_actions(
         .retain(|&id| sim.buildings.get(id).is_some());
     if editor.selection.len() != before {
         editor.touch();
+    }
+    // Un dialogue ouvert (confirmation en attente…) garde le clavier pour lui.
+    if !modals.is_empty() {
+        return;
     }
 
     let ctrl = input.shortcut_modifier();
@@ -260,22 +384,23 @@ fn selection_actions(
         editor.say(t("port.editing.blueprintsLocked"));
         return;
     }
-    if copy || cut {
-        sfx.write(PlaySfx(Sfx::Copy));
-        let bp = Blueprint::from_buildings(&sim, &editor.selection);
-        editor.last_blueprint = bp.clone();
-        editor.blueprint = bp;
-        placement.selected = None;
-    }
-    if delete || cut {
-        editor.flush();
-        let selection = std::mem::take(&mut editor.selection);
-        let tx = sim.remove_all(&selection);
-        editor.history.record(tx);
-    }
-    if delete || cut || copy {
+    let count = editor.selection.len();
+    if cut {
+        if needs_confirmation(count, &settings) {
+            spawn_mass_confirm(&mut commands, &ui, MassConfirm::Cut, count);
+        } else {
+            do_cut(&mut sim, &mut editor, &mut placement, &mut sfx);
+        }
+    } else if copy {
+        do_copy(&sim, &mut editor, &mut placement, &mut sfx);
         editor.selection.clear();
         editor.touch();
+    } else if delete {
+        if needs_confirmation(count, &settings) {
+            spawn_mass_confirm(&mut commands, &ui, MassConfirm::Delete, count);
+        } else {
+            do_delete(&mut sim, &mut editor);
+        }
     }
 }
 
@@ -436,5 +561,124 @@ fn draw_blueprint(
             sprite,
             transform,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mass_actions_ask_above_one_hundred_buildings() {
+        let mut settings = Settings::default();
+        assert!(!needs_confirmation(0, &settings));
+        assert!(!needs_confirmation(MASS_WARNING_THRESHOLD, &settings));
+        assert!(needs_confirmation(MASS_WARNING_THRESHOLD + 1, &settings));
+        // `disableCutDeleteWarnings` retire le dialogue.
+        settings.disable_cut_delete_warnings = true;
+        assert!(!needs_confirmation(5000, &settings));
+    }
+
+    /// Partie réduite à l'édition de masse, avec `count` convoyeurs sélectionnés.
+    fn app_with_selection(count: i32, warnings_disabled: bool) -> App {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            placement::{Placement, SimCommand},
+        };
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_observer(on_mass_confirm)
+            .add_message::<PlaySfx>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<PlacementState>()
+            .insert_resource(Settings {
+                disable_cut_delete_warnings: warnings_disabled,
+                ..default()
+            })
+            .add_systems(Update, selection_actions);
+        let mut sim = Sim::default();
+        let mut editor = Editor::default();
+        for x in 0..count {
+            let placement = Placement::new(BuildingKind::Belt, TilePos::new(x, 20), Rotation::R0);
+            let id = sim.apply(SimCommand::Place(placement)).unwrap().unwrap();
+            editor.selection.push(id);
+        }
+        app.insert_resource(sim).insert_resource(editor);
+        app
+    }
+
+    fn press_delete(app: &mut App) {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(crate::input::keybindings::key(Action::ConfirmMassDelete));
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+    }
+
+    fn belts(app: &App) -> usize {
+        app.world().resource::<Sim>().buildings.len()
+    }
+
+    #[test]
+    fn deleting_many_buildings_waits_for_ok() {
+        let mut app = app_with_selection(101, false);
+        press_delete(&mut app);
+        // Dialogue ouvert, rien n'est supprimé et la sélection reste.
+        assert_eq!(belts(&app), 101);
+        assert_eq!(app.world().resource::<Editor>().selection.len(), 101);
+        let ok = app
+            .world_mut()
+            .query_filtered::<Entity, With<MassConfirm>>()
+            .single(app.world())
+            .unwrap();
+        // Une nouvelle pression pendant le dialogue n'en ouvre pas un second.
+        press_delete(&mut app);
+        let mut modals = app.world_mut().query_filtered::<(), With<Modal>>();
+        assert_eq!(modals.iter(app.world()).count(), 1);
+
+        app.world_mut().trigger(Activate { entity: ok });
+        app.update();
+        assert_eq!(belts(&app), 0);
+        assert!(app.world().resource::<Editor>().selection.is_empty());
+        assert_eq!(modals.iter(app.world()).count(), 0);
+    }
+
+    #[test]
+    fn small_deletions_and_disabled_warnings_skip_the_dialog() {
+        for (count, disabled) in [(100, false), (150, true)] {
+            let mut app = app_with_selection(count, disabled);
+            press_delete(&mut app);
+            assert_eq!(belts(&app), 0);
+            let mut modals = app.world_mut().query_filtered::<(), With<Modal>>();
+            assert_eq!(modals.iter(app.world()).count(), 0);
+        }
+    }
+
+    #[test]
+    fn menu_buttons_outside_a_game_are_ignored() {
+        // Le bouton JOUER du menu principal déclenche aussi `Activate`, sans `Sim`.
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_observer(on_mass_confirm)
+            .add_message::<PlaySfx>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<PlacementState>()
+            .init_resource::<Editor>();
+        let button = app.world_mut().spawn_empty().id();
+        app.world_mut().trigger(Activate { entity: button });
+        app.update();
+    }
+
+    #[test]
+    fn confirmations_use_the_original_dialogs() {
+        assert_eq!(
+            MassConfirm::Delete.dialog_key(),
+            "dialogs.massDeleteConfirm"
+        );
+        assert_eq!(MassConfirm::Cut.dialog_key(), "dialogs.massCutConfirm");
     }
 }

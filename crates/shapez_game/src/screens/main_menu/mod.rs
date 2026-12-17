@@ -14,6 +14,7 @@
 
 mod dialogs;
 mod layout;
+mod loading;
 mod save_list;
 
 use bevy::{input_focus::InputFocus, prelude::*, text::EditableText, ui_widgets::Activate};
@@ -87,6 +88,7 @@ impl Plugin for MainMenuPlugin {
                 )
                     .run_if(in_state(AppState::MainMenu)),
             );
+        loading::build(app);
     }
 }
 
@@ -212,8 +214,13 @@ fn on_activate(
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
     mut files: ResMut<FileTask>,
+    loading: Option<Res<loading::PendingLoad>>,
     mut commands: Commands,
 ) {
+    // Une sauvegarde s'ouvre : le menu ne répond plus.
+    if loading.is_some() {
+        return;
+    }
     let Ok(action) = buttons.get(activate.event_target()) else {
         return;
     };
@@ -246,21 +253,9 @@ fn on_activate(
             commands.entity(*dialog).try_despawn();
             pick_language(id, &mut settings, &launch, &mut commands, palette);
         }
-        MenuButton::Continue(name) | MenuButton::Resume(name) => match load_game(dir, name) {
-            Ok(world) => {
-                *next_game = NextGame::Load {
-                    name: name.clone(),
-                    world: Box::new(world),
-                };
-                next.set(AppState::InGame);
-            }
-            Err(e) => show_info(
-                &mut commands,
-                palette,
-                t("dialogs.gameLoadFailure.title"),
-                format!("{}\n\n{e}", t("dialogs.gameLoadFailure.text")),
-            ),
-        },
+        MenuButton::Continue(name) | MenuButton::Resume(name) => {
+            loading::start(&mut commands, dir, name);
+        }
         MenuButton::Rename(name) => {
             spawn_rename_dialog(&mut commands, palette, name);
         }
