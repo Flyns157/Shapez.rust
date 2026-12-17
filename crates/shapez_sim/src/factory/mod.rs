@@ -70,6 +70,10 @@ pub struct EjectSlot {
     /// Progression de 0 à [`TILE`] (1.0 dans le JS).
     pub progress: u32,
     pub target: EjectTarget,
+    /// Dernier item éjecté par ce slot (`lastItem`), pour l'infobulle de forme. Comme
+    /// dans le JS, il n'est pas sauvegardé et ne joue aucun rôle dans la simulation.
+    #[serde(skip)]
+    pub last_item: Option<Item>,
 }
 
 /// `ItemEjectorComponent`.
@@ -92,6 +96,7 @@ impl Ejector {
             return false;
         }
         self.slots[slot].item = Some(item);
+        self.slots[slot].last_item = Some(item);
         self.slots[slot].progress = 0;
         true
     }
@@ -342,6 +347,7 @@ impl Factory {
                             item: None,
                             progress: 0,
                             target: EjectTarget::None,
+                            last_item: None,
                         })
                         .collect(),
                 };
@@ -422,6 +428,7 @@ impl Factory {
         if let Some(ejector) = self.ejectors.get_mut(id) {
             for slot in &mut ejector.slots {
                 slot.item = None;
+                slot.last_item = None;
                 slot.progress = 0;
             }
         }
@@ -681,6 +688,21 @@ impl Factory {
 
     pub fn ejector(&self, id: BuildingId) -> Option<&Ejector> {
         self.ejectors.get(id)
+    }
+
+    /// Dernier item éjecté par chaque slot de sortie d'un bâtiment qui transforme des
+    /// items (`ItemProcessor` et `ItemEjector` dans le JS), dans l'ordre des slots, avec
+    /// la tuile du slot ; vide pour les autres bâtiments (`HUDShapeTooltip`).
+    pub fn last_ejected_items(&self, id: BuildingId) -> Vec<(TilePos, Item)> {
+        if !self.receivers.processors.contains_key(id) {
+            return Vec::new();
+        }
+        self.ejectors.get(id).map_or_else(Vec::new, |e| {
+            e.slots
+                .iter()
+                .filter_map(|s| Some((s.pos, s.last_item?)))
+                .collect()
+        })
     }
 
     pub fn processor(&self, id: BuildingId) -> Option<&Processor> {
