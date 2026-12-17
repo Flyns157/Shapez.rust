@@ -6,10 +6,18 @@
 //!
 //! Un réservoir de sprites est réutilisé d'une image à l'autre : on n'en crée que
 //! lorsque le nombre d'items visibles augmente.
+//!
+//! La simulation avance par ticks de 1/60 s, mais l'écran peut afficher plus d'images :
+//! chaque item est dessiné entre sa position au tick précédent et au dernier tick,
+//! selon [`DisplayTick`]. Le rendu a donc au plus un pas de retard, et les items
+//! glissent à 144 Hz au lieu d'avancer par à-coups. La simulation n'en sait rien.
 
-use bevy::prelude::*;
+use bevy::{platform::collections::HashMap, prelude::*};
 use shapez_core::{Item, TilePos};
-use shapez_sim::map::{CHUNK_SIZE, MapResource};
+use shapez_sim::{
+    factory::{ItemKey, VisibleItem},
+    map::{CHUNK_SIZE, MapResource},
+};
 
 use crate::{
     AppState,
@@ -18,7 +26,7 @@ use crate::{
     render::buildings_view::ITEM_Z,
     render::screenshot::Exporting,
     render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
-    sim::Sim,
+    sim::{DisplayTick, DisplayTickSet, Sim},
     theme::active,
 };
 
@@ -34,14 +42,78 @@ struct ItemSprite;
 #[derive(Resource, Debug, Default)]
 struct ItemPool(Vec<Entity>);
 
+/// Plus grand déplacement interpolé, en tuiles : au-delà, l'item a changé de place
+/// (chemin modifié, convoyeur retiré) et s'affiche directement à sa position.
+const MAX_INTERPOLATED_MOVE: f32 = 1.0;
+
+/// Positions des items affichés aux deux derniers ticks vus, pour interpoler.
+#[derive(Resource, Debug, Default)]
+struct ItemFrames {
+    tick: u64,
+    current: HashMap<ItemKey, (Vec2, Item)>,
+    previous_tick: u64,
+    previous: HashMap<ItemKey, (Vec2, Item)>,
+}
+
+impl ItemFrames {
+    /// Retient les items du tick `tick` ; un nouveau tick fait des items retenus
+    /// ceux du tick précédent.
+    fn record(&mut self, tick: u64, items: &[VisibleItem]) {
+        if tick != self.tick {
+            std::mem::swap(&mut self.previous, &mut self.current);
+            self.previous_tick = self.tick;
+            self.tick = tick;
+        }
+        self.current.clear();
+        self.current
+            .extend(items.iter().map(|v| (v.key, (Vec2::new(v.x, v.y), v.item))));
+    }
+
+    /// Part du chemin entre le tick précédent et le dernier à afficher, de 0 à 1.
+    fn blend(&self, display: f64) -> f32 {
+        if self.previous_tick >= self.tick {
+            return 1.0;
+        }
+        let span = (self.tick - self.previous_tick) as f64;
+        ((display - self.previous_tick as f64) / span).clamp(0.0, 1.0) as f32
+    }
+
+    /// Position de `item` à montrer, en tuiles.
+    fn position(&self, item: &VisibleItem, blend: f32) -> Vec2 {
+        let now = Vec2::new(item.x, item.y);
+        let Some(&(before, kind)) = self.previous.get(&item.key) else {
+            return now;
+        };
+        let moved = now - before;
+        let forward = match item.key {
+            // Un slot qui reprend un nouvel item le fait repartir du bâtiment.
+            ItemKey::Ejector { to, .. } => {
+                let (dx, dy) = to.offset();
+                moved.dot(Vec2::new(dx as f32, dy as f32)) >= 0.0
+            }
+            ItemKey::Belt(..) => true,
+        };
+        if kind != item.item || !forward || moved.length() > MAX_INTERPOLATED_MOVE {
+            return now;
+        }
+        before.lerp(now, blend)
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ItemsViewPlugin;
 
 impl Plugin for ItemsViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ItemPool>()
+            .init_resource::<ItemFrames>()
             .add_systems(OnExit(AppState::InGame), clear_pool)
-            .add_systems(Update, draw_items.run_if(in_state(AppState::InGame)));
+            .add_systems(
+                Update,
+                draw_items
+                    .after(DisplayTickSet)
+                    .run_if(in_state(AppState::InGame)),
+            );
     }
 }
 
@@ -57,7 +129,10 @@ fn draw_items(
     camera: Single<&Transform, (With<MainCamera>, Without<ItemSprite>)>,
     exporting: Option<Res<Exporting>>,
     settings: Res<Settings>,
+    mut frames: ResMut<ItemFrames>,
+    display: Res<DisplayTick>,
 ) {
+    let export = exporting.is_some();
     let rect = if let Some(export) = exporting {
         let area = &export.area;
         let min = TilePos::new(area.min.x * CHUNK_SIZE, area.min.y * CHUNK_SIZE);
@@ -86,9 +161,13 @@ fn draw_items(
             Item::Bool(_) => None,
         }
     };
+    frames.record(sim.tick_count(), &items);
+    // L'export montre l'état exact du dernier tick.
+    let blend = if export { 1.0 } else { frames.blend(display.0) };
     for visible in &items {
         if let Some((image, size)) = item_image(visible.item) {
-            let at = tile_to_world(visible.x, visible.y).extend(ITEM_Z);
+            let at = frames.position(visible, blend);
+            let at = tile_to_world(at.x, at.y).extend(ITEM_Z);
             shown.push((image, size, Color::WHITE, at));
         }
     }
@@ -183,8 +262,68 @@ fn screen_tiles(center: Vec2, window: &Window, zoom: f32) -> (TilePos, TilePos) 
     )
 }
 
-fn clear_pool(mut commands: Commands, mut pool: ResMut<ItemPool>) {
+fn clear_pool(mut commands: Commands, mut pool: ResMut<ItemPool>, mut frames: ResMut<ItemFrames>) {
+    *frames = ItemFrames::default();
     for entity in pool.0.drain(..) {
         commands.entity(entity).despawn();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shapez_core::{Color, Direction};
+
+    const RED: Item = Item::Color(Color::Red);
+
+    fn belt_item(x: f32, ordinal: u64) -> VisibleItem {
+        let path = shapez_sim::belt_path::BeltPathId::default();
+        VisibleItem {
+            x,
+            y: 0.5,
+            item: RED,
+            key: ItemKey::Belt(path, ordinal),
+        }
+    }
+
+    #[test]
+    fn items_slide_between_the_last_two_ticks() {
+        let mut frames = ItemFrames::default();
+        frames.record(10, &[belt_item(1.0, 7)]);
+        frames.record(11, &[belt_item(1.1, 7), belt_item(0.2, 8)]);
+        let blend = frames.blend(10.5);
+        assert!((blend - 0.5).abs() < 1e-6);
+        let moving = frames.position(&belt_item(1.1, 7), blend);
+        assert!((moving.x - 1.05).abs() < 1e-5);
+        // Un item apparu à ce tick s'affiche à sa place.
+        assert_eq!(frames.position(&belt_item(0.2, 8), blend).x, 0.2);
+        // Plusieurs images au même tick gardent l'état précédent.
+        frames.record(11, &[belt_item(1.1, 7)]);
+        assert!((frames.position(&belt_item(1.1, 7), frames.blend(11.0)).x - 1.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn jumps_and_new_ejected_items_are_not_interpolated() {
+        let mut frames = ItemFrames::default();
+        frames.record(1, &[belt_item(0.0, 3)]);
+        frames.record(2, &[belt_item(5.0, 3)]);
+        assert_eq!(frames.position(&belt_item(5.0, 3), 0.5).x, 5.0);
+
+        let building = shapez_sim::placement::BuildingId::default();
+        let ejected = |x: f32| VisibleItem {
+            x,
+            y: 0.5,
+            item: RED,
+            key: ItemKey::Ejector {
+                building,
+                slot: 0,
+                to: Direction::Right,
+            },
+        };
+        frames.record(3, &[ejected(0.9)]);
+        frames.record(4, &[ejected(0.55)]);
+        assert_eq!(frames.position(&ejected(0.55), 0.5).x, 0.55);
+        frames.record(5, &[ejected(0.6)]);
+        assert!((frames.position(&ejected(0.6), 0.5).x - 0.575).abs() < 1e-6);
     }
 }
