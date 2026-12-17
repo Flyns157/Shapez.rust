@@ -29,6 +29,8 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 sys-locale = "0.3"
 # Icône de la fenêtre (`main.rs`) : même version que celle de Bevy, sans fonctionnalité en plus.
 winit = { version = "0.30", default-features = false }
+# Assets intégrés au binaire (voir `embedded.rs`) ; sur le web, ils restent servis par HTTP.
+shapez_assets.workspace = true
 
 # Version web : assets lus par `fetch` avant le démarrage (voir `files.rs`).
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -186,7 +186,7 @@ cargo xtask import-assets
 ```
 
 Cette commande copie les sprites, effets sonores, polices et traductions dans `assets/`
-(dossier ignoré par git) et liste ce qui a été copié dans `assets/IMPORTED.txt`. Elle
+(ignoré par git, sauf son README) et liste ce qui a été copié dans `assets/IMPORTED.txt`. Elle
 convertit aussi la police du jeu du format WOFF2 au format TTF, seul lu par Bevy : si vous
 aviez importé les assets avant cette conversion, relancez la commande, sinon le jeu
 utilise la police par défaut de Bevy, sans accents. Ajoutez
@@ -304,21 +304,24 @@ débogage) et prépare un dossier prêt à archiver dans `target/packages/` :
 
 ```text
 shapez-rs-0.1.0-x86_64-unknown-linux-gnu/
-├── shapez-rs          (shapez-rs.exe sous Windows)
-├── assets/            copie de assets/, sans la musique
+├── shapez-rs          (shapez-rs.exe sous Windows), assets intégrés
 ├── LICENSE
 ├── NOTICE
 └── README.md
 ```
 
-Le jeu cherche `assets/` à côté de son exécutable : le dossier peut être déplacé n'importe
-où. Les assets doivent avoir été importés avant (`cargo xtask import-assets --fonts`).
+Les assets (textures, sons, polices, traductions) sont **intégrés à l'exécutable** par le
+crate `shapez_assets` : il se lance seul, depuis n'importe quel dossier. Ils doivent donc
+avoir été importés avant la compilation (`cargo xtask import-assets --fonts`), sinon une
+compilation en release avertit que le binaire n'en contient aucun. Un fichier présent dans
+`assets/` à côté de l'exécutable (ou dans `SHAPEZ_ASSETS`) passe avant la copie intégrée.
 Options :
 
 - `--target <triplet>` : compile pour une autre cible (par exemple
   `x86_64-pc-windows-gnu`, voir la section suivante) ;
-- `--music` : copie aussi la musique, si elle a été importée. Elle est exclue par défaut,
-  car ses droits restent à vérifier avant une diffusion publique (voir `NOTICE`).
+- `--music` : copie aussi la musique dans `assets/sounds/music/`, si elle a été importée.
+  Elle n'est jamais intégrée à l'exécutable (environ 185 Mo) et elle est exclue par
+  défaut, car ses droits restent à vérifier avant une diffusion publique (voir `NOTICE`).
 
 Sous Linux, le binaire a besoin des bibliothèques ALSA et udev du système (`libasound2`,
 `libudev1`), présentes sur la plupart des distributions de bureau.
@@ -396,9 +399,9 @@ cargo build --release --target x86_64-pc-windows-gnu -p shapez_game
 Le binaire est dans `target/x86_64-pc-windows-gnu/release/shapez_game.exe`. Il ne dépend
 que de DLL fournies par Windows : aucune DLL MinGW n'est à copier avec lui.
 
-Pour le lancer sur un PC Windows, copiez à côté de lui le dossier `assets/` (rempli par
-`cargo xtask import-assets`) : le jeu le trouve tout seul. Le plus simple est
-`cargo xtask dist --target x86_64-pc-windows-gnu`, qui prépare ce dossier.
+Si les assets ont été importés avant la compilation, ils sont intégrés au `.exe` : il
+suffit de copier ce seul fichier sur le PC Windows. `cargo xtask dist --target
+x86_64-pc-windows-gnu` prépare aussi l'archive complète (licences, README).
 
 N'utilisez pas `--features dev` pour une compilation croisée : le binaire dépendrait de
 DLL qui ne sont pas distribuées avec lui.
@@ -410,7 +413,8 @@ Toutes sont facultatives.
 | Variable | Utilisée par | Effet | Valeur par défaut |
 |---|---|---|---|
 | `SHAPEZ_JS_ROOT` | `cargo xtask import-assets`, oracle JS | Chemin du clone du code source de shapez.io | `../shapez.io` |
-| `SHAPEZ_ASSETS` | le jeu | Dossier des assets importés | `assets/` à côté de l'exécutable s'il existe, sinon à la racine de ce dépôt |
+| `SHAPEZ_ASSETS` | le jeu | Dossier des assets importés ; un fichier absent y est pris dans la copie intégrée à l'exécutable | `assets/` à côté de l'exécutable s'il existe, sinon à la racine de ce dépôt |
+| `SHAPEZ_EMBED_ASSETS` | la compilation | `0` : n'intègre pas les assets à l'exécutable (compilation plus rapide, le jeu lit alors `assets/` sur disque) | intégrés |
 | `SHAPEZ_SAVE_DIR` | le jeu | Dossier des sauvegardes | voir [Sauvegardes](#sauvegardes) |
 | `SHAPEZ_SANDBOX` | le jeu | Si elle est définie (par exemple `SHAPEZ_SANDBOX=1`), les nouvelles parties démarrent en bac à sable : tous les bâtiments et variantes débloqués, et 1 000 000 formes de plan en stock pour tester le copier-coller | désactivé |
 | `SHAPEZ_STRESS` | le jeu | Nombre de tuiles d'une usine de charge ajoutée aux nouvelles parties : des anneaux de convoyeurs chargés d'items, à droite du hub. Le temps d'image s'affiche alors dans les logs, pour profiler le rendu | désactivé |

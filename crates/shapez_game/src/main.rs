@@ -24,6 +24,16 @@ fn main() {
 
 fn app(game: GamePlugin) -> App {
     let mut app = App::new();
+    // Sur ordinateur, les assets intégrés au binaire complètent le dossier `asset_dir()` :
+    // l'exécutable s'affiche correctement lancé seul (voir `files.rs`). À enregistrer
+    // avant l'`AssetPlugin` des `DefaultPlugins`.
+    #[cfg(not(target_arch = "wasm32"))]
+    app.register_asset_source(
+        bevy::asset::io::AssetSourceId::Default,
+        bevy::asset::io::AssetSourceBuilder::new(|| {
+            Box::new(shapez_game::files::DiskThenEmbedded::new(asset_dir()))
+        }),
+    );
     app.add_plugins(
         DefaultPlugins
             .set(WindowPlugin {

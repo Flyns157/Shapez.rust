@@ -5403,6 +5403,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
 
 [[package]]
+name = "shapez_assets"
+version = "0.1.0"
+
+[[package]]
 name = "shapez_core"
 version = "0.1.0"
 dependencies = [
@@ -5422,6 +5426,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "shapez_assets",
  "shapez_core",
  "shapez_render_shapes",
  "shapez_save",

@@ -50,6 +50,8 @@ jobs:
               with:
                   key: ${{ matrix.target }}
             # Sans `--music` : les droits de la musique d'origine ne sont pas vérifiés (NOTICE).
+            # À importer avant la compilation : `shapez_assets` les intègre à l'exécutable,
+            # qui se lance alors seul, sans dossier `assets/` à côté.
             - name: Assets (sans la musique)
               run: cargo xtask import-assets --fonts
               env:
