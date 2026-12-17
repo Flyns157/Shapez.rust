@@ -36,6 +36,8 @@ use crate::{i18n, persistence::settings::Settings};
 /// Catégories de l'écran des touches (`keybindings.categoryLabels`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
+    /// Touches valables partout, menus compris (`general` de `KEYMAPPINGS`).
+    General,
     Ingame,
     Navigation,
     Buildings,
@@ -47,6 +49,7 @@ pub enum Category {
 impl Category {
     pub const fn id(self) -> &'static str {
         match self {
+            Self::General => "general",
             Self::Ingame => "ingame",
             Self::Navigation => "navigation",
             Self::Buildings => "buildings",
@@ -61,6 +64,8 @@ impl Category {
 /// au portage pour les actions que l'original n'a pas ([`Action::is_port_only`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
+    /// Portage : passer en plein écran ou en sortir (le réglage « Plein écran »).
+    ToggleFullscreen,
     MenuOpenShop,
     MenuOpenStats,
     ToggleHud,
@@ -136,6 +141,7 @@ impl Action {
     pub fn all() -> impl Iterator<Item = Self> {
         use Action as A;
         [
+            A::ToggleFullscreen,
             A::MenuOpenShop,
             A::MenuOpenStats,
             A::ToggleHud,
@@ -177,6 +183,7 @@ impl Action {
 
     pub const fn id(self) -> &'static str {
         match self {
+            Self::ToggleFullscreen => "toggleFullscreen",
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
             Self::ToggleHud => "toggleHud",
@@ -219,6 +226,7 @@ impl Action {
 
     pub const fn category(self) -> Category {
         match self {
+            Self::ToggleFullscreen => Category::General,
             Self::MenuOpenShop
             | Self::MenuOpenStats
             | Self::ToggleHud
@@ -260,7 +268,8 @@ impl Action {
     pub const fn is_port_only(self) -> bool {
         matches!(
             self,
-            Self::TogglePause
+            Self::ToggleFullscreen
+                | Self::TogglePause
                 | Self::CycleGameSpeed
                 | Self::DestroyUnderCursor
                 | Self::Undo
@@ -298,6 +307,7 @@ impl Action {
         use BuildingKind as K;
         use KeyCode as C;
         match self {
+            Self::ToggleFullscreen => C::F11,
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
             Self::ToggleHud => C::F2,
@@ -741,7 +751,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 17 + 23 + 15);
+        assert_eq!(seen.len(), 18 + 23 + 15);
     }
 
     #[test]
