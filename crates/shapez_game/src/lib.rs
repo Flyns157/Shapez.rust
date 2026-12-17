@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 pub(crate) mod audio;
 pub mod files;
+pub(crate) mod frame_limit;
 pub(crate) mod hud;
 pub(crate) mod i18n;
 pub(crate) mod input;
@@ -73,6 +74,7 @@ impl Plugin for GamePlugin {
             hud::color_blind::ColorBlindPlugin,
             state::AppStatePlugin,
             sim::SimPlugin,
+            frame_limit::FrameLimitPlugin,
             hud::notifications::NotificationsPlugin,
             screens::main_menu::MainMenuPlugin,
         ))
