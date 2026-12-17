@@ -1,7 +1,7 @@
 # Textes propres au portage Rust, absents des traductions du jeu d'origine.
 port:
     hud:
-        status: Tick <tick> - vitesse x<speed> - graine <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>/flèches, molette, clic milieu ; <cycleGameSpeed> = vitesse, <togglePause> = pause, Échap = menu)
+        status: Tick <tick> - vitesse x<speed> - graine <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>, molette, clic milieu ; <cycleGameSpeed> = vitesse, <togglePause> = pause, Échap = menu)
         goal: "<level> - livrer <shape> : <delivered> / <required>"
         goalPerSecond: "<level> - livrer <shape> : <delivered> / <required> par seconde"
         freeplayLevel: Mode libre, niveau <level>
@@ -79,6 +79,7 @@ port:
         reset: Réinitialiser
         # Actions du portage, absentes de `keybindings.mappings` du jeu d'origine.
         mappings:
+            toggleFullscreen: Plein écran / fenêtré
             togglePause: Pause / reprendre
             cycleGameSpeed: Changer la vitesse du jeu
             destroyUnderCursor: Supprimer sous le curseur (maintenir)

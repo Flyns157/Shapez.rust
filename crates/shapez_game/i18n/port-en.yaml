@@ -3,7 +3,7 @@
 # A language without its own `port-<id>.yaml` falls back to this file.
 port:
     hud:
-        status: Tick <tick> - speed x<speed> - seed <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>/arrows, wheel, middle click; <cycleGameSpeed> = speed, <togglePause> = pause, Esc = menu)
+        status: Tick <tick> - speed x<speed> - seed <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>, wheel, middle click; <cycleGameSpeed> = speed, <togglePause> = pause, Esc = menu)
         goal: "<level> - deliver <shape>: <delivered> / <required>"
         goalPerSecond: "<level> - deliver <shape>: <delivered> / <required> per second"
         freeplayLevel: Free play, level <level>
@@ -81,6 +81,7 @@ port:
         reset: Reset
         # Port actions missing from the original game's `keybindings.mappings`.
         mappings:
+            toggleFullscreen: Toggle fullscreen
             togglePause: Pause / Resume
             cycleGameSpeed: Change game speed
             destroyUnderCursor: Delete under cursor (hold)

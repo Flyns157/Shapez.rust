@@ -14,8 +14,7 @@
 //! pas, la lettre suit l'agencement (Ctrl+Z annule aussi sur un AZERTY), comme les
 //! `keyCode` du navigateur dans l'original.
 //!
-//! Restent fixes, comme `back` (`builtin`) dans l'original : Échap et Entrée, et les
-//! flèches qui doublent les touches de déplacement de la carte.
+//! Restent fixes, comme `back` (`builtin`) dans l'original : Échap et Entrée.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -36,6 +35,8 @@ use crate::{i18n, persistence::settings::Settings};
 /// Catégories de l'écran des touches (`keybindings.categoryLabels`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
+    /// Touches valables partout, menus compris (`general` de `KEYMAPPINGS`).
+    General,
     Ingame,
     Navigation,
     Buildings,
@@ -47,6 +48,7 @@ pub enum Category {
 impl Category {
     pub const fn id(self) -> &'static str {
         match self {
+            Self::General => "general",
             Self::Ingame => "ingame",
             Self::Navigation => "navigation",
             Self::Buildings => "buildings",
@@ -61,6 +63,8 @@ impl Category {
 /// au portage pour les actions que l'original n'a pas ([`Action::is_port_only`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
+    /// Portage : passer en plein écran ou en sortir (le réglage « Plein écran »).
+    ToggleFullscreen,
     MenuOpenShop,
     MenuOpenStats,
     ExportScreenshot,
@@ -80,7 +84,14 @@ pub enum Action {
     Pipette,
     RotateWhilePlacing,
     RotateInverseModifier,
+    RotateToUp,
+    RotateToDown,
+    RotateToRight,
+    RotateToLeft,
     CycleBuildingVariants,
+    CycleBuildings,
+    SwitchDirectionLockSide,
+    CopyWireValue,
     /// Portage : supprimer ce que survole le curseur, touche maintenue.
     DestroyUnderCursor,
     MassSelectStart,
@@ -94,7 +105,10 @@ pub enum Action {
     Undo,
     /// Portage : rétablir.
     Redo,
+    LockBeltDirection,
+    PlacementDisableAutoOrientation,
     PlaceMultiple,
+    PlaceInverse,
 }
 
 /// Bâtiments des barres d'outils, dans l'ordre du JS.
@@ -132,6 +146,7 @@ impl Action {
     pub fn all() -> impl Iterator<Item = Self> {
         use Action as A;
         [
+            A::ToggleFullscreen,
             A::MenuOpenShop,
             A::MenuOpenStats,
             A::ExportScreenshot,
@@ -152,7 +167,14 @@ impl Action {
             A::Pipette,
             A::RotateWhilePlacing,
             A::RotateInverseModifier,
+            A::RotateToUp,
+            A::RotateToDown,
+            A::RotateToRight,
+            A::RotateToLeft,
             A::CycleBuildingVariants,
+            A::CycleBuildings,
+            A::SwitchDirectionLockSide,
+            A::CopyWireValue,
             A::DestroyUnderCursor,
             A::MassSelectStart,
             A::MassSelectSelectMultiple,
@@ -163,12 +185,16 @@ impl Action {
             A::PasteLastBlueprint,
             A::Undo,
             A::Redo,
+            A::LockBeltDirection,
+            A::PlacementDisableAutoOrientation,
             A::PlaceMultiple,
+            A::PlaceInverse,
         ])
     }
 
     pub const fn id(self) -> &'static str {
         match self {
+            Self::ToggleFullscreen => "toggleFullscreen",
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
             Self::ExportScreenshot => "exportScreenshot",
@@ -186,7 +212,14 @@ impl Action {
             Self::Pipette => "pipette",
             Self::RotateWhilePlacing => "rotateWhilePlacing",
             Self::RotateInverseModifier => "rotateInverseModifier",
+            Self::RotateToUp => "rotateToUp",
+            Self::RotateToDown => "rotateToDown",
+            Self::RotateToRight => "rotateToRight",
+            Self::RotateToLeft => "rotateToLeft",
             Self::CycleBuildingVariants => "cycleBuildingVariants",
+            Self::CycleBuildings => "cycleBuildings",
+            Self::SwitchDirectionLockSide => "switchDirectionLockSide",
+            Self::CopyWireValue => "copyWireValue",
             Self::DestroyUnderCursor => "destroyUnderCursor",
             Self::MassSelectStart => "massSelectStart",
             Self::MassSelectSelectMultiple => "massSelectSelectMultiple",
@@ -197,7 +230,10 @@ impl Action {
             Self::PasteLastBlueprint => "pasteLastBlueprint",
             Self::Undo => "undo",
             Self::Redo => "redo",
+            Self::LockBeltDirection => "lockBeltDirection",
+            Self::PlacementDisableAutoOrientation => "placementDisableAutoOrientation",
             Self::PlaceMultiple => "placeMultiple",
+            Self::PlaceInverse => "placeInverse",
         }
     }
 
@@ -207,6 +243,7 @@ impl Action {
 
     pub const fn category(self) -> Category {
         match self {
+            Self::ToggleFullscreen => Category::General,
             Self::MenuOpenShop
             | Self::MenuOpenStats
             | Self::ExportScreenshot
@@ -224,7 +261,14 @@ impl Action {
             Self::Pipette
             | Self::RotateWhilePlacing
             | Self::RotateInverseModifier
+            | Self::RotateToUp
+            | Self::RotateToDown
+            | Self::RotateToRight
+            | Self::RotateToLeft
             | Self::CycleBuildingVariants
+            | Self::CycleBuildings
+            | Self::SwitchDirectionLockSide
+            | Self::CopyWireValue
             | Self::DestroyUnderCursor => Category::Placement,
             Self::MassSelectStart
             | Self::MassSelectSelectMultiple
@@ -235,7 +279,10 @@ impl Action {
             | Self::PasteLastBlueprint
             | Self::Undo
             | Self::Redo => Category::MassSelect,
-            Self::PlaceMultiple => Category::PlacementModifiers,
+            Self::LockBeltDirection
+            | Self::PlacementDisableAutoOrientation
+            | Self::PlaceMultiple
+            | Self::PlaceInverse => Category::PlacementModifiers,
         }
     }
 
@@ -244,7 +291,8 @@ impl Action {
     pub const fn is_port_only(self) -> bool {
         matches!(
             self,
-            Self::TogglePause
+            Self::ToggleFullscreen
+                | Self::TogglePause
                 | Self::CycleGameSpeed
                 | Self::DestroyUnderCursor
                 | Self::Undo
@@ -265,23 +313,13 @@ impl Action {
         }
     }
 
-    /// Touche fixe qui double celle de l'action (les flèches pour la carte).
-    pub const fn fixed_alternative(self) -> Option<KeyCode> {
-        match self {
-            Self::MapMoveUp => Some(KeyCode::ArrowUp),
-            Self::MapMoveRight => Some(KeyCode::ArrowRight),
-            Self::MapMoveDown => Some(KeyCode::ArrowDown),
-            Self::MapMoveLeft => Some(KeyCode::ArrowLeft),
-            _ => None,
-        }
-    }
-
     /// Touche par défaut du JS ; pour les actions du portage, celle qu'il utilisait
     /// avant qu'elles soient réassignables.
     pub const fn default_key(self) -> KeyCode {
         use BuildingKind as K;
         use KeyCode as C;
         match self {
+            Self::ToggleFullscreen => C::F11,
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
             Self::ExportScreenshot => C::F3,
@@ -289,7 +327,8 @@ impl Action {
             Self::SwitchLayers => C::KeyE,
             Self::ShowShapeTooltip => C::AltLeft,
             Self::TogglePause => C::Space,
-            Self::CycleGameSpeed => C::Tab,
+            // Tab est à `cycleBuildings` dans l'original.
+            Self::CycleGameSpeed => C::KeyH,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
             Self::MapMoveDown => C::KeyS,
@@ -315,11 +354,20 @@ impl Action {
                 K::Hub => C::Unidentified(bevy::input::keyboard::NativeKeyCode::Unidentified),
             },
             Self::Pipette => C::KeyQ,
-            Self::RotateWhilePlacing => C::KeyR,
-            Self::RotateInverseModifier | Self::MassSelectSelectMultiple | Self::PlaceMultiple => {
-                C::ShiftLeft
-            }
+            Self::RotateWhilePlacing | Self::SwitchDirectionLockSide => C::KeyR,
+            Self::RotateInverseModifier
+            | Self::MassSelectSelectMultiple
+            | Self::LockBeltDirection
+            | Self::PlaceMultiple => C::ShiftLeft,
+            Self::RotateToUp => C::ArrowUp,
+            Self::RotateToDown => C::ArrowDown,
+            Self::RotateToRight => C::ArrowRight,
+            Self::RotateToLeft => C::ArrowLeft,
             Self::CycleBuildingVariants => C::KeyT,
+            Self::CycleBuildings => C::Tab,
+            Self::CopyWireValue => C::KeyZ,
+            Self::PlacementDisableAutoOrientation => C::ControlLeft,
+            Self::PlaceInverse => C::AltLeft,
             Self::DestroyUnderCursor | Self::MassSelectCut => C::KeyX,
             Self::MassSelectStart => C::ControlLeft,
             Self::MassSelectCopy => C::KeyC,
@@ -342,9 +390,9 @@ impl Action {
 }
 
 /// Touches qu'on peut assigner, avec leur nom QWERTY (les modificateurs, Espace et Tab
-/// ont un nom traduit, voir [`key_label`]). Échap, Entrée et les flèches gardent leur
-/// rôle fixe ; les modificateurs de droite sont ramenés à ceux de gauche
-/// ([`canonical`]).
+/// ont un nom traduit, voir [`key_label`]). Échap et Entrée gardent leur rôle fixe ;
+/// les modificateurs de droite sont ramenés à ceux de gauche ([`canonical`]). Les
+/// flèches s'écrivent en lettres : la police du jeu n'a pas les ⬆ ➡ de l'original.
 const ASSIGNABLE: &[(KeyCode, &str)] = {
     use KeyCode as C;
     &[
@@ -353,6 +401,10 @@ const ASSIGNABLE: &[(KeyCode, &str)] = {
         (C::AltLeft, "ALT"),
         (C::Space, "SPACE"),
         (C::Tab, "TAB"),
+        (C::ArrowUp, "UP"),
+        (C::ArrowDown, "DOWN"),
+        (C::ArrowLeft, "LEFT"),
+        (C::ArrowRight, "RIGHT"),
         (C::KeyA, "A"),
         (C::KeyB, "B"),
         (C::KeyC, "C"),
@@ -530,14 +582,14 @@ pub fn key(action: Action) -> KeyCode {
 
 pub fn just_pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
     any_physical(key(action), |k| keys.just_pressed(k))
-        || action
-            .fixed_alternative()
-            .is_some_and(|k| keys.just_pressed(k))
+}
+
+pub fn just_released(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
+    any_physical(key(action), |k| keys.just_released(k))
 }
 
 pub fn pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
     any_physical(key(action), |k| keys.pressed(k))
-        || action.fixed_alternative().is_some_and(|k| keys.pressed(k))
 }
 
 /// Ctrl (ou Cmd) maintenu, pour les raccourcis d'édition. Un raccourci tapé très vite
@@ -713,7 +765,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 13 + 23 + 15);
+        assert_eq!(seen.len(), 14 + 23 + 25);
     }
 
     #[test]
@@ -757,13 +809,16 @@ mod tests {
         assert_eq!(canonical(KeyCode::KeyA), KeyCode::KeyA);
     }
 
+    /// Comme dans l'original, les flèches orientent le bâtiment en main et ne
+    /// déplacent pas la carte.
     #[test]
-    fn arrows_double_the_map_keys() {
+    fn arrows_rotate_the_building() {
         let mut keys = ButtonInput::<KeyCode>::default();
         keys.press(KeyCode::ArrowLeft);
-        assert!(pressed(&keys, Action::MapMoveLeft));
-        assert!(!pressed(&keys, Action::MapMoveRight));
-        assert!(!is_assignable(KeyCode::ArrowLeft));
+        assert!(pressed(&keys, Action::RotateToLeft));
+        assert!(!pressed(&keys, Action::MapMoveLeft));
+        assert!(is_assignable(KeyCode::ArrowLeft));
+        assert_eq!(key_from_name("ArrowUp"), Some(KeyCode::ArrowUp));
     }
 
     /// Sans surcharge, un raccourci d'édition suit la lettre de l'agencement (Ctrl+Z
