@@ -122,6 +122,7 @@ impl Plugin for GamePlugin {
             hud::shape_viewer::ShapeViewerPlugin,
             render::placement_preview::PlacementPreviewPlugin,
             hud::wire_info::WireInfoPlugin,
+            hud::miner_highlight::MinerHighlightPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.
