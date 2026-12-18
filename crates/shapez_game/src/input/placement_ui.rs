@@ -419,6 +419,7 @@ pub struct PlacementUiPlugin;
 impl Plugin for PlacementUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlacementState>()
+            .init_resource::<LockAssets>()
             .add_systems(OnEnter(AppState::InGame), spawn_toolbar)
             .add_systems(
                 OnExit(AppState::InGame),
@@ -927,10 +928,107 @@ fn direction_lock(
     }
 }
 
-/// Aperçu du planificateur (`drawDirectionLock`) : un point au curseur, puis le tracé
-/// en L avec une flèche par tuile, en rouge si un bâtiment est en travers.
+/// Couleurs du planificateur (`THEME.map.directionLock`, identiques dans les deux
+/// thèmes et sur les deux couches) : pastilles et flèches pleines, tracé à 20 %.
+const LOCK_OK: Color = Color::srgb(74.0 / 255.0, 237.0 / 255.0, 134.0 / 255.0);
+const LOCK_ERROR: Color = Color::srgb(1.0, 137.0 / 255.0, 137.0 / 255.0);
+const LOCK_BAND_ALPHA: f32 = 0.2;
+/// Épaisseur du tracé (`lineWidth = 10`), en unités monde.
+const LOCK_BAND_WIDTH: f32 = 10.0;
+/// Au-dessus du fantôme, comme le JS qui dessine l'aperçu à sa place.
+const LOCK_Z: f32 = GHOST_Z + 1.0;
+
+/// Maillages et matériaux de l'aperçu du planificateur, créés une fois.
+#[derive(Resource)]
+struct LockAssets {
+    circle: Handle<Mesh>,
+    arrow: Handle<Mesh>,
+    quad: Handle<Mesh>,
+    /// `[ok, erreur]`.
+    fill: [Handle<ColorMaterial>; 2],
+    band: [Handle<ColorMaterial>; 2],
+}
+
+impl FromWorld for LockAssets {
+    fn from_world(world: &mut World) -> Self {
+        let mut meshes = world.resource_mut::<Assets<Mesh>>();
+        let circle = meshes.add(Circle::new(1.0));
+        // `makeLockIndicatorSprite` : triangle de 48 px (marge 5, hauteur 24) réduit à
+        // 12 unités, soit 9,5 × 6, plus la moitié de son contour de 2 px (0,25 unité).
+        let arrow = meshes.add(Triangle2d::new(
+            Vec2::new(0.0, 3.5),
+            Vec2::new(-5.0, -3.25),
+            Vec2::new(5.0, -3.25),
+        ));
+        let quad = meshes.add(Rectangle::new(1.0, 1.0));
+        let mut materials = world.resource_mut::<Assets<ColorMaterial>>();
+        let fill = [LOCK_OK, LOCK_ERROR].map(|c| materials.add(c));
+        let band = [LOCK_OK, LOCK_ERROR].map(|c| materials.add(c.with_alpha(LOCK_BAND_ALPHA)));
+        Self {
+            circle,
+            arrow,
+            quad,
+            fill,
+            band,
+        }
+    }
+}
+
+/// Élément de l'aperçu du planificateur, réutilisé d'une image à l'autre.
+#[derive(Component, Debug)]
+struct LockPart;
+
+/// Rectangles du tracé en L (centre, taille), en coordonnées Bevy : un trait plein de
+/// 10 unités du centre du départ à celui de l'arrivée, à bouts droits et à angle vif
+/// (`lineCap` / `lineJoin` par défaut du canvas). Le premier segment couvre le carré
+/// de l'angle, le second part après lui, pour ne pas doubler l'opacité au coude.
+fn lock_band(start: Vec2, corner: Vec2, end: Vec2) -> Vec<(Vec2, Vec2)> {
+    let half = LOCK_BAND_WIDTH / 2.0;
+    let rect = |a: Vec2, b: Vec2| {
+        let min = a.min(b) - Vec2::splat(half);
+        let max = a.max(b) + Vec2::splat(half);
+        // Les bouts sont droits : pas de débord dans le sens du trait.
+        let along = (b - a).abs();
+        let (min, max) = if along.x > along.y {
+            (
+                Vec2::new(a.x.min(b.x), min.y),
+                Vec2::new(a.x.max(b.x), max.y),
+            )
+        } else {
+            (
+                Vec2::new(min.x, a.y.min(b.y)),
+                Vec2::new(max.x, a.y.max(b.y)),
+            )
+        };
+        ((min + max) / 2.0, max - min)
+    };
+    let mut out = Vec::new();
+    let turns = corner != start && corner != end;
+    if corner != start {
+        let past = if turns {
+            corner + (corner - start).normalize() * half
+        } else {
+            corner
+        };
+        out.push(rect(start, past));
+    }
+    if end != corner {
+        let from = if turns {
+            corner + (end - corner).normalize() * half
+        } else {
+            corner
+        };
+        out.push(rect(from, end));
+    }
+    out
+}
+
+/// Aperçu du planificateur (`drawDirectionLock`) : une pastille au curseur, puis une
+/// grosse pastille au départ, le tracé en L en bande pâle, une pastille à l'arrivée
+/// et un triangle plein par tuile qui avance en boucle, le tout en rouge si un
+/// bâtiment est en travers.
 fn draw_direction_lock(
-    mut gizmos: Gizmos,
+    mut commands: Commands,
     input: PlayerInput,
     state: Res<PlacementState>,
     sim: Res<Sim>,
@@ -938,25 +1036,78 @@ fn draw_direction_lock(
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     zoom: Res<Zoom>,
+    assets: Res<LockAssets>,
+    mut parts: Query<
+        (
+            &mut Mesh2d,
+            &mut MeshMaterial2d<ColorMaterial>,
+            &mut Transform,
+            &mut Visibility,
+        ),
+        With<LockPart>,
+    >,
 ) {
-    if zoom.is_overview() || !state.direction_lock_active(&input.keys) {
-        return;
+    let mouse = window.cursor_position().and_then(|c| {
+        let (camera, global) = *camera;
+        camera.viewport_to_world_2d(global, c).ok()
+    });
+    let wanted = match (mouse, state.selected) {
+        (Some(mouse), Some(kind))
+            if !zoom.is_overview() && state.direction_lock_active(&input.keys) =>
+        {
+            lock_parts(
+                &input,
+                &state,
+                &sim,
+                time.elapsed_secs(),
+                mouse,
+                kind,
+                &assets,
+            )
+        }
+        _ => Vec::new(),
+    };
+    let mut wanted = wanted.into_iter();
+    for (mut mesh, mut material, mut transform, mut visibility) in &mut parts {
+        if let Some((m, mat, t)) = wanted.next() {
+            mesh.0 = m;
+            material.0 = mat;
+            *transform = t;
+            *visibility = Visibility::Inherited;
+        } else {
+            *visibility = Visibility::Hidden;
+        }
     }
-    let (camera, global) = *camera;
-    let Some(mouse) = window
-        .cursor_position()
-        .and_then(|c| camera.viewport_to_world_2d(global, c).ok())
-    else {
-        return;
+    for (m, mat, t) in wanted {
+        commands.spawn((
+            LockPart,
+            DespawnOnExit(AppState::InGame),
+            Mesh2d(m),
+            MeshMaterial2d(mat),
+            t,
+        ));
+    }
+}
+
+/// Éléments de l'aperçu du planificateur, dans l'ordre de dessin du JS.
+fn lock_parts(
+    input: &PlayerInput,
+    state: &PlacementState,
+    sim: &Sim,
+    seconds: f32,
+    mouse: Vec2,
+    kind: BuildingKind,
+    assets: &LockAssets,
+) -> Vec<(Handle<Mesh>, Handle<ColorMaterial>, Transform)> {
+    let circle = |pos: Vec2, radius: f32, z: f32, look: usize| {
+        (
+            assets.circle.clone(),
+            assets.fill[look].clone(),
+            Transform::from_translation(pos.extend(LOCK_Z + z)).with_scale(Vec3::splat(radius)),
+        )
     };
-    let Some(kind) = state.selected else {
-        return;
-    };
-    let ok = Color::srgb_u8(74, 237, 134);
-    let error = Color::srgb_u8(255, 137, 137);
     let (Some(start), Some(end)) = (state.drag_last, state.cursor_tile) else {
-        gizmos.circle_2d(mouse, 4.0, ok);
-        return;
+        return vec![circle(mouse, 4.0, 0.0, 0)];
     };
     // Copie : le côté choisi n'est retenu que par `place_and_remove`.
     let (mut lock_side, mut open) = (state.lock_side, state.lock_side_open);
@@ -965,18 +1116,22 @@ fn draw_direction_lock(
     let obstacle = lock_path(start, end, corner)
         .iter()
         .any(|&(t, _)| t != start && t != end && sim.buildings.at_layer(t, kind.layer()).is_some());
-    let color = if obstacle { error } else { ok };
+    let look = usize::from(obstacle);
     let center = |t: TilePos| tile_to_world(t.x as f32 + 0.5, t.y as f32 + 0.5);
-    gizmos.circle_2d(mouse, 4.0, color);
-    gizmos.circle_2d(center(start), 8.0, color);
-    gizmos.linestrip_2d(
-        [center(start), center(corner), center(end)],
-        color.with_alpha(0.5),
-    );
-    gizmos.circle_2d(center(end), 5.0, color);
+    let mut out = vec![
+        circle(mouse, 4.0, 0.0, look),
+        circle(center(start), 8.0, 0.01, look),
+    ];
+    for (pos, size) in lock_band(center(start), center(corner), center(end)) {
+        out.push((
+            assets.quad.clone(),
+            assets.band[look].clone(),
+            Transform::from_translation(pos.extend(LOCK_Z + 0.02)).with_scale(size.extend(1.0)),
+        ));
+    }
+    out.push(circle(center(end), 5.0, 0.03, look));
     // Flèches qui avancent d'une tuile en boucle, comme dans le JS.
-    let progress = (time.elapsed_secs() * 1.5).fract() * TILE_SIZE;
-    let size = 6.0;
+    let progress = (seconds * 1.5).fract() * TILE_SIZE;
     let path = if input.pressed(Action::PlaceInverse) {
         lock_path(end, start, corner)
     } else {
@@ -985,17 +1140,15 @@ fn draw_direction_lock(
     for &(t, rotation) in path.iter().take(path.len().saturating_sub(1)) {
         let forward = Direction::Top.rotated(rotation).offset();
         let forward = Vec2::new(forward.0 as f32, -(forward.1 as f32));
-        let side = forward.perp();
-        let tip = center(t) + forward * (progress + size / 2.0);
-        gizmos.linestrip_2d(
-            [
-                tip - forward * size + side * size,
-                tip,
-                tip - forward * size - side * size,
-            ],
-            color,
-        );
+        let pos = center(t) + forward * progress;
+        out.push((
+            assets.arrow.clone(),
+            assets.fill[look].clone(),
+            Transform::from_translation(pos.extend(LOCK_Z + 0.04))
+                .with_rotation(Quat::from_rotation_arc_2d(Vec2::Y, forward)),
+        ));
     }
+    out
 }
 
 /// Fantôme du bâtiment en main (`drawRegularPlacement`) : son sprite de plan
@@ -1236,6 +1389,21 @@ mod tests {
         assert!(open);
         let corner = lock_corner(start, TilePos::new(1, 5), &mut side, &mut open);
         assert_eq!((corner, side), (TilePos::new(0, 5), 0));
+    }
+
+    #[test]
+    fn direction_lock_band_does_not_overlap_at_the_corner() {
+        let (start, corner, end) = (Vec2::ZERO, Vec2::new(64.0, 0.0), Vec2::new(64.0, 96.0));
+        let band = lock_band(start, corner, end);
+        // Premier segment : du départ jusqu'au bord extérieur du coude, bouts droits.
+        assert_eq!(band[0], (Vec2::new(34.5, 0.0), Vec2::new(69.0, 10.0)));
+        // Second segment : du bord du coude à l'arrivée, sans recouvrir le premier.
+        assert_eq!(band[1], (Vec2::new(64.0, 50.5), Vec2::new(10.0, 91.0)));
+        // Tracé droit : un seul segment, pile entre les deux centres.
+        assert_eq!(
+            lock_band(start, start, corner),
+            vec![(Vec2::new(32.0, 0.0), Vec2::new(64.0, 10.0))]
+        );
     }
 
     #[test]
