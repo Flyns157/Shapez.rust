@@ -28,8 +28,9 @@ use crate::{
     sim::Sim,
 };
 
-/// Au-dessus des bâtiments et de leurs overlays, sous les infobulles de forme.
-const HIGHLIGHT_Z: f32 = 14.0;
+/// Au-dessus des bâtiments et de leurs items, sous leurs overlays (pourcentage
+/// d'utilisation compris).
+const HIGHLIGHT_Z: f32 = 7.5;
 
 /// Pixel du JS (tuile de 32) vers l'unité monde.
 fn px(v: f32) -> f32 {
