@@ -70,6 +70,9 @@ port:
             machineUtilization:
                 title: Utilisation des machines
                 description: "Affiche sous chaque machine (extracteur, équilibreur, découpeur, pivoteur, empileur, mélangeur, peintre) la part du temps qu'elle passe à travailler sur les 2 dernières secondes, du rouge (0 %) au vert (100 %). Une machine qui attend ses entrées ou dont la sortie est bloquée ne travaille pas."
+            autoTunnels:
+                title: Tunnels automatiques
+                description: "Quand vous tracez des convoyeurs en maintenant Maj, un tunnel passe sous chaque bâtiment, et sous chaque convoyeur orienté autrement, qui barre le chemin. Les tunnels de niveau 2 servent aussi une fois débloqués, quand ceux de niveau 1 ne vont pas assez loin. Repris du mod « Auto Tunnels »."
             vsync:
                 title: Synchronisation verticale
                 description: "Activée : une image par rafraîchissement de l’écran, sans déchirement. Avec un écran FreeSync ou G-Sync, l’écran suit le jeu tant qu’il reste sous sa fréquence maximale. Adaptative : jamais plus d’images que la fréquence de l’écran, mais une image en retard s’affiche aussitôt au lieu d’attendre le rafraîchissement suivant. Désactivée : les images s’affichent dès qu’elles sont prêtes, pour la latence la plus basse, au prix d’un peu de déchirement sur un écran à fréquence fixe."

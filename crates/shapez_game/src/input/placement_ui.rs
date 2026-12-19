@@ -7,7 +7,8 @@
 //!
 //! Réglages appliqués : `alwaysMultiplace`, `rotationByBuilding`,
 //! `clearCursorOnDeleteWhilePlacing`, `enableTunnelSmartplace` (port de
-//! `systems/underground_belt.js`, absent de `shapez_sim`) et `pickMinerOnPatch`.
+//! `systems/underground_belt.js`, absent de `shapez_sim`), `pickMinerOnPatch` et
+//! `autoTunnels` (voir [`crate::input::auto_tunnels`]).
 
 use std::collections::HashMap;
 
@@ -28,6 +29,7 @@ use crate::{
     hud::shop::OpenPanel,
     hud::wires_ui::{ActiveLayer, WiresUiSet},
     i18n::{building_name, t},
+    input::auto_tunnels::{self, Step},
     input::camera::{
         CameraSet, MainCamera, RightDrag, TILE_SIZE, Zoom, tile_to_world, world_to_tile,
     },
@@ -916,7 +918,19 @@ fn direction_lock(
     } else {
         (start, tile)
     };
-    for (t, rotation) in lock_path(from, to, corner) {
+    let path = lock_path(from, to, corner);
+    let steps = auto_tunnel_plan(state, sim, settings, &path);
+    for (i, &(t, rotation)) in path.iter().enumerate() {
+        let step = steps.as_ref().map_or(Step::Belt, |s| s[i]);
+        if let Some(p) = step.tunnel(t, rotation) {
+            if let Some(building) = apply_command(sim, editor, SimCommand::Place(p)) {
+                state.manually_placed.push(building);
+            }
+            continue;
+        }
+        if step == Step::Under {
+            continue;
+        }
         state.rotation = rotation;
         if let Some(p) = state.placement_at(sim, t) {
             place_building(sim, editor, state, settings, modifiers, p);
@@ -925,6 +939,22 @@ fn direction_lock(
             break;
         }
     }
+}
+
+/// Plan des tunnels automatiques d'un tracé du planificateur (réglage `autoTunnels`) :
+/// `None` sans le réglage, pour un autre bâtiment que le convoyeur ou tant que les
+/// tunnels sont verrouillés.
+fn auto_tunnel_plan(
+    state: &PlacementState,
+    sim: &Sim,
+    settings: &Settings,
+    path: &[(TilePos, Rotation)],
+) -> Option<Vec<Step>> {
+    let tunnel = BuildingKind::UndergroundBelt;
+    (settings.auto_tunnels
+        && state.selected == Some(BuildingKind::Belt)
+        && is_unlocked(tunnel, &sim.hub))
+    .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, &sim.hub)))
 }
 
 /// Aperçu du planificateur (`drawDirectionLock`) : un point au curseur, puis le tracé
@@ -938,6 +968,7 @@ fn draw_direction_lock(
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
 ) {
     if zoom.is_overview() || !state.direction_lock_active(&input.keys) {
         return;
@@ -961,10 +992,21 @@ fn draw_direction_lock(
     // Copie : le côté choisi n'est retenu que par `place_and_remove`.
     let (mut lock_side, mut open) = (state.lock_side, state.lock_side_open);
     let corner = lock_corner(start, end, &mut lock_side, &mut open);
-    // `checkForObstales` : aucun remplacement, départ et arrivée exceptés.
-    let obstacle = lock_path(start, end, corner)
-        .iter()
-        .any(|&(t, _)| t != start && t != end && sim.buildings.at_layer(t, kind.layer()).is_some());
+    let path = if input.pressed(Action::PlaceInverse) {
+        lock_path(end, start, corner)
+    } else {
+        lock_path(start, end, corner)
+    };
+    let steps = auto_tunnel_plan(&state, &sim, &settings, &path);
+    let step = |i: usize| steps.as_ref().map_or(Step::Belt, |s| s[i]);
+    // `checkForObstales` : aucun remplacement, départ et arrivée exceptés ; les tuiles
+    // sous un tunnel automatique ne comptent pas.
+    let obstacle = path.iter().enumerate().any(|(i, &(t, _))| {
+        t != start
+            && t != end
+            && step(i) != Step::Under
+            && sim.buildings.at_layer(t, kind.layer()).is_some()
+    });
     let color = if obstacle { error } else { ok };
     let center = |t: TilePos| tile_to_world(t.x as f32 + 0.5, t.y as f32 + 0.5);
     gizmos.circle_2d(mouse, 4.0, color);
@@ -977,12 +1019,19 @@ fn draw_direction_lock(
     // Flèches qui avancent d'une tuile en boucle, comme dans le JS.
     let progress = (time.elapsed_secs() * 1.5).fract() * TILE_SIZE;
     let size = 6.0;
-    let path = if input.pressed(Action::PlaceInverse) {
-        lock_path(end, start, corner)
-    } else {
-        lock_path(start, end, corner)
-    };
-    for &(t, rotation) in path.iter().take(path.len().saturating_sub(1)) {
+    for (i, &(t, rotation)) in path.iter().enumerate() {
+        // Entrées et sorties des tunnels automatiques : un carré ; pas de flèche sous
+        // le tunnel.
+        if matches!(step(i), Step::Sender(_) | Step::Receiver(_)) {
+            gizmos.rect_2d(
+                Isometry2d::from_translation(center(t)),
+                Vec2::splat(TILE_SIZE * 0.7),
+                color,
+            );
+        }
+        if i + 1 == path.len() || matches!(step(i), Step::Under | Step::Sender(_)) {
+            continue;
+        }
         let forward = Direction::Top.rotated(rotation).offset();
         let forward = Vec2::new(forward.0 as f32, -(forward.1 as f32));
         let side = forward.perp();
