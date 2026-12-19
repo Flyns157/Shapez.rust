@@ -128,15 +128,33 @@ fn utilization_color(percent: u8) -> [u8; 3] {
     std::array::from_fn(|k| (IDLE[k] + (BUSY[k] - IDLE[k]) * t).round() as u8)
 }
 
-/// Étiquette d'utilisation d'une machine : une pastille blanche au bas du bâtiment.
+/// Position de l'étiquette d'utilisation d'une machine : au bas du bâtiment.
+fn utilization_pos(building: &Building) -> Vec2 {
+    let (_, (_, h)) = building.bounds();
+    center_of(building) - Vec2::new(0.0, h as f32 * TILE_SIZE / 2.0 - px(4.0))
+}
+
+/// Position de l'étiquette d'un groupe d'extracteurs chaînés : au centre du rectangle
+/// qui l'englobe.
+fn group_center<'a>(members: impl IntoIterator<Item = &'a Building>) -> Option<Vec2> {
+    let mut bounds: Option<(IVec2, IVec2)> = None;
+    for b in members {
+        let (min, (w, h)) = b.bounds();
+        let (lo, hi) = (IVec2::new(min.x, min.y), IVec2::new(min.x + w, min.y + h));
+        bounds = Some(bounds.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+    }
+    let (lo, hi) = bounds?;
+    let c = (lo + hi).as_vec2() / 2.0;
+    Some(tile_to_world(c.x, c.y))
+}
+
+/// Étiquette d'utilisation : une pastille blanche portant le pourcentage.
 fn utilization_parts(
     id: BuildingId,
-    building: &Building,
+    pos: Vec2,
     percent: u8,
     out: &mut HashMap<(BuildingId, u8), Part>,
 ) {
-    let (_, (_, h)) = building.bounds();
-    let pos = center_of(building) - Vec2::new(0.0, h as f32 * TILE_SIZE / 2.0 - px(4.0));
     let part = |look, z| Part {
         look,
         pos,
@@ -165,6 +183,28 @@ fn utilization_parts(
 /// Clés des éléments d'utilisation, après celles des autres overlays d'un bâtiment.
 const UTILIZATION_KEY: u8 = 10;
 
+/// Utilisation des groupes d'au moins deux extracteurs chaînés : une seule étiquette,
+/// rangée sous le premier extracteur du groupe, pour l'utilisation de la capacité
+/// d'extraction de tout le groupe.
+fn miner_group_parts(sim: &mut Sim, out: &mut HashMap<(BuildingId, u8), Part>) {
+    let world = &mut sim.0;
+    for group in world
+        .factory
+        .miner_groups(&world.buildings, &mut world.map)
+        .into_iter()
+        .filter(|g| g.len() > 1)
+    {
+        let center = group_center(group.iter().filter_map(|&id| world.buildings.get(id)));
+        if let (Some(pos), Some(percent)) = (center, world.factory.miners_utilization(&group)) {
+            for &id in &group {
+                out.remove(&(id, UTILIZATION_KEY));
+                out.remove(&(id, UTILIZATION_KEY + 1));
+            }
+            utilization_parts(group[0], pos, percent, out);
+        }
+    }
+}
+
 /// Éléments voulus pour chaque bâtiment.
 fn wanted_parts(sim: &Sim, utilization: bool) -> HashMap<(BuildingId, u8), Part> {
     let mut out = HashMap::new();
@@ -176,7 +216,7 @@ fn wanted_parts(sim: &Sim, utilization: bool) -> HashMap<(BuildingId, u8), Part>
     };
     for (id, building) in sim.buildings.iter() {
         if utilization && let Some(u) = sim.factory.utilization(id) {
-            utilization_parts(id, building, u.percent(), &mut out);
+            utilization_parts(id, utilization_pos(building), u.percent(), &mut out);
         }
         let origin = tile_to_world(
             building.origin.x as f32 + 0.5,
@@ -415,7 +455,7 @@ fn indicator(connected: bool, pos: Vec2) -> Part {
 
 fn sync_overlays(
     mut commands: Commands,
-    sim: Res<Sim>,
+    mut sim: ResMut<Sim>,
     assets: Res<AssetServer>,
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
@@ -426,6 +466,9 @@ fn sync_overlays(
     alive: Query<(), With<OverlayPart>>,
 ) {
     let mut wanted = wanted_parts(&sim, settings.machine_utilization);
+    if settings.machine_utilization {
+        miner_group_parts(&mut sim, &mut wanted);
+    }
     shown.retain(|key, (entity, part)| {
         // Parties supprimées en quittant la partie : à recréer au retour.
         if !alive.contains(*entity) {
