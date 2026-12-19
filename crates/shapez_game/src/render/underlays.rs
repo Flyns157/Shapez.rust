@@ -14,6 +14,7 @@ use shapez_sim::{
 use crate::{
     AppState,
     input::camera::{TILE_SIZE, Zoom, tile_to_world},
+    render::belt_animation::AnimatedBelt,
     render::buildings_view::{BELT_Z, direction_angle},
     render::screenshot::Exporting,
     sim::{Sim, SimEventMsg, SimEventsSet},
@@ -154,6 +155,10 @@ fn sync_underlays(
                 .spawn((
                     DespawnOnExit(AppState::InGame),
                     Underlay,
+                    AnimatedBelt {
+                        belt: None,
+                        rotation_variant: belt_variant::STRAIGHT,
+                    },
                     Visibility::Hidden,
                     Sprite {
                         image: image.clone(),

@@ -23,6 +23,7 @@ use crate::{
     AppState,
     hud::wires_ui::{ActiveLayer, WiresLayer},
     input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world},
+    render::belt_animation::AnimatedBelt,
     render::map_render::visible_range,
     render::screenshot::Exporting,
     sim::{Sim, SimEventMsg, SimEventsSet},
@@ -265,6 +266,12 @@ fn spawn_building(
         h as f32 * (TILE_SIZE + 2.0 * extrude),
     ));
     let mut entity = commands.spawn((BuildingView(id), sprite, transform));
+    if building.kind == BuildingKind::Belt {
+        entity.insert(AnimatedBelt {
+            belt: Some(id),
+            rotation_variant: building.rotation_variant,
+        });
+    }
     if building.kind.layer() == Layer::Wires {
         entity.insert((WiresLayer, layer.visibility()));
     }
