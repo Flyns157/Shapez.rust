@@ -259,7 +259,7 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
 | Exporter la base en image | F3 |
-| Afficher ou cacher le compteur d'images par seconde | F4 |
+| Afficher ou cacher les informations de débogage (fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
 | Masquer ou afficher le HUD | F2 |
 | Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
 | Recentrer la carte sur le hub | Espace |
@@ -415,6 +415,7 @@ Toutes sont facultatives.
 | `SHAPEZ_JS_ROOT` | `cargo xtask import-assets`, oracle JS | Chemin du clone du code source de shapez.io | `../shapez.io` |
 | `SHAPEZ_ASSETS` | le jeu | Dossier des assets importés ; un fichier absent y est pris dans la copie intégrée à l'exécutable | `assets/` à côté de l'exécutable s'il existe, sinon à la racine de ce dépôt |
 | `SHAPEZ_EMBED_ASSETS` | la compilation | `0` : n'intègre pas les assets à l'exécutable (compilation plus rapide, le jeu lit alors `assets/` sur disque) | intégrés |
+| `SHAPEZ_BUILD_COMMIT` | la compilation | Commit affiché sous le compteur d'images par seconde (F4), quand la compilation se fait hors d'un dépôt git | `git rev-parse --short=8 HEAD`, sinon `unknown` |
 | `SHAPEZ_SAVE_DIR` | le jeu | Dossier des sauvegardes | voir [Sauvegardes](#sauvegardes) |
 | `SHAPEZ_SANDBOX` | le jeu | Si elle est définie (par exemple `SHAPEZ_SANDBOX=1`), les nouvelles parties démarrent en bac à sable : tous les bâtiments et variantes débloqués, et 1 000 000 formes de plan en stock pour tester le copier-coller | désactivé |
 | `SHAPEZ_STRESS` | le jeu | Nombre de tuiles d'une usine de charge ajoutée aux nouvelles parties : des anneaux de convoyeurs chargés d'items, à droite du hub. Le temps d'image s'affiche alors dans les logs, pour profiler le rendu | désactivé |

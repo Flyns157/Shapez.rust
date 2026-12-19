@@ -80,6 +80,31 @@ pub struct DisplayTick(pub f64);
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DisplayTickSet;
 
+/// Durée moyenne d'un tick de simulation, en millisecondes (`averageTickDuration` de
+/// `dynamic_tickrate.js`) : moyenne des derniers ticks, recalculée chaque fois que
+/// plus de deux secondes de pas fixes ont été mesurées.
+#[derive(Resource, Debug, Default, Clone, PartialEq)]
+pub struct TickDuration {
+    /// Moyenne publiée.
+    pub average_ms: f64,
+    /// Durées par tick mesurées depuis la dernière moyenne.
+    samples: Vec<f64>,
+}
+
+impl TickDuration {
+    /// Ajoute la durée d'un pas qui a exécuté `ticks` ticks, à `rate` Hz.
+    fn record(&mut self, elapsed_ms: f64, ticks: u32, rate: u32) {
+        if ticks == 0 {
+            return;
+        }
+        self.samples.push(elapsed_ms / f64::from(ticks));
+        if self.samples.len() > 2 * rate.max(1) as usize {
+            self.average_ms = self.samples.iter().sum::<f64>() / self.samples.len() as f64;
+            self.samples.clear();
+        }
+    }
+}
+
 /// Fréquence du pas fixe pour le réglage.
 pub fn fixed_hz(rate: RefreshRate) -> u32 {
     rate.value() as u32
@@ -121,6 +146,7 @@ impl Plugin for SimPlugin {
         app.insert_resource(Time::<Fixed>::from_hz(f64::from(TICKS_PER_SECOND)))
             .init_resource::<GameSpeed>()
             .init_resource::<TickBudget>()
+            .init_resource::<TickDuration>()
             .init_resource::<NextGame>()
             .add_systems(
                 OnEnter(AppState::InGame),
@@ -192,6 +218,7 @@ fn update_display_tick(
 
 fn start_world(mut commands: Commands, mut next: ResMut<NextGame>, mut budget: ResMut<TickBudget>) {
     *budget = TickBudget::default();
+    commands.insert_resource(TickDuration::default());
     match std::mem::take(&mut *next) {
         NextGame::New => {
             let mut world = SimWorld::new_game(new_game_seed());
@@ -262,11 +289,14 @@ fn step_sim(
     speed: Res<GameSpeed>,
     settings: Option<Res<Settings>>,
     mut budget: ResMut<TickBudget>,
+    mut duration: ResMut<TickDuration>,
 ) {
-    let rate = settings.map(|s| s.refresh_rate).unwrap_or_default();
-    let ticks = budget.step(fixed_hz(rate), speed.0);
+    let rate = fixed_hz(settings.map(|s| s.refresh_rate).unwrap_or_default());
+    let ticks = budget.step(rate, speed.0);
     if ticks > 0 {
+        let start = web_time::Instant::now();
         sim.advance(ticks);
+        duration.record(start.elapsed().as_secs_f64() * 1000.0, ticks, rate);
     }
 }
 
@@ -282,6 +312,19 @@ mod tests {
             .insert_resource(GameSpeed(speed));
         app.update();
         app
+    }
+
+    #[test]
+    fn tick_duration_averages_two_seconds_of_ticks() {
+        let mut d = TickDuration::default();
+        for _ in 0..4 {
+            d.record(2.0, 1, 2);
+        }
+        assert_eq!(d.average_ms, 0.0);
+        d.record(8.0, 2, 2);
+        assert_eq!(d.average_ms, 2.4);
+        d.record(5.0, 0, 2);
+        assert_eq!(d.average_ms, 2.4);
     }
 
     #[test]

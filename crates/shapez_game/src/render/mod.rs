@@ -1,5 +1,6 @@
 //! Rendu de la carte, des bâtiments et des items, et export de la base en image.
 
+pub(crate) mod belt_animation;
 pub(crate) mod buildings_view;
 pub(crate) mod items_view;
 pub(crate) mod low_quality;

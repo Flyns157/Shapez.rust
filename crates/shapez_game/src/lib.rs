@@ -123,6 +123,7 @@ impl Plugin for GamePlugin {
             render::placement_preview::PlacementPreviewPlugin,
             hud::wire_info::WireInfoPlugin,
             hud::miner_highlight::MinerHighlightPlugin,
+            render::belt_animation::BeltAnimationPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Profilage avec une usine de charge : temps d'image dans les logs.

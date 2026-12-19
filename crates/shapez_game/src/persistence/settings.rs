@@ -69,6 +69,9 @@ pub struct Settings {
     pub zoom_to_cursor: bool,
     pub clear_cursor_on_delete_while_placing: bool,
     pub enable_tunnel_smartplace: bool,
+    /// Tunnels posés d'eux-mêmes sous les obstacles du planificateur de convoyeurs,
+    /// option reprise du mod « Auto Tunnels » ; absente du jeu d'origine.
+    pub auto_tunnels: bool,
     pub disable_cut_delete_warnings: bool,
     pub rotation_by_building: bool,
     pub display_chunk_borders: bool,
@@ -113,6 +116,7 @@ impl Default for Settings {
             zoom_to_cursor: true,
             clear_cursor_on_delete_while_placing: true,
             enable_tunnel_smartplace: true,
+            auto_tunnels: false,
             disable_cut_delete_warnings: false,
             rotation_by_building: true,
             display_chunk_borders: false,
