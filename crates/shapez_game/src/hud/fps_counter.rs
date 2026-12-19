@@ -1,22 +1,33 @@
-//! Compteur d'images par seconde en bas à droite, affiché ou caché avec F4 (par
-//! défaut, réassignable) : la ligne « FPS » de `hud/parts/debug_info.js` et
-//! `debug_info.scss`. Caché au lancement, comme dans le jeu d'origine ; son état reste
-//! le même d'une partie à l'autre tant que le jeu est ouvert.
+//! Informations de débogage en bas à droite, affichées ou cachées avec F4 (par défaut,
+//! réassignable) : `hud/parts/debug_info.js` et `debug_info.scss`. Quatre lignes en
+//! texte blanc gras ombré, sans fond : fréquence des ticks, durée moyenne d'un tick,
+//! images par seconde et version (`version @ environnement @ commit`). Caché au
+//! lancement, comme dans le jeu d'origine ; son état reste le même d'une partie à
+//! l'autre tant que le jeu est ouvert.
 
 use bevy::{
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     prelude::*,
+    text::LineHeight,
 };
 
 use crate::{
     AppState,
-    hud::hud_scale::{ScaledFont, ScaledNode},
+    hud::hud_scale::ScaledNode,
     i18n::tf,
     input::keybindings::{Action, just_pressed},
+    persistence::settings::Settings,
+    sim::{TickDuration, fixed_hz},
 };
 
 /// Intervalle de mise à jour du texte (`UPDATE_INTERVAL_SECONDS` du JS).
 const UPDATE_INTERVAL: f32 = 0.25;
+
+/// `font-size` et `line-height` de `debug_info.scss`, en pixels non mis à l'échelle.
+const FONT_SIZE: f32 = 15.0;
+
+/// `grid-gap` de `debug_info.scss`.
+const LINE_GAP: f32 = 2.0;
 
 #[derive(Debug, Default)]
 pub struct FpsCounterPlugin;
@@ -42,54 +53,82 @@ impl Plugin for FpsCounterPlugin {
 pub struct FpsCounterShown(pub bool);
 
 #[derive(Component, Debug)]
-struct FpsCounter;
-
-#[derive(Component, Debug)]
-struct FpsText {
+struct FpsCounter {
     /// Temps écoulé depuis la dernière mise à jour du texte.
     since_update: f32,
 }
 
+/// Ligne du compteur mise à jour périodiquement ; la version ne change pas.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum Line {
+    TickRate,
+    TickDuration,
+    Fps,
+}
+
+/// « 0.5.0 @ prod @ 8a9f1f7a » (`G_BUILD_VERSION @ G_APP_ENVIRONMENT @
+/// G_BUILD_COMMIT_HASH`) : version du `Cargo.toml` et commit lu par `build.rs`.
+pub fn version_line() -> String {
+    let environment = if cfg!(debug_assertions) {
+        "dev"
+    } else {
+        "prod"
+    };
+    format!(
+        "{} @ {environment} @ {}",
+        env!("CARGO_PKG_VERSION"),
+        env!("SHAPEZ_BUILD_COMMIT")
+    )
+}
+
 fn spawn_counter(mut commands: Commands, shown: Res<FpsCounterShown>) {
+    let line = |text: String| {
+        (
+            Text::new(text),
+            TextFont {
+                font_size: FontSize::Px(FONT_SIZE),
+                weight: FontWeight::BOLD,
+                ..default()
+            },
+            LineHeight::Px(FONT_SIZE),
+            TextColor(Color::WHITE),
+            // `text-shadow: 1px 1px 3px rgba(#000, 0.4)` : Bevy ne floute pas les
+            // ombres, l'opacité un peu plus forte compense le flou absent.
+            TextShadow {
+                offset: Vec2::new(1.0, 1.0),
+                color: Color::srgba(0.0, 0.0, 0.0, 0.5),
+            },
+            TextLayout::new(Justify::Right, LineBreak::NoWrap),
+            Pickable::IGNORE,
+        )
+    };
     commands.spawn((
-        FpsCounter,
+        FpsCounter {
+            // Premier texte dès l'affichage.
+            since_update: UPDATE_INTERVAL,
+        },
         DespawnOnExit(AppState::InGame),
         visibility(*shown),
         Node {
             position_type: PositionType::Absolute,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::FlexEnd,
+            row_gap: Val::Px(LINE_GAP),
             ..default()
         },
         ScaledNode::new(|n, s| {
             n.bottom = s.px(5.0);
             n.right = s.px(5.0);
-            n.padding = UiRect::axes(s.px(4.0), s.px(2.0));
-            n.border_radius = BorderRadius::all(s.px(3.0));
         }),
-        // Fond sombre (`code` de `debug_info.scss`) : le texte blanc reste lisible en
-        // thème clair.
-        BackgroundColor(Color::srgba(0.2, 0.2, 0.2, 0.75)),
         // Au-dessus des bâtiments et du HUD, sous les dialogues.
         GlobalZIndex(10),
         Pickable::IGNORE,
-        children![(
-            FpsText {
-                // Premier texte dès l'affichage.
-                since_update: UPDATE_INTERVAL,
-            },
-            Text::new(""),
-            TextFont {
-                weight: FontWeight::BOLD,
-                ..default()
-            },
-            ScaledFont(13.0),
-            TextColor(Color::WHITE),
-            TextShadow {
-                offset: Vec2::new(1.0, 1.0),
-                color: Color::srgba(0.0, 0.0, 0.0, 0.4),
-            },
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        )],
+        children![
+            (Line::TickRate, line(String::new())),
+            (Line::TickDuration, line(String::new())),
+            (Line::Fps, line(String::new())),
+            line(version_line()),
+        ],
     ));
 }
 
@@ -119,26 +158,41 @@ fn update_counter(
     time: Res<Time<Real>>,
     shown: Res<FpsCounterShown>,
     diagnostics: Res<DiagnosticsStore>,
-    mut texts: Query<(&mut Text, &mut FpsText)>,
+    settings: Option<Res<Settings>>,
+    tick: Option<Res<TickDuration>>,
+    mut counter: Query<&mut FpsCounter>,
+    mut lines: Query<(&mut Text, &Line)>,
 ) {
     if !shown.0 {
+        return;
+    }
+    let mut refresh = false;
+    for mut state in &mut counter {
+        state.since_update += time.delta_secs();
+        if state.since_update >= UPDATE_INTERVAL {
+            state.since_update = 0.0;
+            refresh = true;
+        }
+    }
+    if !refresh {
         return;
     }
     let fps = diagnostics
         .get(&FrameTimeDiagnosticsPlugin::FPS)
         .and_then(|d| d.smoothed());
-    for (mut text, mut state) in &mut texts {
-        state.since_update += time.delta_secs();
-        if state.since_update < UPDATE_INTERVAL {
-            continue;
-        }
-        state.since_update = 0.0;
-        text.0 = label(fps);
+    let rate = fixed_hz(settings.map(|s| s.refresh_rate).unwrap_or_default());
+    let tick_ms = tick.map_or(0.0, |t| t.average_ms);
+    for (mut text, line) in &mut lines {
+        text.0 = match line {
+            Line::TickRate => tf("port.hud.tickRate", &[("rate", &rate.to_string())]),
+            Line::TickDuration => tf("port.hud.tickDuration", &[("ms", &round(tick_ms, 3))]),
+            Line::Fps => fps_label(fps),
+        };
     }
 }
 
 /// « FPS: 60 (16.67 ms) » ; tirets tant que la mesure manque.
-fn label(fps: Option<f64>) -> String {
+fn fps_label(fps: Option<f64>) -> String {
     let (fps, ms) = values(fps);
     tf("port.hud.fps", &[("fps", &fps), ("ms", &ms)])
 }
@@ -146,9 +200,16 @@ fn label(fps: Option<f64>) -> String {
 /// Images par seconde arrondies et durée d'une image en millisecondes.
 fn values(fps: Option<f64>) -> (String, String) {
     match fps.filter(|f| *f > 0.0) {
-        Some(f) => (format!("{}", f.round()), format!("{:.2}", 1000.0 / f)),
+        Some(f) => (format!("{}", f.round()), round(1000.0 / f, 2)),
         None => ("-".to_owned(), "-".to_owned()),
     }
+}
+
+/// `round2Digits` / `round3Digits` du JS : arrondi à `digits` décimales, sans zéros
+/// inutiles (« 9.9 », pas « 9.90 »).
+fn round(value: f64, digits: i32) -> String {
+    let factor = 10f64.powi(digits);
+    format!("{}", (value * factor).round() / factor)
 }
 
 #[cfg(test)]
@@ -158,7 +219,22 @@ mod tests {
     #[test]
     fn values_round_fps_and_give_frame_time() {
         assert_eq!(values(Some(59.6)), ("60".to_owned(), "16.78".to_owned()));
+        assert_eq!(values(Some(101.0)), ("101".to_owned(), "9.9".to_owned()));
         assert_eq!(values(Some(0.0)), ("-".to_owned(), "-".to_owned()));
         assert_eq!(values(None), ("-".to_owned(), "-".to_owned()));
+    }
+
+    #[test]
+    fn round_drops_trailing_zeros_like_the_js() {
+        assert_eq!(round(11.32849, 3), "11.328");
+        assert_eq!(round(2.5, 3), "2.5");
+        assert_eq!(round(0.0, 3), "0");
+    }
+
+    #[test]
+    fn version_line_uses_the_crate_version_and_commit() {
+        let line = version_line();
+        assert!(line.starts_with(concat!(env!("CARGO_PKG_VERSION"), " @ ")));
+        assert!(line.ends_with(env!("SHAPEZ_BUILD_COMMIT")));
     }
 }

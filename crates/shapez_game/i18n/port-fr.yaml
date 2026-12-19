@@ -12,6 +12,8 @@ port:
         wiresHelp: <switchLayers> = couche normale, clic sur un signal constant = changer sa valeur, clic sur un levier = basculer, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer
         help: <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer, <massSelectStart>+glisser = sélectionner, <undo>/<redo> = annuler/rétablir, <pasteLastBlueprint> = coller, <createMarker> = repère, <menuOpenShop> = améliorations, <menuOpenStats> = statistiques, <exportScreenshot> = exporter la base
         helpWires: ", <switchLayers> = couche câbles"
+        tickRate: "Fréquence des ticks : <rate>"
+        tickDuration: "Tick : <ms> ms"
         fps: "IPS : <fps> (<ms> ms)"
         speed: Vitesse x<speed>
         paused: En pause

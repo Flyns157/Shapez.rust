@@ -14,6 +14,8 @@ port:
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
+        tickRate: "Tickrate: <rate>"
+        tickDuration: "Tick: <ms>ms"
         fps: "FPS: <fps> (<ms> ms)"
         speed: Speed x<speed>
         paused: Paused
