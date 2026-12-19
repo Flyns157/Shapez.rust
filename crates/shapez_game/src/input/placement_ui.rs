@@ -7,7 +7,8 @@
 //!
 //! Réglages appliqués : `alwaysMultiplace`, `rotationByBuilding`,
 //! `clearCursorOnDeleteWhilePlacing`, `enableTunnelSmartplace` (port de
-//! `systems/underground_belt.js`, absent de `shapez_sim`) et `pickMinerOnPatch`.
+//! `systems/underground_belt.js`, absent de `shapez_sim`), `pickMinerOnPatch` et
+//! `autoTunnels` (voir [`crate::input::auto_tunnels`]).
 
 use std::collections::HashMap;
 
@@ -28,6 +29,7 @@ use crate::{
     hud::shop::OpenPanel,
     hud::wires_ui::{ActiveLayer, WiresUiSet},
     i18n::{building_name, t},
+    input::auto_tunnels::{self, Step},
     input::camera::{
         CameraSet, MainCamera, RightDrag, TILE_SIZE, Zoom, tile_to_world, world_to_tile,
     },
@@ -917,7 +919,19 @@ fn direction_lock(
     } else {
         (start, tile)
     };
-    for (t, rotation) in lock_path(from, to, corner) {
+    let path = lock_path(from, to, corner);
+    let steps = auto_tunnel_plan(state, sim, settings, &path);
+    for (i, &(t, rotation)) in path.iter().enumerate() {
+        let step = steps.as_ref().map_or(Step::Belt, |s| s[i]);
+        if let Some(p) = step.tunnel(t, rotation) {
+            if let Some(building) = apply_command(sim, editor, SimCommand::Place(p)) {
+                state.manually_placed.push(building);
+            }
+            continue;
+        }
+        if step == Step::Under {
+            continue;
+        }
         state.rotation = rotation;
         if let Some(p) = state.placement_at(sim, t) {
             place_building(sim, editor, state, settings, modifiers, p);
@@ -1023,12 +1037,29 @@ fn lock_band(start: Vec2, corner: Vec2, end: Vec2) -> Vec<(Vec2, Vec2)> {
     out
 }
 
+/// Plan des tunnels automatiques d'un tracé du planificateur (réglage `autoTunnels`) :
+/// `None` sans le réglage, pour un autre bâtiment que le convoyeur ou tant que les
+/// tunnels sont verrouillés.
+fn auto_tunnel_plan(
+    state: &PlacementState,
+    sim: &Sim,
+    settings: &Settings,
+    path: &[(TilePos, Rotation)],
+) -> Option<Vec<Step>> {
+    let tunnel = BuildingKind::UndergroundBelt;
+    (settings.auto_tunnels
+        && state.selected == Some(BuildingKind::Belt)
+        && is_unlocked(tunnel, &sim.hub))
+    .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, &sim.hub)))
+}
+
 /// Aperçu du planificateur (`drawDirectionLock`) : une pastille au curseur, puis une
 /// grosse pastille au départ, le tracé en L en bande pâle, une pastille à l'arrivée
 /// et un triangle plein par tuile qui avance en boucle, le tout en rouge si un
 /// bâtiment est en travers.
 fn draw_direction_lock(
     mut commands: Commands,
+    mut gizmos: Gizmos,
     input: PlayerInput,
     state: Res<PlacementState>,
     sim: Res<Sim>,
@@ -1036,6 +1067,7 @@ fn draw_direction_lock(
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     assets: Res<LockAssets>,
     mut parts: Query<
         (
@@ -1051,23 +1083,30 @@ fn draw_direction_lock(
         let (camera, global) = *camera;
         camera.viewport_to_world_2d(global, c).ok()
     });
-    let wanted = match (mouse, state.selected) {
+    let preview = match (mouse, state.selected) {
         (Some(mouse), Some(kind))
             if !zoom.is_overview() && state.direction_lock_active(&input.keys) =>
         {
-            lock_parts(
-                &input,
-                &state,
-                &sim,
-                time.elapsed_secs(),
-                mouse,
-                kind,
-                &assets,
-            )
+            let context = LockContext {
+                input: &input,
+                state: &state,
+                sim: &sim,
+                settings: &settings,
+                assets: &assets,
+            };
+            lock_parts(&context, time.elapsed_secs(), mouse, kind)
         }
-        _ => Vec::new(),
+        _ => LockPreview::default(),
     };
-    let mut wanted = wanted.into_iter();
+    // Entrées et sorties des tunnels automatiques (mod, absent du JS) : un carré.
+    for &(pos, look) in &preview.tunnel_ends {
+        gizmos.rect_2d(
+            Isometry2d::from_translation(pos),
+            Vec2::splat(TILE_SIZE * 0.7),
+            [LOCK_OK, LOCK_ERROR][look],
+        );
+    }
+    let mut wanted = preview.parts.into_iter();
     for (mut mesh, mut material, mut transform, mut visibility) in &mut parts {
         if let Some((m, mat, t)) = wanted.next() {
             mesh.0 = m;
@@ -1089,16 +1128,28 @@ fn draw_direction_lock(
     }
 }
 
-/// Éléments de l'aperçu du planificateur, dans l'ordre de dessin du JS.
-fn lock_parts(
-    input: &PlayerInput,
-    state: &PlacementState,
-    sim: &Sim,
-    seconds: f32,
-    mouse: Vec2,
-    kind: BuildingKind,
-    assets: &LockAssets,
-) -> Vec<(Handle<Mesh>, Handle<ColorMaterial>, Transform)> {
+/// Ce que lit l'aperçu du planificateur.
+struct LockContext<'a> {
+    input: &'a PlayerInput<'a>,
+    state: &'a PlacementState,
+    sim: &'a Sim,
+    settings: &'a Settings,
+    assets: &'a LockAssets,
+}
+
+/// Ce que montre l'aperçu du planificateur.
+#[derive(Default)]
+struct LockPreview {
+    /// Éléments dessinés, dans l'ordre de dessin du JS.
+    parts: Vec<(Handle<Mesh>, Handle<ColorMaterial>, Transform)>,
+    /// Centres des entrées et sorties de tunnels automatiques, avec leur couleur
+    /// (0 : normal, 1 : erreur).
+    tunnel_ends: Vec<(Vec2, usize)>,
+}
+
+/// Éléments de l'aperçu du planificateur.
+fn lock_parts(cx: &LockContext, seconds: f32, mouse: Vec2, kind: BuildingKind) -> LockPreview {
+    let assets = cx.assets;
     let circle = |pos: Vec2, radius: f32, z: f32, look: usize| {
         (
             assets.circle.clone(),
@@ -1106,49 +1157,68 @@ fn lock_parts(
             Transform::from_translation(pos.extend(LOCK_Z + z)).with_scale(Vec3::splat(radius)),
         )
     };
-    let (Some(start), Some(end)) = (state.drag_last, state.cursor_tile) else {
-        return vec![circle(mouse, 4.0, 0.0, 0)];
+    let (Some(start), Some(end)) = (cx.state.drag_last, cx.state.cursor_tile) else {
+        return LockPreview {
+            parts: vec![circle(mouse, 4.0, 0.0, 0)],
+            ..default()
+        };
     };
     // Copie : le côté choisi n'est retenu que par `place_and_remove`.
-    let (mut lock_side, mut open) = (state.lock_side, state.lock_side_open);
+    let (mut lock_side, mut open) = (cx.state.lock_side, cx.state.lock_side_open);
     let corner = lock_corner(start, end, &mut lock_side, &mut open);
-    // `checkForObstales` : aucun remplacement, départ et arrivée exceptés.
-    let obstacle = lock_path(start, end, corner)
-        .iter()
-        .any(|&(t, _)| t != start && t != end && sim.buildings.at_layer(t, kind.layer()).is_some());
+    let path = if cx.input.pressed(Action::PlaceInverse) {
+        lock_path(end, start, corner)
+    } else {
+        lock_path(start, end, corner)
+    };
+    let steps = auto_tunnel_plan(cx.state, cx.sim, cx.settings, &path);
+    let step = |i: usize| steps.as_ref().map_or(Step::Belt, |s| s[i]);
+    // `checkForObstales` : aucun remplacement, départ et arrivée exceptés ; les tuiles
+    // sous un tunnel automatique ne comptent pas.
+    let obstacle = path.iter().enumerate().any(|(i, &(t, _))| {
+        t != start
+            && t != end
+            && step(i) != Step::Under
+            && cx.sim.buildings.at_layer(t, kind.layer()).is_some()
+    });
     let look = usize::from(obstacle);
     let center = |t: TilePos| tile_to_world(t.x as f32 + 0.5, t.y as f32 + 0.5);
-    let mut out = vec![
-        circle(mouse, 4.0, 0.0, look),
-        circle(center(start), 8.0, 0.01, look),
-    ];
+    let mut preview = LockPreview {
+        parts: vec![
+            circle(mouse, 4.0, 0.0, look),
+            circle(center(start), 8.0, 0.01, look),
+        ],
+        ..default()
+    };
     for (pos, size) in lock_band(center(start), center(corner), center(end)) {
-        out.push((
+        preview.parts.push((
             assets.quad.clone(),
             assets.band[look].clone(),
             Transform::from_translation(pos.extend(LOCK_Z + 0.02)).with_scale(size.extend(1.0)),
         ));
     }
-    out.push(circle(center(end), 5.0, 0.03, look));
-    // Flèches qui avancent d'une tuile en boucle, comme dans le JS.
+    preview.parts.push(circle(center(end), 5.0, 0.03, look));
+    // Flèches qui avancent d'une tuile en boucle, comme dans le JS ; pas de flèche
+    // sous un tunnel automatique.
     let progress = (seconds * 1.5).fract() * TILE_SIZE;
-    let path = if input.pressed(Action::PlaceInverse) {
-        lock_path(end, start, corner)
-    } else {
-        lock_path(start, end, corner)
-    };
-    for &(t, rotation) in path.iter().take(path.len().saturating_sub(1)) {
+    for (i, &(t, rotation)) in path.iter().enumerate() {
+        if matches!(step(i), Step::Sender(_) | Step::Receiver(_)) {
+            preview.tunnel_ends.push((center(t), look));
+        }
+        if i + 1 == path.len() || matches!(step(i), Step::Under | Step::Sender(_)) {
+            continue;
+        }
         let forward = Direction::Top.rotated(rotation).offset();
         let forward = Vec2::new(forward.0 as f32, -(forward.1 as f32));
         let pos = center(t) + forward * progress;
-        out.push((
+        preview.parts.push((
             assets.arrow.clone(),
             assets.fill[look].clone(),
             Transform::from_translation(pos.extend(LOCK_Z + 0.04))
                 .with_rotation(Quat::from_rotation_arc_2d(Vec2::Y, forward)),
         ));
     }
-    out
+    preview
 }
 
 /// Fantôme du bâtiment en main (`drawRegularPlacement`) : son sprite de plan

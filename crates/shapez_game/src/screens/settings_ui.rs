@@ -306,6 +306,7 @@ static SETTINGS: &[Def] = {
             Advanced,
             toggle!(enable_tunnel_smartplace),
         ),
+        def("autoTunnels", Advanced, toggle!(auto_tunnels)),
         def("vignette", UserInterface, toggle!(vignette)),
         def(
             "compactBuildingInfo",
@@ -363,6 +364,7 @@ const PORT_SETTINGS: &[&str] = &[
     "mapViewZoom",
     "waypointShapes",
     "machineUtilization",
+    "autoTunnels",
     "vsync",
 ];
 
@@ -940,10 +942,13 @@ mod tests {
             ]
         );
         let advanced = ids(Category::Advanced);
-        assert_eq!(advanced.len(), 15);
+        assert_eq!(advanced.len(), 16);
         assert_eq!(advanced[0], "autosaveInterval");
-        assert_eq!(advanced[13], "mapResourcesScale");
-        assert_eq!(advanced[14], "mapViewZoom");
+        // Juste après `enableTunnelSmartplace`, l'autre réglage des tunnels.
+        assert_eq!(advanced[8], "enableTunnelSmartplace");
+        assert_eq!(advanced[9], "autoTunnels");
+        assert_eq!(advanced[14], "mapResourcesScale");
+        assert_eq!(advanced[15], "mapViewZoom");
     }
 
     #[test]
