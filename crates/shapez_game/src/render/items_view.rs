@@ -27,7 +27,7 @@ use shapez_sim::{
 use crate::{
     AppState,
     hud::wires_ui::ActiveLayer,
-    input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
+    input::camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world, world_to_tile},
     input::placement_ui::PlacementState,
     persistence::settings::Settings,
     render::buildings_view::ITEM_Z,
@@ -134,6 +134,7 @@ impl Plugin for ItemsViewPlugin {
                 Update,
                 draw_items
                     .after(DisplayTickSet)
+                    .after(CameraSet)
                     .run_if(in_state(AppState::InGame)),
             );
     }

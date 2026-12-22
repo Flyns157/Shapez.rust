@@ -29,7 +29,7 @@ use crate::{
     hud::shape_viewer::ViewShapeDetails,
     hud::wires_ui::ActiveLayer,
     i18n::{t, tf},
-    input::camera::{MainCamera, Zoom, tile_to_world, world_to_tile},
+    input::camera::{CameraSet, CameraView, MainCamera, Zoom, tile_to_world, world_to_tile},
     input::keybindings::{self, Action},
     input::player_input::PlayerInput,
     persistence::settings::Settings,
@@ -56,8 +56,15 @@ impl Plugin for MarksUiPlugin {
             .add_observer(on_activate)
             .add_systems(
                 Update,
+                // Avant la caméra : un clic sur une étiquette change son centre et son zoom.
+                (request_marker, map_label_clicks)
+                    .run_if(game_input_allowed)
+                    .before(CameraSet)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
                 (
-                    (request_marker, map_label_clicks).run_if(game_input_allowed),
                     update_waypoints,
                     (show_scrollbar, hover_waypoints),
                     update_map_labels,
@@ -66,6 +73,8 @@ impl Plugin for MarksUiPlugin {
                     update_hint,
                 )
                     .chain()
+                    // Étiquettes et boussole suivent la caméra de cette image.
+                    .after(CameraSet)
                     .before(crate::input::placement_ui::PlacementSet)
                     .run_if(in_state(AppState::InGame)),
             );
@@ -338,22 +347,19 @@ fn request_marker(
     exporting: Option<Res<Exporting>>,
     ui: UiPalette,
     window: Single<&Window>,
-    camera: Single<(&Camera, &GlobalTransform, &Transform), With<MainCamera>>,
+    camera: Single<&Transform, With<MainCamera>>,
     labels: Query<&Hovered, With<MapLabel>>,
     other_ui: Query<&Hovered, Without<MapLabel>>,
 ) {
-    let (camera, global, transform) = *camera;
     let at = if !input.shortcut_modifier() && input.just_pressed(Action::CreateMarker) {
-        world_to_tile(transform.translation.truncate())
+        world_to_tile(camera.translation.truncate())
     } else if input.mouse.just_pressed(MouseButton::Right)
         && zoom.is_overview()
         && exporting.is_none()
         && !labels.iter().chain(&other_ui).any(Hovered::get)
-        && let Some(world) = window
-            .cursor_position()
-            .and_then(|c| camera.viewport_to_world_2d(global, c).ok())
+        && let Some(cursor) = window.cursor_position()
     {
-        world_to_tile(world)
+        world_to_tile(CameraView::new(&window, &camera, *zoom).screen_to_world(cursor))
     } else {
         return;
     };

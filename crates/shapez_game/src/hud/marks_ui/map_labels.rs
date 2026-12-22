@@ -6,7 +6,7 @@ use shapez_sim::building::Layer;
 
 use crate::{
     hud::hud_scale::HudScale,
-    input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world},
+    input::camera::{CameraView, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     persistence::settings::Settings,
     render::screenshot::Exporting,
     render::shape_textures::ShapeTextures,
@@ -32,7 +32,8 @@ pub(super) fn update_map_labels(
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
     root: Single<(Entity, &mut Node, &mut Shown), With<MapLabels>>,
-    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    window: Single<&Window>,
+    camera: Single<&Transform, With<MainCamera>>,
     mut labels: Query<
         (
             &MapLabel,
@@ -59,6 +60,7 @@ pub(super) fn update_map_labels(
         return;
     }
     let s = scale.0;
+    let view = CameraView::new(&window, &camera, *zoom);
     let model: Vec<String> = sim
         .marks
         .waypoints
@@ -71,11 +73,16 @@ pub(super) fn update_map_labels(
         let entries = label_entries(&sim, settings.waypoint_shapes, &mut textures, &mut images);
         commands.entity(root).despawn_children().with_children(|p| {
             for (index, parts, layer) in entries {
+                let Some((left, top)) = label_position(&sim, index, view, s) else {
+                    continue;
+                };
                 p.spawn((
                     MapLabel(index),
                     Hovered::default(),
                     Node {
                         position_type: PositionType::Absolute,
+                        left,
+                        top,
                         align_items: AlignItems::Center,
                         height: Val::Px(15.0 * s),
                         // 7 px de marge, l'icône, puis 6 px jusqu'au texte.
@@ -95,25 +102,13 @@ pub(super) fn update_map_labels(
         });
         return;
     }
-    let (camera, global) = *camera;
     for (&MapLabel(index), hovered, mut node, mut background, children) in &mut labels {
-        let (x, y) = match index {
-            Some(i) => match sim.marks.waypoints.get(i) {
-                Some(w) => (w.x, w.y),
-                None => continue,
-            },
-            None => (0.0, 0.0),
-        };
-        let at = tile_to_world(x, y).extend(0.0);
-        let Ok(screen) = camera.world_to_viewport(global, at) else {
-            node.display = Display::None;
+        let Some((left, top)) = label_position(&sim, index, view, s) else {
             continue;
         };
-        let (left, top) = (Val::Px(screen.x - 7.0 * s), Val::Px(screen.y - 12.0 * s));
-        if node.left != left || node.top != top || node.display != Display::Flex {
+        if node.left != left || node.top != top {
             node.left = left;
             node.top = top;
-            node.display = Display::Flex;
         }
         let alpha = if hovered.get() { 1.0 } else { 0.7 };
         let wanted = BackgroundColor(Color::WHITE.with_alpha(0.7 * alpha));
@@ -131,6 +126,17 @@ pub(super) fn update_map_labels(
             }
         }
     }
+}
+
+/// Coin haut gauche de l'étiquette d'une balise (`None` : le hub), dont l'icône reste sur
+/// le point marqué.
+fn label_position(sim: &Sim, index: Option<usize>, view: CameraView, s: f32) -> Option<(Val, Val)> {
+    let (x, y) = match index {
+        Some(i) => sim.marks.waypoints.get(i).map(|w| (w.x, w.y))?,
+        None => (0.0, 0.0),
+    };
+    let screen = view.world_to_screen(tile_to_world(x, y));
+    Some((Val::Px(screen.x - 7.0 * s), Val::Px(screen.y - 12.0 * s)))
 }
 
 /// Boussole du hub (`rerenderWaypointsCompass`) : au-delà de 10 tuiles à l'écran, une
@@ -227,6 +233,94 @@ fn spawn_label_parts(
                     Pickable::IGNORE,
                 ));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        AppState,
+        audio::PlaySfx,
+        hud::{marks_ui::MarksUiPlugin, notifications::Notify, wires_ui::ActiveLayer},
+        input::camera::{CameraPlugin, CameraTarget},
+        sim::SimPlugin,
+    };
+    use bevy::{state::app::StatesPlugin, time::TimeUpdateStrategy};
+    use shapez_sim::marks::Waypoint;
+    use std::time::Duration;
+
+    /// Les étiquettes sont posées avec la caméra de l'image en cours, pas de la
+    /// précédente : sinon elles traînent derrière la carte pendant un déplacement.
+    #[test]
+    fn labels_stay_on_their_point_while_the_camera_moves() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            bevy::asset::AssetPlugin::default(),
+            bevy::input::InputPlugin,
+            SimPlugin,
+            CameraPlugin,
+            MarksUiPlugin,
+        ))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            16,
+        )))
+        .init_asset::<Image>()
+        .init_resource::<Settings>()
+        .init_resource::<HudScale>()
+        .init_resource::<ShapeTextures>()
+        .init_resource::<ActiveLayer>()
+        .add_message::<Notify>()
+        .add_message::<PlaySfx>()
+        .insert_state(AppState::InGame);
+        app.world_mut().spawn(Window::default());
+        app.world_mut().spawn((Camera2d, MainCamera));
+        app.update();
+
+        let (x, y) = (12.0, -7.0);
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .marks
+            .waypoints
+            .push(Waypoint {
+                label: "Usine".into(),
+                x,
+                y,
+                zoom: 1.0,
+                layer: Layer::Regular,
+            });
+        app.world_mut().resource_mut::<Zoom>().0 = 0.5;
+        *app.world_mut().resource_mut::<CameraTarget>() = CameraTarget {
+            zoom: Some(0.2),
+            center: Some(Vec2::new(3000.0, -2000.0)),
+        };
+
+        let mut last = None;
+        for frame in 0..10 {
+            app.update();
+            let world = app.world_mut();
+            let zoom = *world.resource::<Zoom>();
+            let s = world.resource::<HudScale>().0;
+            let window = world.query::<&Window>().single(world).unwrap().clone();
+            let camera = *world
+                .query_filtered::<&Transform, With<MainCamera>>()
+                .single(world)
+                .unwrap();
+            assert_ne!(last, Some(camera), "la caméra bouge à chaque image");
+            last = Some(camera);
+            let view = CameraView::new(&window, &camera, zoom);
+            let mut seen = 0;
+            for (label, node) in world.query::<(&MapLabel, &Node)>().iter(world) {
+                let (x, y) = label.0.map_or((0.0, 0.0), |_| (x, y));
+                let at = view.world_to_screen(tile_to_world(x, y));
+                let wanted = (Val::Px(at.x - 7.0 * s), Val::Px(at.y - 12.0 * s));
+                assert_eq!((node.left, node.top), wanted, "image {frame}, {label:?}");
+                seen += 1;
+            }
+            assert_eq!(seen, 2, "le hub et la balise");
         }
     }
 }
