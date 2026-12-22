@@ -267,8 +267,10 @@ impl Factory {
     /// - débouchant sur un autre chemin : ils dormaient parce que celui-ci refusait leur
     ///   item de tête ; ils repartent dès qu'il peut l'accepter. Ce chemin n'a qu'une
     ///   seule entrée, eux, donc rien d'autre ne peut changer leur sort ;
-    /// - débouchant sur un bâtiment : ils ne dorment que vides, l'accepteur pouvant se
-    ///   libérer à tout moment.
+    /// - débouchant sur une machine : ils dorment aussi quand elle refuse leur item de tête.
+    ///   Elle les réveille en vidant ses entrées (`Processor::wake_waiting_paths`) ;
+    /// - débouchant sur un autre bâtiment, ou sur un peintre quadruple : ils ne dorment que
+    ///   vides, l'accepteur pouvant se libérer à tout moment.
     pub(super) fn update_belts(&mut self, ctx: &mut TickContext<'_>) {
         let speed = ctx.upgrades.belt_speed_per_tick();
         for i in 0..self.path_order.len() {
@@ -317,9 +319,17 @@ impl Factory {
                             && receivers.try_take(building, usize::from(slot), item, wiring)
                     };
                     let path = &mut self.paths[p];
-                    path.update(speed, Acceptor::Other(&mut accept));
-                    let empty = path.len_items() == 0;
-                    path.sleep_if_idle(!empty);
+                    let changed = path.update(speed, Acceptor::Other(&mut accept));
+                    let mut idle = path.len_items() == 0;
+                    if !idle
+                        && !changed
+                        && let Some(machine) = self.receivers.processors.get_mut(building)
+                        && machine.refuses_until_inputs_clear()
+                    {
+                        machine.add_waiting_path(p);
+                        idle = true;
+                    }
+                    path.sleep_if_idle(!idle);
                 }
             }
         }
@@ -327,13 +337,13 @@ impl Factory {
 
     pub(super) fn update_tunnels(&mut self, ctx: &mut TickContext<'_>) {
         let reset = std::mem::take(&mut self.tunnels_dirty);
-        let ids: Vec<BuildingId> = self.receivers.tunnels.keys().collect();
         if reset {
-            for &id in &ids {
-                self.receivers.tunnels[id].link = None;
+            for (_, tunnel) in self.receivers.tunnels.iter_mut() {
+                tunnel.link = None;
             }
         }
-        for id in ids {
+        for place in 0..self.receivers.tunnels.len() {
+            let id = self.receivers.tunnels.key_at(place);
             if self.receivers.tunnels[id].sender {
                 let link = match self.receivers.tunnels[id].link {
                     Some(link) => link,

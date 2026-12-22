@@ -3,8 +3,8 @@
 //! `itemEjector`, `miner`, `undergroundBelt`, `storage`, `itemProcessor`, `filter` et
 //! `beltReader` du JS).
 //!
-//! Chaque type de composant vit dans sa propre table indexée par [`BuildingId`]
-//! (plan, §3.3). Les systèmes tournent dans l'ordre du `GameSystemManager` du JS :
+//! Chaque type de composant vit dans sa propre table compacte indexée par
+//! [`BuildingId`] (plan, §3.3, et `table`). Les systèmes tournent dans l'ordre du `GameSystemManager` du JS :
 //! convoyeurs → tunnels → extracteurs → stockages → processeurs → filtres → éjecteurs.
 //! Les lecteurs de convoyeur publient leurs valeurs après la couche wires
 //! ([`Factory::update_readers`]).
@@ -16,6 +16,7 @@
 mod belts;
 mod miners;
 mod processors;
+mod table;
 
 use std::collections::VecDeque;
 
@@ -34,6 +35,7 @@ use crate::{
 
 use self::{
     belts::belt_accepting, belts::push_path_items, miners::ChainCache, processors::processor_for,
+    table::BuildingTable,
 };
 pub use self::{miners::Miner, processors::Processor};
 
@@ -110,16 +112,56 @@ pub struct EjectSlot {
 
 /// `ItemEjectorComponent`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(from = "EjectorData")]
 pub struct Ejector {
     pub slots: Vec<EjectSlot>,
+    /// Nombre de slots occupés, pour savoir sans les lire s'il y a quelque chose à faire.
+    #[serde(skip)]
+    occupied: usize,
+}
+
+/// Forme sauvegardée de [`Ejector`].
+#[derive(serde::Deserialize)]
+struct EjectorData {
+    slots: Vec<EjectSlot>,
+}
+
+impl From<EjectorData> for Ejector {
+    fn from(EjectorData { slots }: EjectorData) -> Self {
+        Self {
+            occupied: slots.iter().filter(|slot| slot.item.is_some()).count(),
+            slots,
+        }
+    }
 }
 
 impl Ejector {
+    fn is_empty(&self) -> bool {
+        self.occupied == 0
+    }
+
+    fn is_full(&self) -> bool {
+        self.occupied == self.slots.len()
+    }
+
+    /// Vide tous les slots, sans oublier leur cible.
+    fn clear(&mut self) {
+        self.occupied = 0;
+        for slot in &mut self.slots {
+            slot.item = None;
+            slot.last_item = None;
+            slot.progress = 0;
+        }
+    }
+
     fn can_eject(&self, slot: usize) -> bool {
         self.slots[slot].item.is_none()
     }
 
     fn first_free_slot(&self) -> Option<usize> {
+        if self.is_full() {
+            return None;
+        }
         (0..self.slots.len()).find(|&i| self.can_eject(i))
     }
 
@@ -127,6 +169,7 @@ impl Ejector {
         if !self.can_eject(slot) {
             return false;
         }
+        self.occupied += 1;
         self.slots[slot].item = Some(item);
         self.slots[slot].last_item = Some(item);
         self.slots[slot].progress = 0;
@@ -235,15 +278,22 @@ impl Reader {
 /// Bâtiments qui reçoivent des items depuis un convoyeur ou un éjecteur.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Receivers {
-    processors: SecondaryMap<BuildingId, Processor>,
-    tunnels: SecondaryMap<BuildingId, Tunnel>,
+    processors: BuildingTable<Processor>,
+    tunnels: BuildingTable<Tunnel>,
     #[serde(default)]
-    storages: SecondaryMap<BuildingId, Storage>,
+    storages: BuildingTable<Storage>,
     #[serde(default)]
-    filters: SecondaryMap<BuildingId, Filter>,
+    filters: BuildingTable<Filter>,
 }
 
 impl Receivers {
+    fn sort(&mut self) {
+        self.processors.sort();
+        self.tunnels.sort();
+        self.storages.sort();
+        self.filters.sort();
+    }
+
     fn accepts_items(&self, id: BuildingId) -> bool {
         self.processors.contains_key(id)
             || self.tunnels.contains_key(id)
@@ -364,11 +414,11 @@ pub struct Factory {
     /// Ordre de mise à jour des chemins (`BeltSystem.beltPaths`).
     path_order: Vec<BeltPathId>,
     belt_path: SecondaryMap<BuildingId, BeltPathId>,
-    ejectors: SecondaryMap<BuildingId, Ejector>,
+    ejectors: BuildingTable<Ejector>,
     receivers: Receivers,
-    miners: SecondaryMap<BuildingId, Miner>,
+    miners: BuildingTable<Miner>,
     #[serde(default)]
-    readers: SecondaryMap<BuildingId, Reader>,
+    readers: BuildingTable<Reader>,
     /// Il y a des cibles à recalculer : lesquelles, voir `stale_ejectors`.
     ejectors_dirty: bool,
     #[serde(skip, default = "StaleEjectors::all")]
@@ -396,7 +446,7 @@ impl Factory {
         } else {
             let slots = b.world_slots();
             if !slots.ejectors.is_empty() {
-                let ejector = Ejector {
+                let ejector = Ejector::from(EjectorData {
                     slots: slots
                         .ejectors
                         .iter()
@@ -409,7 +459,7 @@ impl Factory {
                             last_item: None,
                         })
                         .collect(),
-                };
+                });
                 self.ejectors.insert(id, ejector);
             }
             if let Some(p) = processor_for(&b) {
@@ -486,11 +536,7 @@ impl Factory {
             self.paths[p].clear_items();
         }
         if let Some(ejector) = self.ejectors.get_mut(id) {
-            for slot in &mut ejector.slots {
-                slot.item = None;
-                slot.last_item = None;
-                slot.progress = 0;
-            }
+            ejector.clear();
         }
         if let Some(p) = self.receivers.processors.get_mut(id) {
             p.inputs.iter_mut().for_each(|i| *i = None);
@@ -499,6 +545,7 @@ impl Factory {
             p.bonus_time = 0;
             p.queued.clear();
             p.next_output_slot = 0;
+            p.wake_waiting_paths(&mut self.paths);
         }
         if let Some(m) = self.miners.get_mut(id) {
             m.chain_buffer.clear();
@@ -650,6 +697,11 @@ impl Factory {
 
     /// Exécute un tick de logistique, dans l'ordre des systèmes du JS.
     pub fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        // L'ordre des bâtiments compte : les tables le retrouvent après une modification.
+        self.ejectors.sort();
+        self.receivers.sort();
+        self.miners.sort();
+        self.readers.sort();
         if std::mem::take(&mut self.ejectors_dirty) || self.no_target_cache {
             self.recompute_ejector_targets(ctx.buildings);
         }
@@ -732,6 +784,9 @@ impl Factory {
         let growth = ctx.upgrades.ejector_progress_per_tick();
         let speed = ctx.upgrades.belt_speed_per_tick();
         for (_, ejector) in self.ejectors.iter_mut() {
+            if ejector.is_empty() {
+                continue;
+            }
             for slot in &mut ejector.slots {
                 let Some(item) = slot.item else {
                     continue;
@@ -746,6 +801,7 @@ impl Factory {
                         if let Some(&p) = self.belt_path.get(belt)
                             && self.paths[p].try_accept_item(item, speed)
                         {
+                            ejector.occupied -= 1;
                             slot.item = None;
                         }
                     }
@@ -762,6 +818,7 @@ impl Factory {
                                 ctx.wiring,
                             )
                         {
+                            ejector.occupied -= 1;
                             slot.item = None;
                         }
                     }
@@ -862,11 +919,7 @@ impl Factory {
             .receivers
             .processors
             .values()
-            .map(|p| {
-                p.input_count
-                    + p.queued.len()
-                    + p.charges.iter().map(|c| c.items.len()).sum::<usize>()
-            })
+            .map(|p| p.input_count + p.queued.len() + p.charges.item_count())
             .sum();
         let tunnels: usize = self
             .receivers
@@ -904,7 +957,7 @@ impl Factory {
         for (id, path) in &self.paths {
             push_path_items(id, path, buildings, None, &mut out);
         }
-        for (id, ejector) in &self.ejectors {
+        for (id, ejector) in self.ejectors.iter() {
             self.push_ejector_items(id, ejector, &mut out);
         }
         out
