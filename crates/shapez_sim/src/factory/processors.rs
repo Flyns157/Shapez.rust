@@ -37,6 +37,75 @@ pub(super) struct Charge {
     pub(super) remaining: i64,
 }
 
+/// Charges d'un processeur (`ongoingCharges`) : la première est en cours, l'autre attend.
+///
+/// Le temps restant de la première est tenu à part, pour que le décompte de chaque tick ne
+/// relise pas la file. La forme sauvegardée reste la liste des charges.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Charges {
+    queue: VecDeque<Charge>,
+    /// Temps restant de la charge en cours, qui vaut 0 dans la file ; 0 s'il n'y en a pas.
+    remaining: i64,
+}
+
+impl Charges {
+    pub(super) fn len(&self) -> usize {
+        self.queue.len()
+    }
+
+    fn push(&mut self, charge: Charge) {
+        self.queue.push_back(charge);
+        if self.queue.len() == 1 {
+            self.start_first();
+        }
+    }
+
+    /// Retire la charge en cours et passe à la suivante.
+    fn pop(&mut self) -> Option<Charge> {
+        let done = self.queue.pop_front();
+        self.start_first();
+        done
+    }
+
+    /// La première charge de la file devient la charge en cours.
+    fn start_first(&mut self) {
+        self.remaining = self
+            .queue
+            .front_mut()
+            .map_or(0, |charge| std::mem::take(&mut charge.remaining));
+    }
+
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Nombre d'items en cours de traitement.
+    pub(super) fn item_count(&self) -> usize {
+        self.queue.iter().map(|charge| charge.items.len()).sum()
+    }
+}
+
+impl serde::Serialize for Charges {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut queue = self.queue.clone();
+        if let Some(current) = queue.front_mut() {
+            current.remaining = self.remaining;
+        }
+        queue.serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Charges {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut charges = Self {
+            queue: VecDeque::deserialize(deserializer)?,
+            remaining: 0,
+        };
+        charges.start_first();
+        Ok(charges)
+    }
+}
+
 /// `ItemProcessorComponent`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Processor {
@@ -45,7 +114,7 @@ pub struct Processor {
     /// Entrées par slot (ou dans l'ordre d'arrivée pour le hub et la poubelle).
     pub(super) inputs: Vec<Option<Item>>,
     pub(super) input_count: usize,
-    pub(super) charges: VecDeque<Charge>,
+    pub(super) charges: Charges,
     pub(super) bonus_time: i64,
     pub(super) queued: Vec<OutItem>,
     pub(super) next_output_slot: usize,
@@ -61,7 +130,7 @@ impl Processor {
             inputs_per_charge,
             inputs: vec![None; slots],
             input_count: 0,
-            charges: VecDeque::new(),
+            charges: Charges::default(),
             bonus_time: 0,
             queued: Vec::new(),
             next_output_slot: 0,
@@ -274,7 +343,7 @@ pub(super) fn start_new_charge(p: &mut Processor, ejector_slots: usize, ctx: &mu
     let original = ctx.upgrades.processor_duration(p.kind) as i64;
     let bonus = original.min(p.bonus_time);
     p.bonus_time -= bonus;
-    p.charges.push_back(Charge {
+    p.charges.push(Charge {
         items: out,
         remaining: original - bonus,
     });
@@ -288,19 +357,18 @@ impl Factory {
         // allocation par tick, vue au profilage).
         for (id, p) in self.receivers.processors.iter_mut() {
             // Une charge en cours de traitement : la machine travaille.
-            let busy = p.charges.front().map_or(0, |c| c.remaining.max(0) as u64);
-            p.utilization.record(busy);
-            if let Some(charge) = p.charges.front_mut() {
-                if charge.remaining > 0 {
-                    charge.remaining -= TICK as i64;
-                    if charge.remaining < 0 {
-                        p.bonus_time += -charge.remaining;
-                    }
+            p.utilization.record(p.charges.remaining.max(0) as u64);
+            if p.charges.remaining > 0 {
+                p.charges.remaining -= TICK as i64;
+                if p.charges.remaining < 0 {
+                    p.bonus_time += -p.charges.remaining;
                 }
-                if charge.remaining <= 0 && p.queued.is_empty() {
-                    let charge = p.charges.pop_front().expect("charge en cours");
-                    p.queued.extend(charge.items);
-                }
+            }
+            if p.charges.remaining <= 0
+                && p.queued.is_empty()
+                && let Some(charge) = p.charges.pop()
+            {
+                p.queued.extend(charge.items);
             }
             if p.charges.len() < MAX_QUEUED_CHARGES && p.can_process(id, ctx.wiring, ctx.registry) {
                 // `process_READER` : l'item passe et le lecteur note son passage.
@@ -313,10 +381,16 @@ impl Factory {
                 let slots = self.ejectors.get(id).map_or(0, |e| e.slots.len());
                 start_new_charge(p, slots, ctx);
             }
+            if p.queued.is_empty() {
+                continue;
+            }
             let Some(ejector) = self.ejectors.get_mut(id) else {
                 p.queued.clear();
                 continue;
             };
+            if ejector.is_full() {
+                continue;
+            }
             p.queued.retain(|out| {
                 let slot = if let Some(required) = out.required_slot {
                     ejector.can_eject(required).then_some(required)
