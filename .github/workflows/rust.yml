@@ -34,6 +34,11 @@ jobs:
                   save-if: ${{ github.ref == 'refs/heads/main' }}
             - run: cargo fmt --all --check
             - run: cargo clippy --workspace --all-targets -- -D warnings
+            # Pilote de `tools/visual-diff`, absent des compilations normales. La
+            # comparaison elle-même, trop longue, ne tourne pas ici.
+            - run: cargo clippy -p shapez_game --all-targets --features capture -- -D warnings
+            - run: node --test
+              working-directory: tools/visual-diff
             - run: cargo test --workspace
             # Tests marqués #[ignore] parce qu'ils lisent les assets importés : on importe
             # ceux du jeu d'origine (sans la musique) pour qu'ils vérifient vraiment

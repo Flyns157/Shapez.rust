@@ -42,6 +42,8 @@ web-sys = { workspace = true, features = ["Window", "Navigator", "Response"] }
 [features]
 # Compilation incrémentale plus rapide en dev : `cargo run --features dev`.
 dev = ["bevy/dynamic_linking", "bevy/bevy_dev_tools"]
+# Captures automatiques pour `tools/visual-diff` ; jamais dans une version distribuée.
+capture = []
 
 [lints]
 workspace = true
