@@ -237,6 +237,18 @@ impl Storage {
     }
 }
 
+/// Stockage et ses dernières valeurs envoyées à la couche wires. Sauvegardé comme un
+/// simple [`Storage`].
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct StorageState {
+    storage: Storage,
+    /// Item et « plein » déjà écrits sur les pins ; `None` avant la première écriture,
+    /// y compris après un chargement.
+    #[serde(skip)]
+    sent: Option<(Option<Item>, bool)>,
+}
+
 /// Item en transit dans un filtre (`progress` de 0 à [`TILE`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Pending {
@@ -281,7 +293,7 @@ struct Receivers {
     processors: BuildingTable<Processor>,
     tunnels: BuildingTable<Tunnel>,
     #[serde(default)]
-    storages: BuildingTable<Storage>,
+    storages: BuildingTable<StorageState>,
     #[serde(default)]
     filters: BuildingTable<Filter>,
 }
@@ -309,7 +321,7 @@ impl Receivers {
         if let Some(t) = self.tunnels.get_mut(id) {
             return t.try_accept_external(item);
         }
-        if let Some(s) = self.storages.get_mut(id) {
+        if let Some(StorageState { storage: s, .. }) = self.storages.get_mut(id) {
             if !s.can_accept(item) {
                 return false;
             }
@@ -431,6 +443,9 @@ pub struct Factory {
     /// Recalcule toutes les cibles à chaque tick, pour la même raison.
     #[serde(skip)]
     no_target_cache: bool,
+    /// Réécrit les pins des stockages à chaque tick, pour la même raison.
+    #[serde(skip)]
+    no_pin_cache: bool,
 }
 
 impl Factory {
@@ -494,7 +509,7 @@ impl Factory {
                     self.tunnels_dirty = true;
                 }
                 BuildingKind::Storage => {
-                    self.receivers.storages.insert(id, Storage::default());
+                    self.receivers.storages.insert(id, StorageState::default());
                 }
                 BuildingKind::Filter => {
                     self.receivers.filters.insert(id, Filter::default());
@@ -690,6 +705,12 @@ impl Factory {
         self.no_target_cache = true;
     }
 
+    /// Réécrit les pins des stockages à chaque tick : même usage que
+    /// [`Self::disable_dormancy`].
+    pub fn disable_pin_cache(&mut self) {
+        self.no_pin_cache = true;
+    }
+
     /// Nombre de chemins endormis.
     pub fn asleep_paths(&self) -> usize {
         self.paths.values().filter(|p| p.is_asleep()).count()
@@ -715,9 +736,9 @@ impl Factory {
     }
 
     /// `StorageSystem.update` : un item par tick vers le premier slot libre, puis les
-    /// pins (item stocké, plein).
+    /// pins (item stocké, plein) s'ils ont changé.
     fn update_storages(&mut self, ctx: &mut TickContext<'_>) {
-        for (id, storage) in self.receivers.storages.iter_mut() {
+        for (id, StorageState { storage, sent }) in self.receivers.storages.iter_mut() {
             if let Some(item) = storage.item
                 && storage.count > 0
                 && let Some(ejector) = self.ejectors.get_mut(id)
@@ -729,10 +750,14 @@ impl Factory {
                     storage.item = None;
                 }
             }
-            if let Some(building) = ctx.buildings.get(id) {
-                ctx.wiring.set_pin(id, building, 0, storage.item);
+            let pins = (storage.item, storage.is_full());
+            if (*sent != Some(pins) || self.no_pin_cache)
+                && let Some(building) = ctx.buildings.get(id)
+            {
+                ctx.wiring.set_pin(id, building, 0, pins.0);
                 ctx.wiring
-                    .set_pin(id, building, 1, Some(Item::Bool(storage.is_full())));
+                    .set_pin(id, building, 1, Some(Item::Bool(pins.1)));
+                *sent = Some(pins);
             }
         }
     }
@@ -887,7 +912,7 @@ impl Factory {
     }
 
     pub fn storage(&self, id: BuildingId) -> Option<&Storage> {
-        self.receivers.storages.get(id)
+        self.receivers.storages.get(id).map(|s| &s.storage)
     }
 
     /// Remplace le contenu d'un stockage (import d'une sauvegarde) ; `false` si `id`
@@ -895,7 +920,7 @@ impl Factory {
     pub fn set_storage(&mut self, id: BuildingId, storage: Storage) -> bool {
         match self.receivers.storages.get_mut(id) {
             Some(s) => {
-                *s = storage;
+                s.storage = storage;
                 true
             }
             None => false,
@@ -932,7 +957,7 @@ impl Factory {
             .receivers
             .storages
             .values()
-            .map(|s| s.count as usize)
+            .map(|s| s.storage.count as usize)
             .sum();
         let filters: usize = self
             .receivers
