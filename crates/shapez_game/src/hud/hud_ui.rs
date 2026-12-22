@@ -11,6 +11,7 @@ use shapez_sim::{hub_goals::Reward, upgrades::UpgradeKind};
 
 use crate::{
     AppState,
+    hud::click_through::ClickThrough,
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::notifications::{NotificationKind, Notify, notification_bg},
     hud::shop::OpenPanel,
@@ -211,6 +212,7 @@ fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
+            ClickThrough,
             Node {
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
@@ -401,6 +403,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
+            ClickThrough,
             Node {
                 position_type: PositionType::Absolute,
                 ..default()

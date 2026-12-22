@@ -1267,6 +1267,7 @@ fn spawn_toolbar(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         ToolbarText,
+        Pickable::IGNORE,
         ThemedText,
         Text::new(""),
         TextFont {

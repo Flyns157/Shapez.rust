@@ -23,6 +23,7 @@ use shapez_sim::{
 use crate::{
     AppState,
     audio::{PlaySfx, Sfx},
+    hud::click_through::ClickThrough,
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::hud_ui::HUD_TEXT,
     hud::notifications::{NotificationKind, Notify},
@@ -248,6 +249,7 @@ fn spawn_panels(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         PinnedPanel,
+        ClickThrough,
         Shown::default(),
         Node {
             position_type: PositionType::Absolute,

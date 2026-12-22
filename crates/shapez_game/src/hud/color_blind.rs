@@ -74,6 +74,7 @@ fn spawn_label(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         ColorLabel,
+        Pickable::IGNORE,
         ThemedText,
         Text::new(""),
         TextFont {

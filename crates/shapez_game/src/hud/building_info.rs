@@ -23,6 +23,7 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud::click_through::ClickThrough,
     hud::hud_scale::{ScaledFont, ScaledNode},
     i18n::{building_name, decimal, format_big_number, t, tf, variant_key},
     input::placement_ui::{PlacementState, toolbar_key},
@@ -424,7 +425,7 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
         .spawn((
             BuildingInfoPanel,
             DespawnOnExit(AppState::InGame),
-            Pickable::IGNORE,
+            ClickThrough,
             Node {
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Row,
