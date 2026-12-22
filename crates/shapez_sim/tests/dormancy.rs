@@ -5,7 +5,7 @@
 mod common;
 
 use common::Lcg;
-use shapez_core::{Color, Item, ShapeDef, TilePos};
+use shapez_core::{Color, Item, Rotation, ShapeDef, TilePos};
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer, Variant},
@@ -116,5 +116,74 @@ fn dormant_paths_change_nothing() {
             );
         }
         assert!(slept > 0, "graine {seed} : aucun chemin ne s'est endormi");
+    }
+}
+
+/// Trois convoyeurs vers une rotation sans débouché, nourris jusqu'à refouler.
+fn blocked_rotater() -> (SimWorld, Item) {
+    let mut world = SimWorld::new_game(0);
+    let shape = Item::Shape(
+        world
+            .registry
+            .intern(ShapeDef::from_short_key("CuRuSuCu").expect("forme valide")),
+    );
+    for y in 3..=5 {
+        place(&mut world, BuildingKind::Belt, y);
+    }
+    place(&mut world, BuildingKind::Rotater, 2);
+    for _ in 0..1000 {
+        world.inject_item(TilePos::new(10, 5), shape);
+        world.tick();
+    }
+    (world, shape)
+}
+
+fn place(world: &mut SimWorld, kind: BuildingKind, y: i32) {
+    let placement = Placement::new(kind, TilePos::new(10, y), Rotation::R0);
+    world
+        .apply(SimCommand::Place(placement))
+        .expect("place libre");
+}
+
+/// Un chemin dort devant une machine pleine, et repart quand elle libère ses entrées.
+#[test]
+fn full_machine_wakes_its_path_when_it_starts_again() {
+    let (mut world, _) = blocked_rotater();
+    assert_eq!(world.factory.asleep_paths(), 1);
+    let items = world.factory.item_count();
+    // Un débouché, puis une poubelle : la file entière doit s'écouler.
+    place(&mut world, BuildingKind::Belt, 1);
+    place(&mut world, BuildingKind::Trash, 0);
+    for _ in 0..3000 {
+        world.tick();
+    }
+    assert!(items > 5, "{items} items");
+    assert_eq!(world.factory.item_count(), 0);
+}
+
+/// Vider une machine à la main libère aussi ses entrées.
+#[test]
+fn clearing_a_full_machine_wakes_its_path() {
+    let (mut world, _) = blocked_rotater();
+    let machine = world.buildings.at(TilePos::new(10, 2)).expect("rotation");
+    world.clear_items(&[machine]);
+    assert_eq!(world.factory.asleep_paths(), 0);
+}
+
+/// Le temps restant d'une charge est tenu hors de la file pendant le traitement : une
+/// sauvegarde prise à n'importe quel tick doit pourtant le contenir.
+#[test]
+fn reloading_during_a_charge_changes_nothing() {
+    let (mut world, shape) = blocked_rotater();
+    place(&mut world, BuildingKind::Belt, 1);
+    place(&mut world, BuildingKind::Trash, 0);
+    let mut reloaded = world.clone();
+    for tick in 0..400 {
+        for w in [&mut world, &mut reloaded] {
+            w.inject_item(TilePos::new(10, 5), shape);
+            w.tick();
+        }
+        reloaded = serde_json::from_str(&snapshot(&reloaded)).expect("monde relisible");
+        assert_eq!(snapshot(&world), snapshot(&reloaded), "tick {tick}");
     }
 }

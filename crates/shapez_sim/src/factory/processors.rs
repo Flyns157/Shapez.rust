@@ -3,8 +3,10 @@
 use std::collections::VecDeque;
 
 use shapez_core::{Item, ShapeRegistry};
+use slotmap::SlotMap;
 
 use crate::{
+    belt_path::{BeltPath, BeltPathId},
     building::{Building, BuildingKind, Variant},
     placement::{BuildingId, SimEvent},
     units::{ProcessorKind, TICK},
@@ -118,6 +120,10 @@ pub struct Processor {
     pub(super) bonus_time: i64,
     pub(super) queued: Vec<OutItem>,
     pub(super) next_output_slot: usize,
+    /// Chemins endormis devant une entrée pleine, à réveiller quand elle se libère. Comme
+    /// le sommeil des chemins, ce n'est pas sauvegardé : au chargement, tous sont éveillés.
+    #[serde(skip)]
+    waiting_paths: Vec<BeltPathId>,
     /// Mesure d'affichage, non sauvegardée : elle repart de zéro au chargement.
     #[serde(skip)]
     pub(super) utilization: Utilization,
@@ -134,6 +140,7 @@ impl Processor {
             bonus_time: 0,
             queued: Vec::new(),
             next_output_slot: 0,
+            waiting_paths: Vec::new(),
             utilization: Utilization::default(),
         }
     }
@@ -148,6 +155,29 @@ impl Processor {
         self.kind != ProcessorKind::PainterQuad
             || slot == 0
             || is_truthy(wiring.input_value(id, slot - 1))
+    }
+
+    /// Seule la libération d'une entrée peut faire accepter un item refusé. Faux pour le
+    /// peintre quadruple, qui refuse aussi les couleurs dont le signal est éteint.
+    pub(super) fn refuses_until_inputs_clear(&self) -> bool {
+        self.kind != ProcessorKind::PainterQuad
+    }
+
+    /// Endort `path` devant cette machine : voir [`Self::wake_waiting_paths`].
+    pub(super) fn add_waiting_path(&mut self, path: BeltPathId) {
+        if !self.waiting_paths.contains(&path) {
+            self.waiting_paths.push(path);
+        }
+    }
+
+    /// Les entrées viennent d'être vidées : réveille les chemins qui attendaient. Un chemin
+    /// modifié ou supprimé entre-temps est réveillé pour rien, ou ignoré.
+    pub(super) fn wake_waiting_paths(&mut self, paths: &mut SlotMap<BeltPathId, BeltPath>) {
+        for id in self.waiting_paths.drain(..) {
+            if let Some(path) = paths.get_mut(id) {
+                path.wake();
+            }
+        }
     }
 
     /// `tryTakeItem`.
@@ -380,6 +410,7 @@ impl Factory {
                 }
                 let slots = self.ejectors.get(id).map_or(0, |e| e.slots.len());
                 start_new_charge(p, slots, ctx);
+                p.wake_waiting_paths(&mut self.paths);
             }
             if p.queued.is_empty() {
                 continue;

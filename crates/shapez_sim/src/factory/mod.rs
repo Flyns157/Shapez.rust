@@ -545,6 +545,7 @@ impl Factory {
             p.bonus_time = 0;
             p.queued.clear();
             p.next_output_slot = 0;
+            p.wake_waiting_paths(&mut self.paths);
         }
         if let Some(m) = self.miners.get_mut(id) {
             m.chain_buffer.clear();

@@ -154,6 +154,25 @@ fn belt_reader_reports_the_last_item_and_recent_traffic() {
     assert_eq!(world.wiring.pin_value(reader, 1), Some(GREEN));
 }
 
+/// Une couleur refusée faute de signal doit repartir dès que le signal arrive, sans que le
+/// peintre ait rien traité entre-temps.
+#[test]
+fn quad_painter_takes_a_waiting_color_once_its_signal_comes() {
+    let mut world = SimWorld::new(0);
+    place(
+        &mut world,
+        at(BuildingKind::Painter, 0, 0, Rotation::R0).with_variant(Variant::Quad),
+    );
+    place(&mut world, at(BuildingKind::Belt, 0, 1, Rotation::R0));
+    signal(&mut world, 0, 1, Rotation::R0, Some(Item::Bool(false)));
+    world.inject_item(TilePos::new(0, 1), RED);
+    world.advance(5 * TICKS_PER_SECOND);
+    assert_eq!(items_on(&world, 0, 1), [RED], "quart désactivé");
+    set_signal(&mut world, 0, 1, Some(Item::Bool(true)));
+    world.advance(TICKS_PER_SECOND);
+    assert!(items_on(&world, 0, 1).is_empty(), "quart activé");
+}
+
 #[test]
 fn quad_painter_only_paints_quarters_with_a_true_signal() {
     let mut world = SimWorld::new(0);

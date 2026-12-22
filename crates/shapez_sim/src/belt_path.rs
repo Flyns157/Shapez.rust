@@ -140,7 +140,8 @@ impl BeltPath {
         self.asleep.0 = !changed;
     }
 
-    fn wake(&mut self) {
+    /// L'accepteur s'est libéré : le chemin repart au prochain tick.
+    pub(crate) fn wake(&mut self) {
         self.asleep.0 = false;
     }
 

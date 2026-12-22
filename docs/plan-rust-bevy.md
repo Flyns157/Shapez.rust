@@ -225,7 +225,8 @@ retenue tient en trois points.
    - Une arène par type d'objet : `SlotMap<BuildingId, Building>`, `SlotMap<PathId, BeltPath>`
      et, à l'intérieur de chaque `BeltPath`, des tableaux denses `Vec<Item>` et `Vec<u32>`
      (SoA, §5.4). Les stores de composants (éjecteurs, accepteurs, processeurs…) sont des
-     `Vec<T>` indexés par un `u32`, ou des `SecondaryMap<BuildingId, T>`.
+     tables compactes indexées par `BuildingId` (`factory/table.rs`) : les machines se
+     suivent en mémoire, sans case vide pour les convoyeurs, dans l'ordre des slots.
    - Toutes les références croisées deviennent des **index** (`BuildingId`, `PathId`,
      `SlotRef { building, slot: u8 }`). La génération embarquée dans l'index détecte les
      références périmées : un cache d'éjecteur qui pointe vers un chemin supprimé est
@@ -415,7 +416,8 @@ Améliorations prévues en Rust, dans cet ordre et chacune mesurée :
 
 1. **Layout SoA** : `distances: Vec<u32>`, `items: Vec<Item>` (items `Copy` sur 8 octets).
 2. **Chemins dormants** : un chemin plein et bloqué, ou vide sans entrée, n'est plus mis
-   à jour. Il est réveillé par un événement (l'accepteur se libère, un item arrive).
+   à jour. Il est réveillé par un événement (l'accepteur se libère, un item arrive). Une
+   machine pleine réveille les chemins qui l'attendent quand elle vide ses entrées.
    C'est le gain principal sur les grosses usines, où la majorité des convoyeurs sont
    saturés.
 3. **Parallélisme en deux phases** (`rayon`) : (a) chaque chemin avance ses items en
