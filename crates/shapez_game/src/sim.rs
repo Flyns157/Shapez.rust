@@ -53,6 +53,26 @@ impl TickBudget {
     }
 }
 
+/// Pas fixes déjà exécutés pendant l'image en cours, pour plafonner le rattrapage : si
+/// l'ordinateur ne suit plus, le jeu ralentit au lieu d'accumuler des ticks et de se figer
+/// (`internalAddDeltaToBudget` de `game/time/game_time.js`).
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct StepsThisFrame(u32);
+
+impl StepsThisFrame {
+    /// Compte un pas ; faux si l'image a déjà eu les siens.
+    fn try_step(&mut self, rate: u32) -> bool {
+        self.0 += 1;
+        self.0 <= max_steps_per_frame(rate)
+    }
+}
+
+/// Nombre maximal de pas fixes par image à `rate` Hz : trois ticks à 60 Hz (multipliés par
+/// la vitesse de jeu, qui multiplie les ticks de chaque pas), et jamais moins de trois pas.
+fn max_steps_per_frame(rate: u32) -> u32 {
+    (3 * rate / TICKS_PER_SECOND).max(3)
+}
+
 /// Retard du rendu sur la simulation, en ticks entiers : le plus grand
 /// [`TickBudget::pending`] possible, arrondi au-dessus. Le rendu montre le monde à
 /// `tick - retard + pending`, toujours entre deux états déjà calculés.
@@ -147,6 +167,7 @@ impl Plugin for SimPlugin {
             .init_resource::<GameSpeed>()
             .init_resource::<TickBudget>()
             .init_resource::<TickDuration>()
+            .init_resource::<StepsThisFrame>()
             .init_resource::<NextGame>()
             .add_systems(
                 OnEnter(AppState::InGame),
@@ -170,6 +191,9 @@ impl Plugin for SimPlugin {
                     .run_if(crate::state::no_overlay),
             )
             .init_resource::<DisplayTick>()
+            .add_systems(PreUpdate, |mut steps: ResMut<StepsThisFrame>| {
+                *steps = StepsThisFrame::default();
+            })
             .add_systems(Update, apply_refresh_rate)
             .add_systems(
                 Update,
@@ -290,8 +314,12 @@ fn step_sim(
     settings: Option<Res<Settings>>,
     mut budget: ResMut<TickBudget>,
     mut duration: ResMut<TickDuration>,
+    mut steps: ResMut<StepsThisFrame>,
 ) {
     let rate = fixed_hz(settings.map(|s| s.refresh_rate).unwrap_or_default());
+    if !steps.try_step(rate) {
+        return;
+    }
     let ticks = budget.step(rate, speed.0);
     if ticks > 0 {
         let start = web_time::Instant::now();
@@ -334,6 +362,26 @@ mod tests {
         app.world_mut().run_schedule(FixedUpdate);
         let after = app.world().resource::<Sim>().tick_count();
         assert_eq!(after - before, 4);
+    }
+
+    #[test]
+    fn slow_frames_catch_up_three_ticks_at_most() {
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+        for (speed, frame_ms, expected) in [(1, 200, 3), (2, 200, 6), (1, 34, 2)] {
+            let mut app = app_in_game(speed);
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                frame_ms,
+            )));
+            // Deux images : le plafond repart de zéro à chacune.
+            app.update();
+            let before = app.world().resource::<Sim>().tick_count();
+            app.update();
+            let after = app.world().resource::<Sim>().tick_count();
+            assert_eq!(after - before, expected, "×{speed}, image de {frame_ms} ms");
+        }
+        assert_eq!(max_steps_per_frame(30), 3);
+        assert_eq!(max_steps_per_frame(120), 6);
     }
 
     #[test]

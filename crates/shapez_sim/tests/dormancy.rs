@@ -2,7 +2,10 @@
 //! l'autre sans, restent identiques tick après tick sous une suite pseudo-aléatoire de
 //! constructions, suppressions, injections d'items et achats d'améliorations.
 
-use shapez_core::{Color, Item, Rotation, ShapeDef, TilePos};
+mod common;
+
+use common::Lcg;
+use shapez_core::{Color, Item, ShapeDef, TilePos};
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer, Variant},
@@ -10,29 +13,8 @@ use shapez_sim::{
     upgrades::UpgradeKind,
 };
 
-/// Générateur congruentiel : la suite d'opérations est la même à chaque exécution.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> u32 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as u32
-    }
-
-    fn below(&mut self, n: u32) -> u32 {
-        self.next() % n
-    }
-
-    fn tile(&mut self) -> TilePos {
-        TilePos::new(self.below(10) as i32 + 4, self.below(10) as i32 - 5)
-    }
-
-    fn rotation(&mut self) -> Rotation {
-        [Rotation::R0, Rotation::R90, Rotation::R180, Rotation::R270][self.below(4) as usize]
-    }
+fn random_tile(rng: &mut Lcg) -> TilePos {
+    TilePos::new(rng.below(10) as i32 + 4, rng.below(10) as i32 - 5)
 }
 
 const UPGRADE_SHAPES: [&str; 10] = [
@@ -69,7 +51,7 @@ fn random_op(rng: &mut Lcg, world: &SimWorld) -> Option<SimCommand> {
     match rng.below(100) {
         0..=59 => {
             let kind = KINDS[rng.below(KINDS.len() as u32) as usize];
-            let tile = rng.tile();
+            let tile = random_tile(rng);
             let rot = rng.rotation();
             let mut p = Placement::new(kind, tile, rot).with_variant(Variant::Default);
             if kind == BuildingKind::Belt {
@@ -78,7 +60,7 @@ fn random_op(rng: &mut Lcg, world: &SimWorld) -> Option<SimCommand> {
             Some(SimCommand::Place(p))
         }
         60..=84 => Some(SimCommand::Remove {
-            tile: rng.tile(),
+            tile: random_tile(rng),
             layer: Layer::Regular,
         }),
         85..=86 => Some(SimCommand::UnlockUpgrade(UpgradeKind::Belt)),
@@ -116,7 +98,7 @@ fn dormant_paths_change_nothing() {
                 assert_eq!(a.is_ok(), b.is_ok(), "graine {seed}, tick {tick} : {op:?}");
             }
             {
-                let tile = rng.tile();
+                let tile = random_tile(&mut rng);
                 let item =
                     Item::Color([Color::Red, Color::Green, Color::Blue][rng.below(3) as usize]);
                 assert_eq!(

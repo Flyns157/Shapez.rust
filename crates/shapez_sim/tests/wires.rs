@@ -114,6 +114,38 @@ fn two_senders_with_different_values_conflict() {
     );
 }
 
+/// Un conflit apparu sur l'entrée d'une porte efface sa sortie, et sa résolution la rend.
+#[test]
+fn gate_stops_emitting_while_its_input_is_in_conflict() {
+    let mut world = lever_not_circuit();
+    let tile = TilePos::new(1, 1);
+    let signal = |on| Some(Item::Bool(on));
+    let emitter = Placement::new(BuildingKind::ConstantSignal, tile, Rotation::R270);
+    place(&mut world, emitter.with_config(signal(false)));
+    let mut set_emitter = |on| {
+        world
+            .apply(SimCommand::Configure {
+                tile,
+                layer: Layer::Wires,
+                config: signal(on),
+            })
+            .unwrap();
+        // Un tick pour la porte, un pour le réseau qui suit.
+        world.advance(2);
+        (wire_at(&world, 0, 1), wire_at(&world, 0, -1))
+    };
+    let agree = (
+        WireState::Value(signal(false)),
+        WireState::Value(signal(true)),
+    );
+    assert_eq!(set_emitter(false), agree);
+    assert_eq!(
+        set_emitter(true),
+        (WireState::Conflict, WireState::Value(None))
+    );
+    assert_eq!(set_emitter(false), agree);
+}
+
 #[test]
 fn wires_take_their_shape_from_neighbours() {
     let mut world = SimWorld::new(0);

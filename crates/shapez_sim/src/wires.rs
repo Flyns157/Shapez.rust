@@ -110,9 +110,55 @@ pub struct Wiring {
     hubs: Vec<BuildingId>,
     /// Portes, transistors, analyseurs, comparateurs et processeurs virtuels.
     #[serde(skip)]
-    gates: Vec<BuildingId>,
+    gates: Vec<Gate>,
+    /// Recalcule toutes les portes à chaque tick, pour vérifier que le cache de leurs
+    /// entrées ne change rien.
+    #[serde(skip)]
+    no_gate_cache: bool,
     #[serde(skip, default = "yes")]
     dirty: bool,
+}
+
+/// Nombre maximal de pins d'entrée, et de sortie, d'une porte.
+const GATE_PINS: usize = 2;
+
+/// Entrées lues par une porte : une valeur par pin récepteur, ou un conflit sur l'un
+/// des réseaux.
+type GateInputs = Result<[Option<Item>; GATE_PINS], Conflict>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Conflict;
+
+/// Porte et son branchement, valables jusqu'au prochain recalcul des réseaux.
+#[derive(Debug, Clone)]
+struct Gate {
+    id: BuildingId,
+    kind: BuildingKind,
+    variant: Variant,
+    /// Réseau de chaque pin récepteur, dans l'ordre des pins.
+    inputs: Vec<Option<NetworkId>>,
+    /// Indices des pins émetteurs.
+    outputs: Vec<usize>,
+    /// Entrées du dernier calcul : la sortie ne dépend que d'elles, donc tant qu'elles
+    /// ne changent pas les pins émetteurs sont déjà à jour.
+    last: Option<GateInputs>,
+}
+
+impl Gate {
+    fn read_inputs(&self, networks: &[Network]) -> GateInputs {
+        let mut values = [None; GATE_PINS];
+        for (value, network) in values.iter_mut().zip(&self.inputs) {
+            let Some(n) = network else {
+                continue;
+            };
+            let network = &networks[*n as usize];
+            if network.conflict {
+                return Err(Conflict);
+            }
+            *value = network.value;
+        }
+        Ok(values)
+    }
 }
 
 fn yes() -> bool {
@@ -130,6 +176,7 @@ impl Default for Wiring {
             emitters: Vec::new(),
             hubs: Vec::new(),
             gates: Vec::new(),
+            no_gate_cache: false,
             dirty: true,
         }
     }
@@ -334,49 +381,33 @@ impl Wiring {
         }
 
         // `LogicGateSystem.update`.
-        for i in 0..self.gates.len() {
-            let id = self.gates[i];
-            let Some(building) = buildings.get(id) else {
+        for gate in &mut self.gates {
+            let inputs = gate.read_inputs(&self.networks);
+            if gate.last == Some(inputs) && !self.no_gate_cache {
+                continue;
+            }
+            gate.last = Some(inputs);
+            // En cas de conflit, la porte n'émet rien.
+            let results = inputs.map_or([None; GATE_PINS], |values| {
+                compute_gate(
+                    gate.kind,
+                    gate.variant,
+                    &values[..gate.inputs.len()],
+                    registry,
+                )
+            });
+            let Some(pins) = self.pins.get_mut(gate.id) else {
                 continue;
             };
-            let pins = building.world_pins();
-            let mut inputs = Vec::with_capacity(pins.len());
-            let mut conflict = false;
-            for (k, pin) in pins.iter().enumerate() {
-                if pin.kind != PinKind::Acceptor {
-                    continue;
-                }
-                match self.pin_networks.get(id).and_then(|n| n[k]) {
-                    Some(n) => {
-                        let network = &self.networks[n as usize];
-                        if network.conflict {
-                            conflict = true;
-                            break;
-                        }
-                        inputs.push(network.value);
-                    }
-                    None => inputs.push(None),
-                }
-            }
-            let out = self.pins_mut(id, building);
-            if conflict {
-                for (slot, pin) in out.iter_mut().zip(&pins) {
-                    if pin.kind == PinKind::Ejector {
-                        *slot = None;
-                    }
-                }
-                continue;
-            }
-            let results = compute_gate(building.kind, building.variant, &inputs, registry);
-            // Les résultats vont aux pins émetteurs, dans l'ordre.
-            let ejectors = out
-                .iter_mut()
-                .zip(&pins)
-                .filter(|(_, pin)| pin.kind == PinKind::Ejector);
-            for ((slot, _), value) in ejectors.zip(results) {
-                *slot = value;
+            for (&pin, value) in gate.outputs.iter().zip(results) {
+                pins[pin] = value;
             }
         }
+    }
+
+    /// Recalcule toutes les portes à chaque tick (voir [`crate::SimWorld::disable_shortcuts`]).
+    pub fn disable_gate_cache(&mut self) {
+        self.no_gate_cache = true;
     }
 
     /// Pins d'un bâtiment, créés au besoin (monde chargé d'une sauvegarde sans eux).
@@ -405,7 +436,7 @@ impl Wiring {
         self.emitters = of_kind(&[BuildingKind::ConstantSignal]);
         self.emitters.extend(of_kind(&[BuildingKind::Lever]));
         self.hubs = of_kind(&[BuildingKind::Hub]);
-        self.gates = of_kind(&[
+        let gates = of_kind(&[
             BuildingKind::LogicGate,
             BuildingKind::Transistor,
             BuildingKind::Analyzer,
@@ -425,6 +456,31 @@ impl Wiring {
                 }
             }
         }
+        self.gates = gates
+            .into_iter()
+            .filter_map(|id| Some(self.connect_gate(id, buildings.get(id)?)))
+            .collect();
+    }
+
+    /// Branchement d'une porte sur les réseaux qui viennent d'être calculés.
+    fn connect_gate(&mut self, id: BuildingId, building: &Building) -> Gate {
+        self.pins_mut(id, building);
+        let mut gate = Gate {
+            id,
+            kind: building.kind,
+            variant: building.variant,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            last: None,
+        };
+        for (k, pin) in building.world_pins().iter().enumerate() {
+            match pin.kind {
+                PinKind::Acceptor => gate.inputs.push(self.pin_networks[id][k]),
+                PinKind::Ejector => gate.outputs.push(k),
+            }
+        }
+        debug_assert!(gate.inputs.len() <= GATE_PINS && gate.outputs.len() <= GATE_PINS);
+        gate
     }
 
     /// `findNetworkForEjector` : parcours en profondeur depuis un pin émetteur.

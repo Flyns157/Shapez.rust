@@ -336,6 +336,27 @@ pub enum ItemKey {
     },
 }
 
+/// Éjecteurs dont la cible est à recalculer, comme le `StaleAreaDetector` du JS.
+#[derive(Debug, Clone)]
+enum StaleEjectors {
+    /// Tous : après un chargement (`recomputeCacheFull`).
+    All,
+    /// Ceux qui touchent ces rectangles de tuiles (coins compris).
+    Areas(Vec<(TilePos, TilePos)>),
+}
+
+impl Default for StaleEjectors {
+    fn default() -> Self {
+        Self::Areas(Vec::new())
+    }
+}
+
+impl StaleEjectors {
+    fn all() -> Self {
+        Self::All
+    }
+}
+
 /// État logistique de tous les bâtiments.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Factory {
@@ -348,12 +369,18 @@ pub struct Factory {
     miners: SecondaryMap<BuildingId, Miner>,
     #[serde(default)]
     readers: SecondaryMap<BuildingId, Reader>,
+    /// Il y a des cibles à recalculer : lesquelles, voir `stale_ejectors`.
     ejectors_dirty: bool,
+    #[serde(skip, default = "StaleEjectors::all")]
+    stale_ejectors: StaleEjectors,
     tunnels_dirty: bool,
     miners_dirty: bool,
     /// Désactive les chemins dormants, pour vérifier qu'ils ne changent rien.
     #[serde(skip)]
     no_dormancy: bool,
+    /// Recalcule toutes les cibles à chaque tick, pour la même raison.
+    #[serde(skip)]
+    no_target_cache: bool,
 }
 
 impl Factory {
@@ -428,7 +455,7 @@ impl Factory {
                 _ => {}
             }
         }
-        self.ejectors_dirty = true;
+        self.mark_ejectors_stale(&b);
     }
 
     /// Un bâtiment vient d'être retiré de la carte (`entityDestroyed`).
@@ -447,7 +474,7 @@ impl Factory {
         if self.receivers.tunnels.remove(id).is_some() {
             self.tunnels_dirty = true;
         }
-        self.ejectors_dirty = true;
+        self.mark_ejectors_stale(building);
     }
 
     /// Vide les items d'un bâtiment (`Component.clear` de chaque composant, touche B) :
@@ -523,16 +550,54 @@ impl Factory {
             self.path_changed(p, buildings);
         }
         self.add_belt_to_paths(id, buildings);
-        self.ejectors_dirty = true;
+        if let Some(belt) = buildings.get(id) {
+            self.mark_ejectors_stale(belt);
+        }
     }
 
     // ------------------------------------------------------------------
     // Caches de voisinage
     // ------------------------------------------------------------------
 
-    /// `ItemEjectorSystem.recomputeSingleEntityCache` pour tous les éjecteurs.
+    /// Ce bâtiment vient de changer : ses éjecteurs et ceux d'à côté sont à recalculer
+    /// (`recomputeOnComponentsChanged`, avec une tuile de marge).
+    fn mark_ejectors_stale(&mut self, building: &Building) {
+        self.ejectors_dirty = true;
+        if let StaleEjectors::Areas(areas) = &mut self.stale_ejectors {
+            let (min, (w, h)) = building.bounds();
+            areas.push((
+                TilePos::new(min.x - 1, min.y - 1),
+                TilePos::new(min.x + w, min.y + h),
+            ));
+        }
+    }
+
+    /// Recalcule les cibles des éjecteurs signalés par [`Self::mark_ejectors_stale`], ou
+    /// de tous après un chargement.
     fn recompute_ejector_targets(&mut self, buildings: &Buildings) {
-        for (_, ejector) in self.ejectors.iter_mut() {
+        let mut ids: Vec<BuildingId> = match std::mem::take(&mut self.stale_ejectors) {
+            StaleEjectors::Areas(areas) if !self.no_target_cache => areas
+                .into_iter()
+                .flat_map(|(min, max)| {
+                    (min.x..=max.x)
+                        .flat_map(move |x| (min.y..=max.y).map(move |y| TilePos::new(x, y)))
+                })
+                .filter_map(|tile| buildings.at(tile))
+                .collect(),
+            _ => self.ejectors.keys().collect(),
+        };
+        ids.sort_unstable();
+        ids.dedup();
+        self.recompute_targets_of(&ids, buildings);
+    }
+
+    /// `ItemEjectorSystem.recomputeSingleEntityCache` pour ces bâtiments ; ceux qui
+    /// n'éjectent rien sont ignorés.
+    fn recompute_targets_of(&mut self, ids: &[BuildingId], buildings: &Buildings) {
+        for &id in ids {
+            let Some(ejector) = self.ejectors.get_mut(id) else {
+                continue;
+            };
             for slot in &mut ejector.slots {
                 slot.target = EjectTarget::None;
                 let tile = slot.pos.step(slot.to);
@@ -572,6 +637,12 @@ impl Factory {
         self.no_dormancy = true;
     }
 
+    /// Recalcule toutes les cibles des éjecteurs à chaque tick : même usage que
+    /// [`Self::disable_dormancy`].
+    pub fn disable_target_cache(&mut self) {
+        self.no_target_cache = true;
+    }
+
     /// Nombre de chemins endormis.
     pub fn asleep_paths(&self) -> usize {
         self.paths.values().filter(|p| p.is_asleep()).count()
@@ -579,7 +650,7 @@ impl Factory {
 
     /// Exécute un tick de logistique, dans l'ordre des systèmes du JS.
     pub fn tick(&mut self, ctx: &mut TickContext<'_>) {
-        if std::mem::take(&mut self.ejectors_dirty) {
+        if std::mem::take(&mut self.ejectors_dirty) || self.no_target_cache {
             self.recompute_ejector_targets(ctx.buildings);
         }
         self.update_belts(ctx);
