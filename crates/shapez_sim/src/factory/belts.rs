@@ -327,13 +327,13 @@ impl Factory {
 
     pub(super) fn update_tunnels(&mut self, ctx: &mut TickContext<'_>) {
         let reset = std::mem::take(&mut self.tunnels_dirty);
-        let ids: Vec<BuildingId> = self.receivers.tunnels.keys().collect();
         if reset {
-            for &id in &ids {
-                self.receivers.tunnels[id].link = None;
+            for (_, tunnel) in self.receivers.tunnels.iter_mut() {
+                tunnel.link = None;
             }
         }
-        for id in ids {
+        for place in 0..self.receivers.tunnels.len() {
+            let id = self.receivers.tunnels.key_at(place);
             if self.receivers.tunnels[id].sender {
                 let link = match self.receivers.tunnels[id].link {
                     Some(link) => link,

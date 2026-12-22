@@ -3,8 +3,8 @@
 //! `itemEjector`, `miner`, `undergroundBelt`, `storage`, `itemProcessor`, `filter` et
 //! `beltReader` du JS).
 //!
-//! Chaque type de composant vit dans sa propre table indexée par [`BuildingId`]
-//! (plan, §3.3). Les systèmes tournent dans l'ordre du `GameSystemManager` du JS :
+//! Chaque type de composant vit dans sa propre table compacte indexée par
+//! [`BuildingId`] (plan, §3.3, et `table`). Les systèmes tournent dans l'ordre du `GameSystemManager` du JS :
 //! convoyeurs → tunnels → extracteurs → stockages → processeurs → filtres → éjecteurs.
 //! Les lecteurs de convoyeur publient leurs valeurs après la couche wires
 //! ([`Factory::update_readers`]).
@@ -16,6 +16,7 @@
 mod belts;
 mod miners;
 mod processors;
+mod table;
 
 use std::collections::VecDeque;
 
@@ -34,6 +35,7 @@ use crate::{
 
 use self::{
     belts::belt_accepting, belts::push_path_items, miners::ChainCache, processors::processor_for,
+    table::BuildingTable,
 };
 pub use self::{miners::Miner, processors::Processor};
 
@@ -235,15 +237,22 @@ impl Reader {
 /// Bâtiments qui reçoivent des items depuis un convoyeur ou un éjecteur.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Receivers {
-    processors: SecondaryMap<BuildingId, Processor>,
-    tunnels: SecondaryMap<BuildingId, Tunnel>,
+    processors: BuildingTable<Processor>,
+    tunnels: BuildingTable<Tunnel>,
     #[serde(default)]
-    storages: SecondaryMap<BuildingId, Storage>,
+    storages: BuildingTable<Storage>,
     #[serde(default)]
-    filters: SecondaryMap<BuildingId, Filter>,
+    filters: BuildingTable<Filter>,
 }
 
 impl Receivers {
+    fn sort(&mut self) {
+        self.processors.sort();
+        self.tunnels.sort();
+        self.storages.sort();
+        self.filters.sort();
+    }
+
     fn accepts_items(&self, id: BuildingId) -> bool {
         self.processors.contains_key(id)
             || self.tunnels.contains_key(id)
@@ -364,11 +373,11 @@ pub struct Factory {
     /// Ordre de mise à jour des chemins (`BeltSystem.beltPaths`).
     path_order: Vec<BeltPathId>,
     belt_path: SecondaryMap<BuildingId, BeltPathId>,
-    ejectors: SecondaryMap<BuildingId, Ejector>,
+    ejectors: BuildingTable<Ejector>,
     receivers: Receivers,
-    miners: SecondaryMap<BuildingId, Miner>,
+    miners: BuildingTable<Miner>,
     #[serde(default)]
-    readers: SecondaryMap<BuildingId, Reader>,
+    readers: BuildingTable<Reader>,
     /// Il y a des cibles à recalculer : lesquelles, voir `stale_ejectors`.
     ejectors_dirty: bool,
     #[serde(skip, default = "StaleEjectors::all")]
@@ -650,6 +659,11 @@ impl Factory {
 
     /// Exécute un tick de logistique, dans l'ordre des systèmes du JS.
     pub fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        // L'ordre des bâtiments compte : les tables le retrouvent après une modification.
+        self.ejectors.sort();
+        self.receivers.sort();
+        self.miners.sort();
+        self.readers.sort();
         if std::mem::take(&mut self.ejectors_dirty) || self.no_target_cache {
             self.recompute_ejector_targets(ctx.buildings);
         }
@@ -904,7 +918,7 @@ impl Factory {
         for (id, path) in &self.paths {
             push_path_items(id, path, buildings, None, &mut out);
         }
-        for (id, ejector) in &self.ejectors {
+        for (id, ejector) in self.ejectors.iter() {
             self.push_ejector_items(id, ejector, &mut out);
         }
         out

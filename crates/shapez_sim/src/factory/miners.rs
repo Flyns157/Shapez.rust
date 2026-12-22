@@ -38,8 +38,8 @@ impl Factory {
     pub(super) fn update_miners(&mut self, ctx: &mut TickContext<'_>) {
         let reset = std::mem::take(&mut self.miners_dirty);
         let duration = ctx.upgrades.miner_duration();
-        let ids: Vec<BuildingId> = self.miners.keys().collect();
-        for id in ids {
+        for place in 0..self.miners.len() {
+            let id = self.miners.key_at(place);
             if reset {
                 self.miners[id].chain = ChainCache::Unknown;
             }
@@ -145,7 +145,8 @@ impl Factory {
     /// groupe rassemble tous ceux que ces liens relient. Un extracteur sans lien forme un
     /// groupe à lui seul. Groupes et membres sont rangés dans l'ordre des extracteurs.
     pub fn miner_groups(&self, buildings: &Buildings, map: &mut Map) -> Vec<Vec<BuildingId>> {
-        let ids: Vec<BuildingId> = self.miners.keys().collect();
+        let mut ids: Vec<BuildingId> = self.miners.keys().collect();
+        ids.sort_unstable();
         let mut parent: SecondaryMap<BuildingId, BuildingId> =
             ids.iter().map(|&id| (id, id)).collect();
         fn root(parent: &SecondaryMap<BuildingId, BuildingId>, mut id: BuildingId) -> BuildingId {
