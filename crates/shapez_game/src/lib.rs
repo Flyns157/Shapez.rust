@@ -99,6 +99,7 @@ impl Plugin for GamePlugin {
             render::screenshot::ScreenshotPlugin,
             input::keybindings::KeybindingsPlugin,
             screens::keybindings_ui::KeybindingsUiPlugin,
+            hud::click_through::ClickThroughPlugin,
             hud::toolbar_ui::ToolbarUiPlugin,
             hud::hud_scale::HudScalePlugin,
             hud::hud_ui::HudUiPlugin,

@@ -2,6 +2,8 @@
 //! style de `buildings_toolbar.scss`) : une rangée principale et, au-dessus, une rangée
 //! secondaire plus petite qui n'apparaît qu'une fois l'un de ses bâtiments débloqué.
 //! Un bâtiment verrouillé montre un cadenas pâle ; un clic sélectionne le bâtiment.
+//! Seules les cases débloquées captent la souris, comme dans le JS : ailleurs (côtés de
+//! la barre, fond des rangées, cadenas), elle agit sur la carte.
 
 use bevy::{
     picking::hover::Hovered,
@@ -15,6 +17,7 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud::click_through::ClickThrough,
     hud::hud_scale::{HudScale, ScaledNode},
     hud::wires_ui::ActiveLayer,
     input::camera::Zoom,
@@ -90,6 +93,8 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
+            // Couvre toute la largeur de l'écran pour centrer les rangées.
+            ClickThrough,
             Node {
                 position_type: PositionType::Absolute,
                 left: px(0),
@@ -126,6 +131,7 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
                                 Button,
                                 ActivateOnPress,
                                 Hovered::default(),
+                                slot_pickable(false),
                                 Node {
                                     justify_content: JustifyContent::Center,
                                     align_items: AlignItems::Center,
@@ -150,6 +156,16 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
 
 fn icon_path(kind: BuildingKind) -> String {
     format!("ui/building_icons/{}.png", kind.js_id())
+}
+
+/// Une case verrouillée laisse passer la souris : dans le JS, seul `.unlocked .icon` a
+/// `pointer-events: all`.
+fn slot_pickable(unlocked: bool) -> Pickable {
+    if unlocked {
+        Pickable::default()
+    } else {
+        Pickable::IGNORE
+    }
 }
 
 /// Un clic sur une case débloquée sélectionne son bâtiment (ou le désélectionne).
@@ -192,7 +208,13 @@ fn update_toolbar(
     scale: Res<HudScale>,
     mut rows: Query<(&ToolbarRow, &mut Node, &mut BackgroundColor), Without<ToolbarSlot>>,
     mut slots: Query<
-        (&ToolbarSlot, &Hovered, &mut Node, &mut BackgroundColor),
+        (
+            &ToolbarSlot,
+            &Hovered,
+            &mut Pickable,
+            &mut Node,
+            &mut BackgroundColor,
+        ),
         Without<ToolbarRow>,
     >,
     mut icons: Query<
@@ -218,8 +240,9 @@ fn update_toolbar(
         }
         background.set_if_neq(BackgroundColor(row_color));
     }
-    for (slot, hovered, mut node, mut background) in &mut slots {
+    for (slot, hovered, mut pickable, mut node, mut background) in &mut slots {
         let unlocked = is_unlocked(slot.kind, &sim.hub);
+        pickable.set_if_neq(slot_pickable(unlocked));
         let size = if slot.secondary { SECONDARY_SLOT } else { SLOT };
         let width = scale.px(if unlocked { size } else { LOCKED_WIDTH });
         if node.width != width {
@@ -275,5 +298,50 @@ fn update_toolbar(
         if image.color != tint {
             image.color = tint;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shapez_sim::hub_goals::Reward;
+
+    use super::*;
+    use crate::hud::click_through::ClickThroughPlugin;
+
+    /// Éléments de la barre qui captent la souris.
+    fn catching(app: &mut App) -> Vec<Option<BuildingKind>> {
+        app.world_mut()
+            .query_filtered::<(Option<&ToolbarSlot>, Option<&Pickable>), With<Node>>()
+            .iter(app.world())
+            .filter(|(_, pickable)| *pickable != Some(&Pickable::IGNORE))
+            .map(|(slot, _)| slot.map(|s| s.kind))
+            .collect()
+    }
+
+    #[test]
+    fn only_unlocked_slots_catch_the_mouse() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), ClickThroughPlugin))
+            .init_asset::<Image>()
+            .init_resource::<Sim>()
+            .init_resource::<PlacementState>()
+            .init_resource::<ActiveLayer>()
+            .init_resource::<Zoom>()
+            .init_resource::<Settings>()
+            .init_resource::<HudScale>()
+            .add_systems(Startup, spawn_toolbar)
+            .add_systems(Update, update_toolbar);
+        app.update();
+        let mut kinds = catching(&mut app);
+        kinds.sort_by_key(|k| *k != Some(BuildingKind::Belt));
+        assert_eq!(kinds, [Some(BuildingKind::Belt), Some(BuildingKind::Miner)]);
+
+        // Un bâtiment débloqué en cours de partie devient cliquable.
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .hub
+            .grant_reward(Reward::Balancer);
+        app.update();
+        assert!(catching(&mut app).contains(&Some(BuildingKind::Balancer)));
     }
 }

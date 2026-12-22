@@ -1,6 +1,7 @@
 //! Interface en partie : barres, panneaux, dialogues et notifications.
 
 pub(crate) mod building_info;
+pub(crate) mod click_through;
 pub(crate) mod color_blind;
 pub(crate) mod fps_counter;
 pub(crate) mod hud_scale;
