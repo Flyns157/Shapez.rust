@@ -13,7 +13,7 @@ use crate::{
     input::camera::{TILE_SIZE, tile_to_world},
     input::editing_ui::Editor,
     input::keybindings::{self, Action},
-    input::placement_ui::PlacementState,
+    input::placement_ui::{PlacementSet, PlacementState},
     persistence::settings::Settings,
     render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
@@ -38,7 +38,12 @@ impl Plugin for ShapeTooltipPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<TooltipPool>()
             .add_systems(OnExit(AppState::InGame), clear_pool)
-            .add_systems(Update, draw_tooltip.run_if(in_state(AppState::InGame)));
+            .add_systems(
+                Update,
+                draw_tooltip
+                    .after(PlacementSet)
+                    .run_if(in_state(AppState::InGame)),
+            );
     }
 }
 

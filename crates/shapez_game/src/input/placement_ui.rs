@@ -31,7 +31,7 @@ use crate::{
     i18n::{building_name, t},
     input::auto_tunnels::{self, Step},
     input::camera::{
-        CameraSet, MainCamera, RightDrag, TILE_SIZE, Zoom, tile_to_world, world_to_tile,
+        CameraSet, CameraView, MainCamera, RightDrag, TILE_SIZE, Zoom, tile_to_world, world_to_tile,
     },
     input::editing_ui::{EditingSet, Editor},
     input::keybindings::{self, Action, just_pressed, tk_with},
@@ -453,12 +453,11 @@ impl Plugin for PlacementUiPlugin {
 fn track_cursor(
     mut state: ResMut<PlacementState>,
     window: Single<&Window>,
-    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    camera: Single<&Transform, With<MainCamera>>,
+    zoom: Res<Zoom>,
 ) {
-    let (camera, global) = *camera;
-    state.cursor_world = window
-        .cursor_position()
-        .and_then(|c| camera.viewport_to_world_2d(global, c).ok());
+    let view = CameraView::new(&window, &camera, *zoom);
+    state.cursor_world = window.cursor_position().map(|c| view.screen_to_world(c));
     state.cursor_tile = state.cursor_world.map(|w| {
         let t = world_to_tile(w).floor();
         TilePos::new(t.x as i32, t.y as i32)
@@ -1064,8 +1063,6 @@ fn draw_direction_lock(
     state: Res<PlacementState>,
     sim: Res<Sim>,
     time: Res<Time<Real>>,
-    window: Single<&Window>,
-    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     zoom: Res<Zoom>,
     settings: Res<Settings>,
     assets: Res<LockAssets>,
@@ -1079,11 +1076,7 @@ fn draw_direction_lock(
         With<LockPart>,
     >,
 ) {
-    let mouse = window.cursor_position().and_then(|c| {
-        let (camera, global) = *camera;
-        camera.viewport_to_world_2d(global, c).ok()
-    });
-    let preview = match (mouse, state.selected) {
+    let preview = match (state.cursor_world, state.selected) {
         (Some(mouse), Some(kind))
             if !zoom.is_overview() && state.direction_lock_active(&input.keys) =>
         {

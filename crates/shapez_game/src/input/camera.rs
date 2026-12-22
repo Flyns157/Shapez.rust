@@ -162,6 +162,40 @@ pub fn world_to_tile(world: Vec2) -> Vec2 {
     Vec2::new(world.x / TILE_SIZE, -world.y / TILE_SIZE)
 }
 
+/// Ce que montre la caméra à l'image en cours, d'après son `Transform` et le [`Zoom`].
+///
+/// À utiliser dans `Update` à la place de `Camera::world_to_viewport` et de ses
+/// inverses : ils lisent le `GlobalTransform` et la projection, que Bevy ne recalcule que
+/// dans `PostUpdate`, donc ceux de l'image précédente.
+#[derive(Debug, Clone, Copy)]
+pub struct CameraView {
+    center: Vec2,
+    zoom: f32,
+    window: Vec2,
+}
+
+impl CameraView {
+    pub fn new(window: &Window, camera: &Transform, zoom: Zoom) -> Self {
+        Self {
+            center: camera.translation.truncate(),
+            zoom: zoom.0,
+            window: Vec2::new(window.width(), window.height()),
+        }
+    }
+
+    /// Position dans la fenêtre (pixels logiques, Y vers le bas) d'un point du monde.
+    pub fn world_to_screen(self, world: Vec2) -> Vec2 {
+        let from_center = (world - self.center) * self.zoom;
+        self.window / 2.0 + Vec2::new(from_center.x, -from_center.y)
+    }
+
+    /// Inverse de [`CameraView::world_to_screen`].
+    pub fn screen_to_world(self, screen: Vec2) -> Vec2 {
+        let from_center = (screen - self.window / 2.0) / self.zoom;
+        self.center + Vec2::new(from_center.x, -from_center.y)
+    }
+}
+
 /// La caméra de jeu, qui suit le joueur ; l'export de la base en a une autre.
 #[derive(Component, Debug, Default)]
 pub struct MainCamera;
@@ -458,7 +492,7 @@ fn wheel_zoom(
     mut target: ResMut<CameraTarget>,
     settings: Res<Settings>,
     window: Single<&Window>,
-    camera: Single<(&Camera, &GlobalTransform, &mut Transform), With<MainCamera>>,
+    mut camera: Single<&mut Transform, With<MainCamera>>,
 ) {
     // La molette sur une liste qui défile (balises…) la fait défiler sans zoomer.
     if scroll_areas.iter().any(Hovered::get) {
@@ -483,6 +517,7 @@ fn wheel_zoom(
     if new == old {
         return;
     }
+    let view = CameraView::new(&window, &camera, *zoom);
     zoom.0 = new;
 
     // Garde le point sous le curseur fixe à l'écran ; sans `zoomToCursor`, le zoom se
@@ -490,13 +525,11 @@ fn wheel_zoom(
     if !settings.zoom_to_cursor {
         return;
     }
-    let (camera, global, mut transform) = camera.into_inner();
-    if let Some(cursor) = window.cursor_position()
-        && let Ok(world) = camera.viewport_to_world_2d(global, cursor)
-    {
-        let center = transform.translation.truncate();
+    if let Some(cursor) = window.cursor_position() {
+        let world = view.screen_to_world(cursor);
+        let center = camera.translation.truncate();
         let new_center = world + (center - world) * (old / new);
-        transform.translation = new_center.extend(transform.translation.z);
+        camera.translation = new_center.extend(camera.translation.z);
         target.center = None;
     }
 }
@@ -584,6 +617,21 @@ mod tests {
         let w = tile_to_world(3.0, -2.0);
         assert_eq!(w, Vec2::new(96.0, 64.0));
         assert_eq!(world_to_tile(w), Vec2::new(3.0, -2.0));
+    }
+
+    #[test]
+    fn camera_view_maps_screen_and_world() {
+        let mut window = Window::default();
+        window.resolution.set(1280.0, 720.0);
+        let camera = Transform::from_xyz(100.0, 50.0, 0.0);
+        let zoom = Zoom(0.5, OVERVIEW_ZOOM);
+        let view = CameraView::new(&window, &camera, zoom);
+        // Le centre de la caméra est au milieu de la fenêtre ; Y s'inverse.
+        let middle = Vec2::new(640.0, 360.0);
+        assert_eq!(view.world_to_screen(Vec2::new(100.0, 50.0)), middle);
+        let corner = Vec2::new(100.0 - 1280.0, 50.0 + 720.0);
+        assert_eq!(view.world_to_screen(corner), Vec2::ZERO);
+        assert_eq!(view.screen_to_world(Vec2::ZERO), corner);
     }
 
     #[test]
