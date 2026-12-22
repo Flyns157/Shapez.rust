@@ -366,12 +366,15 @@ CI vérifie à chaque PR que le jeu compile pour `wasm32-unknown-unknown`.
 cargo bench -p shapez_sim
 ```
 
-Ces benchmarks mesurent un tick complet de la simulation sur deux usines de 10 000 et
-100 000 tuiles de convoyeur. Avec `SHAPEZ_BENCH_FULL=1`, la taille de 500 000 tuiles,
+Ces benchmarks mesurent un tick complet de la simulation sur des usines de 10 000 et
+100 000 tuiles. Avec `SHAPEZ_BENCH_FULL=1`, la taille de 500 000 tuiles,
 l'objectif du plan, s'ajoute ; sa préparation est plus longue.
 
 - `rings` : des anneaux fermés dont tous les items tournent ;
-- `blocked` : des lignes saturées dont plus rien ne bouge.
+- `blocked` : des lignes saturées dont plus rien ne bouge ;
+- `factory` : des chaînes de production avec leurs machines, et `factory_edit` la même
+  usine où l'on pose un convoyeur à chaque tick ;
+- `circuits` : 10 000 portes logiques et processeurs virtuels.
 
 La génération d'un chunk est aussi mesurée. La CI lance ces benchmarks sur `main`
 uniquement.

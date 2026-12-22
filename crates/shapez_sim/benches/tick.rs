@@ -7,6 +7,9 @@
 //! - `blocked` : des lignes saturées qui débouchent sur le vide. Plus rien ne bouge :
 //!   c'est le cas que les chemins dormants rendent presque gratuit ; `blocked_awake`
 //!   mesure la même usine sans eux.
+//! - `factory` : des chaînes de production avec leurs machines, le cas le plus proche
+//!   d'une vraie partie ; `factory_edit` y ajoute la pose d'un convoyeur à chaque tick.
+//! - `circuits` : 10 000 portes et processeurs virtuels dont les signaux sont stables.
 //!
 //! `cargo bench -p shapez_sim` ; `SHAPEZ_BENCH_FULL=1` ajoute les cartes de 500 000
 //! tuiles, longues à préparer.
@@ -14,10 +17,12 @@
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
-use shapez_core::TilePos;
+use shapez_core::{Rotation, TilePos};
 use shapez_sim::{
-    SimWorld,
+    SimWorld, TICKS_PER_SECOND,
+    building::BuildingKind,
     map::{ChunkPos, generate_chunk},
+    placement::{Placement, SimCommand},
     stress,
 };
 
@@ -30,6 +35,14 @@ fn rings_world(tiles: usize) -> SimWorld {
 fn blocked_world(tiles: usize) -> SimWorld {
     let mut world = SimWorld::new(1);
     stress::add_blocked_lines(&mut world, TilePos::new(0, 0), tiles);
+    world
+}
+
+fn factory_world(buildings: usize) -> SimWorld {
+    let mut world = SimWorld::new(1);
+    stress::add_factory(&mut world, TilePos::new(0, 0), buildings);
+    // Une minute de jeu : les convoyeurs ont refoulé devant les machines lentes.
+    world.advance(60 * TICKS_PER_SECOND);
     world
 }
 
@@ -70,7 +83,34 @@ fn tick(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("blocked_awake", tiles), &tiles, |b, _| {
             b.iter(|| world.tick());
         });
+
+        let mut world = factory_world(tiles);
+        eprintln!(
+            "factory/{tiles} : {} bâtiments, {} chemins",
+            world.buildings.len(),
+            world.factory.paths().count()
+        );
+        group.bench_with_input(BenchmarkId::new("factory", tiles), &tiles, |b, _| {
+            b.iter(|| world.tick());
+        });
+
+        // Le tick qui suit la pose d'un convoyeur, loin de l'usine.
+        let place = SimCommand::Place(Placement::new(
+            BuildingKind::Belt,
+            TilePos::new(-100, -100),
+            Rotation::R0,
+        ));
+        group.bench_with_input(BenchmarkId::new("factory_edit", tiles), &tiles, |b, _| {
+            b.iter(|| {
+                world.apply(place).expect("tuile libre");
+                world.tick();
+            });
+        });
     }
+
+    let mut world = SimWorld::new(1);
+    stress::add_circuits(&mut world, TilePos::new(0, 0), 500);
+    group.bench_function("circuits/10000", |b| b.iter(|| world.tick()));
     group.finish();
 }
 

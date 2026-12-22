@@ -429,14 +429,22 @@ Améliorations prévues en Rust, dans cet ordre et chacune mesurée :
 Objectifs de performance (à valider en jalon M10) : **500 000 tuiles de convoyeur et
 300 000 items à 60 ticks/s** sur une machine milieu de gamme, avec un tick sous 4 ms.
 
+**Optimisations et parité.** Une optimisation de la simulation ne doit rien changer au
+résultat. Le test `crates/shapez_sim/tests/parity.rs` le vérifie en comparant chaque partie
+à un monde qui refait tout le calcul (`SimWorld::disable_shortcuts`). Si une optimisation
+s'écarte de l'original et que son gain est significatif, elle passe par un réglage du jeu,
+désactivé par défaut. Si son gain est faible, elle n'est pas retenue.
+
 ### 5.5 Autres systèmes
 
 - **Éjecteurs et accepteurs** : cache de destination (`cachedDestSlot` ou `cachedBeltPath`
-  dans le JS) recalculé uniquement pour les zones modifiées (`StaleAreaDetector`, à porter).
+  dans le JS) recalculé uniquement pour les zones modifiées (comme `StaleAreaDetector`).
 - **Wires** : recalcul des réseaux par parcours (union-find) seulement quand la couche
   wires est modifiée, puis évaluation de la valeur de chaque réseau à chaque tick :
   première valeur non nulle, conflit si deux valeurs diffèrent. Les portes logiques sont
-  évaluées après les réseaux (ordre JS).
+  évaluées après les réseaux (ordre JS), et seulement quand leurs entrées ont changé.
+- **Rattrapage** : trois ticks au plus par image à vitesse ×1, comme `game_time.js`. Une
+  machine trop lente ralentit le jeu au lieu de le figer.
 - **Génération de carte** : fonction pure `generate_chunk(seed, cx, cy) -> Chunk`. Avec le
   port exact d'Alea et de la chaîne de seed (`x + "|" + y + "|" + seed`, voir
   `map_chunk.js:277` ; la forme freeplay utilise `seed + "/" + level`, voir
