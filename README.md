@@ -385,6 +385,12 @@ cargo run --release -p shapez_sim --example alloc_profile
 En régime établi, un tick n'alloue rien : une arène (`bumpalo`, plan §3.3) n'apporterait
 rien. Le test `no_alloc` vérifie que cela reste vrai.
 
+### Comparer l'apparence au jeu d'origine
+
+`tools/visual-diff` joue les mêmes actions dans shapez.io et dans Shapez.rust, puis écrit un
+rapport : captures côte à côte, tailles, zones cliquables, thème sombre et infobulles. Voir
+[son README](tools/visual-diff/README.md).
+
 ## Compiler pour Windows depuis Linux
 
 On peut produire un `.exe` Windows depuis Linux avec la cible GNU et MinGW. Exemple sous
@@ -423,6 +429,7 @@ Toutes sont facultatives.
 | `SHAPEZ_SCREENSHOT_DIR` | le jeu | Dossier des exports de la base (F3) | voir [Paramètres](#paramètres) |
 | `SHAPEZ_LANG` | le jeu | Langue de l'interface : `fr`, `de`, `pt-BR`… (identifiants du jeu d'origine, ou code de langue comme `fr_FR`). Elle passe avant la langue choisie dans les [paramètres](#paramètres), qui passe elle-même avant la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`). Le chinois, le japonais, le coréen, le russe, l'ukrainien et l'hébreu demandent les polices Noto importées par `cargo xtask import-assets --fonts` ; sans elles, ces langues retombent sur l'anglais | langue du système, sinon anglais |
 | `SHAPEZ_SEED` | le jeu | Graine des nouvelles parties, de 0 à 100 000, pour obtenir toujours la même carte | aléatoire |
+| `SHAPEZ_CAPTURE` | le jeu, compilé avec `--features capture` | Taille de la fenêtre (`1920x1080`) ; le jeu obéit alors aux commandes de [`tools/visual-diff`](tools/visual-diff/README.md) | désactivé |
 | `SHAPEZ_GOLDEN_SHAPES`, `SHAPEZ_GOLDEN_BELTS` | tests | Fichier de vecteurs de test plus grand à vérifier (voir [Oracle JS](#oracle-js)) | fichiers de `tests/golden/` |
 
 Sous Linux et macOS, on définit une variable pour une seule commande en la plaçant
@@ -519,8 +526,9 @@ sont écrites en Rust dans `shapez_sim` (`building.rs`, `hub_goals.rs`, `upgrade
 `unlocks.rs`), au plus près du code JS qu'elles reprennent.
 
 Les benchmarks de la simulation sont dans `crates/shapez_sim/benches`, les scripts de
-l'[oracle JS](#oracle-js) dans `tools/js-oracle`, le logo dans `branding/` et la page de
-la version web dans `web/`.
+l'[oracle JS](#oracle-js) dans `tools/js-oracle`, la
+[comparaison visuelle](tools/visual-diff/README.md) dans `tools/visual-diff`, le logo dans
+`branding/` et la page de la version web dans `web/`.
 
 ### Modules de `shapez_game`
 

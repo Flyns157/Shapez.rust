@@ -1,0 +1,13 @@
+{
+    "name": "shapez-visual-diff",
+    "private": true,
+    "type": "module",
+    "description": "Mesure les écarts visuels entre shapez.io et Shapez.rust",
+    "scripts": {
+        "start": "node run.mjs",
+        "test": "node --test"
+    },
+    "dependencies": {
+        "playwright": "^1.50.0"
+    }
+}

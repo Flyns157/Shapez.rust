@@ -7,6 +7,8 @@ use std::sync::OnceLock;
 use bevy::prelude::*;
 
 pub(crate) mod audio;
+#[cfg(feature = "capture")]
+pub(crate) mod capture;
 pub mod files;
 pub(crate) mod frame_limit;
 pub(crate) mod hud;
@@ -126,6 +128,9 @@ impl Plugin for GamePlugin {
             render::belt_animation::BeltAnimationPlugin,
         ))
         .add_systems(Startup, spawn_camera);
+        // Captures de `tools/visual-diff`.
+        #[cfg(feature = "capture")]
+        app.add_plugins(capture::CapturePlugin);
         // Profilage avec une usine de charge : temps d'image dans les logs.
         if std::env::var_os("SHAPEZ_STRESS").is_some() {
             // `FrameTimeDiagnosticsPlugin` est ajouté par le compteur d'images.
