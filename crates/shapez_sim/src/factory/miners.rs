@@ -3,8 +3,13 @@
 use std::collections::VecDeque;
 
 use shapez_core::Item;
+use slotmap::SecondaryMap;
 
-use crate::{map::MapResource, placement::BuildingId, units::TICK};
+use crate::{
+    map::{Map, MapResource},
+    placement::{BuildingId, Buildings},
+    units::TICK,
+};
 
 use super::{CHAIN_BUFFER_SIZE, Factory, TickContext, Utilization};
 
@@ -88,7 +93,7 @@ impl Factory {
         if self.miners[id].chainable {
             let target = self.miners[id].chain;
             if target == ChainCache::Unknown {
-                self.miners[id].chain = self.find_chained_miner(id, ctx);
+                self.miners[id].chain = self.find_chained_miner(id, ctx.buildings, ctx.map);
             }
             if let ChainCache::Some(t) = target {
                 return match self.miners.get_mut(t) {
@@ -109,24 +114,102 @@ impl Factory {
     pub(super) fn find_chained_miner(
         &self,
         id: BuildingId,
-        ctx: &mut TickContext<'_>,
+        buildings: &Buildings,
+        map: &mut Map,
     ) -> ChainCache {
-        let Some(b) = ctx.buildings.get(id) else {
+        let Some(b) = buildings.get(id) else {
             return ChainCache::None;
         };
-        if ctx.map.resource_at(b.origin).is_none() {
+        if map.resource_at(b.origin).is_none() {
             return ChainCache::None;
         }
         let Some(slot) = self.ejectors.get(id).and_then(|e| e.slots.first()) else {
             return ChainCache::None;
         };
         let tile = slot.pos.step(slot.to);
-        if let Some((tid, _)) = ctx.buildings.building_at(tile)
-            && self.miners.get(tid).is_some_and(|m| m.chainable)
-            && ctx.map.resource_at(tile).is_some()
+        if let Some((tid, _)) = buildings.building_at(tile)
+            && self.is_chainable_miner(tid)
+            && map.resource_at(tile).is_some()
         {
             return ChainCache::Some(tid);
         }
         ChainCache::None
+    }
+
+    fn is_chainable_miner(&self, id: BuildingId) -> bool {
+        self.miners.get(id).is_some_and(|m| m.chainable)
+    }
+
+    /// Groupes d'extracteurs chaînés : chaque extracteur chaînable posé sur une
+    /// ressource est relié à celui vers lequel il éjecte (`findChainedMiner`), et un
+    /// groupe rassemble tous ceux que ces liens relient. Un extracteur sans lien forme un
+    /// groupe à lui seul. Groupes et membres sont rangés dans l'ordre des extracteurs.
+    pub fn miner_groups(&self, buildings: &Buildings, map: &mut Map) -> Vec<Vec<BuildingId>> {
+        let ids: Vec<BuildingId> = self.miners.keys().collect();
+        let mut parent: SecondaryMap<BuildingId, BuildingId> =
+            ids.iter().map(|&id| (id, id)).collect();
+        fn root(parent: &SecondaryMap<BuildingId, BuildingId>, mut id: BuildingId) -> BuildingId {
+            while parent[id] != id {
+                id = parent[id];
+            }
+            id
+        }
+        for &id in &ids {
+            if !self.is_chainable_miner(id) {
+                continue;
+            }
+            if let ChainCache::Some(target) = self.find_chained_miner(id, buildings, map) {
+                let (a, b) = (root(&parent, id), root(&parent, target));
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+        }
+        let mut groups: Vec<Vec<BuildingId>> = Vec::new();
+        let mut index: SecondaryMap<BuildingId, usize> = SecondaryMap::new();
+        for &id in &ids {
+            let r = root(&parent, id);
+            match index.get(r) {
+                Some(&k) => groups[k].push(id),
+                None => {
+                    index.insert(r, groups.len());
+                    groups.push(vec![id]);
+                }
+            }
+        }
+        groups
+    }
+
+    /// Groupe d'extracteurs chaînés de l'extracteur survolé
+    /// (`HUDMinerHighlight.findConnectedMiners`). Vide si `id` n'est pas un extracteur
+    /// chaînable posé sur une ressource.
+    pub fn connected_miners(
+        &self,
+        id: BuildingId,
+        buildings: &Buildings,
+        map: &mut Map,
+    ) -> Vec<BuildingId> {
+        let on_resource = buildings
+            .get(id)
+            .is_some_and(|b| map.resource_at(b.origin).is_some());
+        if !self.is_chainable_miner(id) || !on_resource {
+            return Vec::new();
+        }
+        self.miner_groups(buildings, map)
+            .into_iter()
+            .find(|group| group.contains(&id))
+            .unwrap_or_default()
+    }
+
+    /// Utilisation moyenne d'un groupe d'extracteurs, de 0 à 100 : la part de sa capacité
+    /// d'extraction totale réellement employée. `None` si aucun n'est un extracteur.
+    pub fn miners_utilization(&self, ids: &[BuildingId]) -> Option<u8> {
+        let percents: Vec<u32> = ids
+            .iter()
+            .filter_map(|&id| self.miners.get(id))
+            .map(|m| u32::from(m.utilization.percent()))
+            .collect();
+        let n = percents.len() as u32;
+        (n > 0).then(|| ((percents.iter().sum::<u32>() + n / 2) / n) as u8)
     }
 }

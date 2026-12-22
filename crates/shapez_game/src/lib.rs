@@ -122,6 +122,7 @@ impl Plugin for GamePlugin {
             hud::shape_viewer::ShapeViewerPlugin,
             render::placement_preview::PlacementPreviewPlugin,
             hud::wire_info::WireInfoPlugin,
+            hud::miner_highlight::MinerHighlightPlugin,
             render::belt_animation::BeltAnimationPlugin,
         ))
         .add_systems(Startup, spawn_camera);

@@ -121,12 +121,12 @@ impl Stat {
 }
 
 /// Objets par seconde d'un traitement d'une durée donnée.
-fn per_second(duration: u64) -> f64 {
+pub(crate) fn per_second(duration: u64) -> f64 {
     SECOND as f64 / duration as f64
 }
 
 /// `getBeltBaseSpeed` (et `getUndergroundBeltBaseSpeed`) : 2 objets/s × amélioration.
-fn belt_speed(upgrades: &Upgrades) -> f64 {
+pub(crate) fn belt_speed(upgrades: &Upgrades) -> f64 {
     2.0 * upgrades.belt as f64 / IMPROVEMENT_ONE as f64
 }
 
