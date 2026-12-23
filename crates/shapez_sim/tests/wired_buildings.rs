@@ -6,6 +6,7 @@ use shapez_core::{Color, Item, Rotation, ShapeDef, TilePos};
 use shapez_sim::{
     SimWorld, TICKS_PER_SECOND,
     building::{BuildingKind, Layer, Variant},
+    factory::Storage,
     placement::{BuildingId, Placement, SimCommand},
 };
 
@@ -83,6 +84,36 @@ fn storage_keeps_one_kind_of_item_and_reports_it_on_its_pins() {
     world.advance(2 * TICKS_PER_SECOND);
     assert_eq!(items_on(&world, 0, 2), [GREEN]);
     assert_eq!(world.factory.storage(storage).unwrap().count, 2);
+}
+
+/// Les pins d'un stockage suivent chaque changement de contenu, dans les deux sens, et
+/// sont écrits même si une sauvegarde ne les contient pas.
+#[test]
+fn storage_pins_follow_every_change_of_content() {
+    let mut world = SimWorld::new(0);
+    let storage = place(&mut world, at(BuildingKind::Storage, 0, 0, Rotation::R0));
+    let pins = |world: &SimWorld| [0, 1].map(|pin| world.wiring.pin_value(storage, pin));
+    // Plein, puis vidé à la main, puis plein d'une autre couleur ; les deux sorties se
+    // remplissent au premier tick, d'où la marge.
+    for (item, count, full) in [
+        (Some(RED), 10_000, true),
+        (Some(RED), 10, false),
+        (None, 0, false),
+        (Some(GREEN), 10_000, true),
+    ] {
+        world.factory.set_storage(storage, Storage { item, count });
+        for _ in 0..3 {
+            world.tick();
+            assert_eq!(pins(&world), [item, Some(Item::Bool(full))]);
+        }
+    }
+
+    let mut save = serde_json::to_value(&world).unwrap();
+    save["wiring"]["pins"] = serde_json::json!([{ "value": null, "version": 0 }]);
+    let mut world: SimWorld = serde_json::from_value(save).unwrap();
+    assert_eq!(pins(&world), [None, None]);
+    world.tick();
+    assert_eq!(pins(&world), [Some(GREEN), Some(Item::Bool(true))]);
 }
 
 /// Filtre en (0, 0) alimenté par le bas, sortie « passe » en haut vers (0, -1),

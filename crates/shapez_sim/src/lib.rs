@@ -260,12 +260,13 @@ impl SimWorld {
         self.time = self.tick * TICK;
     }
 
-    /// Désactive tous les raccourcis de calcul (chemins dormants, cibles d'éjection et
-    /// portes logiques en cache) : ce monde refait chaque tick en entier, comme le JS. Sert
+    /// Désactive tous les raccourcis de calcul (chemins dormants, cibles d'éjection,
+    /// portes logiques et pins des stockages en cache) : ce monde refait chaque tick en entier, comme le JS. Sert
     /// de référence aux tests qui vérifient que les raccourcis ne changent rien.
     pub fn disable_shortcuts(&mut self) {
         self.factory.disable_dormancy();
         self.factory.disable_target_cache();
+        self.factory.disable_pin_cache();
         self.wiring.disable_gate_cache();
     }
 

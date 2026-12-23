@@ -67,6 +67,12 @@ impl<V> BuildingTable<V> {
         self.entries[place].0
     }
 
+    /// Bâtiment et valeur à la place `place`.
+    pub(super) fn at_mut(&mut self, place: usize) -> (BuildingId, &mut V) {
+        let (id, value) = &mut self.entries[place];
+        (*id, value)
+    }
+
     pub(super) fn insert(&mut self, id: BuildingId, value: V) {
         let slot_index = slot(id);
         if self.places.len() <= slot_index {

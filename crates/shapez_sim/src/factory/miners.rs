@@ -39,39 +39,48 @@ impl Factory {
         let reset = std::mem::take(&mut self.miners_dirty);
         let duration = ctx.upgrades.miner_duration();
         for place in 0..self.miners.len() {
-            let id = self.miners.key_at(place);
+            let (id, miner) = self.miners.at_mut(place);
             if reset {
-                self.miners[id].chain = ChainCache::Unknown;
+                miner.chain = ChainCache::Unknown;
             }
             // Extraction en cours tant que sa durée n'est pas écoulée ; le temps passé
             // au-delà, sortie bloquée (ou ressource absente), est perdu.
-            let since = ctx.now.saturating_sub(self.miners[id].last_mining_time);
-            let miner = &mut self.miners[id];
+            let since = ctx.now.saturating_sub(miner.last_mining_time);
             miner
                 .utilization
                 .record(TICK.saturating_sub(since.saturating_sub(duration)));
-            if self.miners[id].mined.is_none() {
+            // Le cas courant : rien à éjecter avant la fin de l'extraction.
+            if since <= duration && miner.mined.is_some() && miner.chain_buffer.is_empty() {
+                continue;
+            }
+            let target_known = !miner.chainable || miner.chain != ChainCache::Unknown;
+            if miner.mined.is_none() {
                 let Some(origin) = ctx.buildings.get(id).map(|b| b.origin) else {
                     continue;
                 };
                 let Some(resource) = ctx.map.resource_at(origin) else {
                     continue;
                 };
-                self.miners[id].mined = Some(match resource {
+                miner.mined = Some(match resource {
                     MapResource::Shape(def) => Item::Shape(ctx.registry.intern(def)),
                     MapResource::Color(c) => Item::Color(c),
                 });
             }
-            if let Some(&item) = self.miners[id].chain_buffer.front()
-                && self.try_miner_eject(id, item, ctx)
-            {
-                self.miners[id].chain_buffer.pop_front();
-                continue;
+            let mined = miner.mined;
+            if let Some(&item) = miner.chain_buffer.front() {
+                if self.try_miner_eject(id, item, ctx) {
+                    self.miners[id].chain_buffer.pop_front();
+                    continue;
+                }
+                // Sortie bouchée : l'item extrait serait refusé de la même façon, sauf si
+                // cet essai vient de découvrir l'extracteur suivant de la chaîne.
+                if target_known {
+                    continue;
+                }
             }
-            let since = ctx.now - self.miners[id].last_mining_time;
             if since > duration {
                 let buffer = (since - duration).min(TICK);
-                let item = self.miners[id].mined.expect("ressource connue");
+                let item = mined.expect("ressource connue");
                 if self.try_miner_eject(id, item, ctx) {
                     // Signal `itemProduced`.
                     if let Item::Shape(shape) = item {
@@ -212,5 +221,71 @@ impl Factory {
             .collect();
         let n = percents.len() as u32;
         (n > 0).then(|| ((percents.iter().sum::<u32>() + n / 2) / n) as u8)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shapez_core::{Rotation, TilePos};
+
+    use crate::{
+        SimWorld,
+        building::{BuildingKind, Variant},
+        placement::{BuildingId, Placement, SimCommand},
+    };
+
+    /// Colonne de trois tuiles de ressource, dont `tile` est celle du bas.
+    fn world_with_column() -> (SimWorld, TilePos) {
+        let mut world = SimWorld::new(0);
+        let tile = (-100..100)
+            .flat_map(|x| (-100..100).map(move |y| TilePos::new(x, y)))
+            .find(|t| (0..3).all(|dy| world.map.resource_at(TilePos::new(t.x, t.y - dy)).is_some()))
+            .expect("gisement");
+        (world, tile)
+    }
+
+    /// Extracteur chaînable tourné vers le haut.
+    fn chain_miner(world: &mut SimWorld, tile: TilePos) -> BuildingId {
+        let placement = Placement::new(BuildingKind::Miner, tile, Rotation::R0)
+            .with_variant(Variant::Chainable);
+        world
+            .apply(SimCommand::Place(placement))
+            .expect("place libre")
+            .expect("extracteur posé")
+    }
+
+    /// Un item reçu d'un autre extracteur repart sans attendre la fin de l'extraction.
+    #[test]
+    fn chained_item_leaves_during_extraction() {
+        let (mut world, tile) = world_with_column();
+        let id = chain_miner(&mut world, tile);
+        world.tick();
+        world.tick();
+        world.factory.ejectors[id].clear();
+        let now = world.time();
+        let miner = &mut world.factory.miners[id];
+        let item = miner.mined.expect("ressource connue");
+        miner.last_mining_time = now;
+        miner.chain_buffer.push_back(item);
+        world.tick();
+        assert!(world.factory.miners[id].chain_buffer.is_empty());
+        assert!(world.factory.ejectors[id].is_full());
+    }
+
+    /// Un extracteur bouché qui découvre son voisin lui passe son propre item dans le même
+    /// tick : le JS lit son cache avant de le recalculer, puis fait un second essai.
+    #[test]
+    fn blocked_miner_feeds_a_new_neighbour_at_once() {
+        let (mut world, tile) = world_with_column();
+        chain_miner(&mut world, tile);
+        let second = chain_miner(&mut world, TilePos::new(tile.x, tile.y - 1));
+        world.advance(2000);
+        // La sortie et la file de l'extracteur du haut sont pleines.
+        assert!(world.factory.ejectors[second].is_full());
+        assert!(!world.factory.miners[second].chain_buffer.is_empty());
+        let before = world.factory.miners[second].last_mining_time;
+        chain_miner(&mut world, TilePos::new(tile.x, tile.y - 2));
+        world.tick();
+        assert!(world.factory.miners[second].last_mining_time > before);
     }
 }
