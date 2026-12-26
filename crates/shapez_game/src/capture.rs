@@ -45,6 +45,7 @@ use web_time::Instant;
 
 use crate::{
     AppState,
+    hud::tutorial::FreezeGifs,
     input::{
         camera::{MainCamera, Zoom, tile_to_world},
         keybindings::key_from_name,
@@ -248,6 +249,8 @@ impl Plugin for CapturePlugin {
         app.insert_resource(CommandQueue(Mutex::new(read_commands())))
             .insert_resource(Work::Waiting { frames: 1 })
             .init_resource::<Cursor>()
+            // L'outil fige aussi les GIF du jeu d'origine sur leur première vue.
+            .insert_resource(FreezeGifs(true))
             // Le temps n'avance qu'avec `Play`.
             .insert_resource(TimeUpdateStrategy::FixedTimesteps(0))
             // Sans gestionnaire de fenêtres (Xvfb), la fenêtre n'a pas le focus : Bevy

@@ -67,6 +67,22 @@ const MENU_GAPS = {
     mask: ".logo",
 };
 
+const START = { x: -5, y: 2, zoom: 1.25 };
+
+/** Scène du tutoriel, avec le bâtiment de la touche `code` en main. */
+const tutorialView = (id, title, scene, code) => ({
+    id,
+    title: `Tutoriel : ${title}`,
+    open: { screen: "game", scene, camera: START },
+    async steps(game, size) {
+        await game.move(...tileOnScreen([3, 6], START, size));
+        await game.play(2);
+        if (code) await tap(game, code);
+        await game.play(60);
+    },
+    sizes: [FULL_HD],
+});
+
 /** Écrans et scènes comparés, dans chaque thème et chaque taille indiqués. */
 const VIEWS = [
     { id: "menu", title: "Menu principal", open: { screen: "menu" }, known: MENU_GAPS, sizes: SIZES },
@@ -77,10 +93,15 @@ const VIEWS = [
     {
         id: "debut",
         title: "Début de partie",
-        open: { screen: "game", scene: "start", camera: { x: -5, y: 2, zoom: 1.25 } },
+        open: { screen: "game", scene: "start", camera: START },
         steps: game => game.play(60),
-        sizes: [FULL_HD],
+        sizes: [FULL_HD, SIZES[1]],
     },
+    tutorialView("tuto-extracteur", "extracteur en main", "start", "Digit4"),
+    tutorialView("tuto-convoyeur", "convoyeur en main", "belts", "Digit1"),
+    tutorialView("tuto-poubelle", "poubelle en main", "trash", "Digit0"),
+    tutorialView("tuto-carres", "niveau 3", "rectangles"),
+    tutorialView("tuto-video", "vidéo du niveau 4", "video"),
     {
         id: "usine",
         title: "Usine",

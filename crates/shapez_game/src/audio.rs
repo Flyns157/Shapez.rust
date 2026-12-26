@@ -31,6 +31,7 @@ pub enum Sfx {
     PlaceBelt,
     Copy,
     UnlockUpgrade,
+    TutorialStep,
 }
 
 impl Sfx {
@@ -45,6 +46,7 @@ impl Sfx {
             Self::PlaceBelt => "place_belt",
             Self::Copy => "copy",
             Self::UnlockUpgrade => "unlock_upgrade",
+            Self::TutorialStep => "tutorial_step",
         }
     }
 }

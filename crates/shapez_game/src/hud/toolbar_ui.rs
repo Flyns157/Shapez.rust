@@ -19,6 +19,8 @@ use crate::{
     AppState,
     hud::click_through::ClickThrough,
     hud::hud_scale::{HudScale, ScaledNode},
+    hud::tutorial::{CurrentStep, TutorialSet, TutorialStep},
+    hud::unlock_notification::ease,
     hud::wires_ui::ActiveLayer,
     input::camera::Zoom,
     input::placement_ui::{PlacementSet, PlacementState, REGULAR_TOOLBAR, WIRES_TOOLBAR},
@@ -43,6 +45,11 @@ const SECONDARY_SLOT: f32 = 30.0;
 const LOCKED_WIDTH: f32 = 25.0;
 const SECONDARY_LOCK: f32 = 13.0;
 
+/// Vert de la case à prendre pendant le tutoriel, pour le fond et le halo.
+const TUTORIAL_GREEN: Color = Color::srgba(74.0 / 255.0, 237.0 / 255.0, 134.0 / 255.0, 0.5);
+/// Côté de la flèche du tutoriel.
+const TUTORIAL_ARROW: f32 = 25.0;
+
 #[derive(Component, Debug)]
 struct ToolbarRow {
     layer: Layer,
@@ -61,6 +68,10 @@ struct ToolbarIcon {
     secondary: bool,
 }
 
+/// Flèche au-dessus de la case à prendre pendant le tutoriel.
+#[derive(Component, Debug)]
+struct TutorialArrow(BuildingKind);
+
 #[derive(Debug, Default)]
 pub struct ToolbarUiPlugin;
 
@@ -70,9 +81,10 @@ impl Plugin for ToolbarUiPlugin {
             .add_observer(on_activate)
             .add_systems(
                 Update,
-                (track_hover, update_toolbar)
-                    .chain()
-                    .before(PlacementSet)
+                (
+                    (track_hover, update_toolbar).chain().before(PlacementSet),
+                    show_tutorial_slot.after(update_toolbar).after(TutorialSet),
+                )
                     .run_if(in_state(AppState::InGame)),
             );
     }
@@ -146,6 +158,20 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
                                     flex_shrink: 0.0,
                                     ..default()
                                 },
+                            ))
+                            .with_child((
+                                TutorialArrow(kind),
+                                ImageNode::new(assets.load("ui/icons/tutorial_arrow.png")),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    display: Display::None,
+                                    bottom: percent(100),
+                                    ..default()
+                                },
+                                ScaledNode::new(|n, s| {
+                                    n.width = s.px(TUTORIAL_ARROW);
+                                    n.height = s.px(TUTORIAL_ARROW);
+                                }),
                             ));
                         }
                     });
@@ -301,6 +327,56 @@ fn update_toolbar(
     }
 }
 
+/// Case à mettre en évidence : le bâtiment de l'étape, tant qu'il n'est pas en main.
+fn tutorial_slot(
+    step: Option<TutorialStep>,
+    selected: Option<BuildingKind>,
+) -> Option<BuildingKind> {
+    let kind = step.and_then(TutorialStep::highlighted_building);
+    kind.filter(|_| kind != selected)
+}
+
+/// Halo vert et flèche qui bouge sur la case à prendre pendant le tutoriel
+/// (`html[data-tutorial-step=…]` de `buildings_toolbar.scss`).
+fn show_tutorial_slot(
+    mut commands: Commands,
+    step: Res<CurrentStep>,
+    state: Res<PlacementState>,
+    time: Res<Time<Real>>,
+    scale: Res<HudScale>,
+    mut slots: Query<(Entity, &ToolbarSlot, &mut BackgroundColor, Has<BoxShadow>)>,
+    mut arrows: Query<(&TutorialArrow, &mut Node, &mut UiTransform)>,
+) {
+    let wanted = tutorial_slot(step.0, state.selected);
+    for (entity, slot, mut background, glowing) in &mut slots {
+        if Some(slot.kind) == wanted {
+            background.set_if_neq(BackgroundColor(TUTORIAL_GREEN));
+            if !glowing || scale.is_changed() {
+                // `0 0 10px 5px` : le flou de Bevy est l'écart type, soit la moitié de
+                // celui du CSS.
+                let (spread, blur) = (scale.px(5.0), scale.px(5.0));
+                let glow = BoxShadow::new(TUTORIAL_GREEN, px(0), px(0), spread, blur);
+                commands.entity(entity).insert(glow);
+            }
+        } else if glowing {
+            commands.entity(entity).remove::<BoxShadow>();
+        }
+    }
+    // Descend de 20 % puis remonte, chaque seconde (`1s ease-in-out infinite`).
+    let phase = time.elapsed_secs().fract();
+    let drop = 20.0 * ease(1.0 - (2.0 * phase - 1.0).abs());
+    for (arrow, mut node, mut transform) in &mut arrows {
+        let shown = Some(arrow.0) == wanted;
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+        if shown {
+            transform.translation = Val2::new(Val::ZERO, percent(drop));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use shapez_sim::hub_goals::Reward;
@@ -316,6 +392,19 @@ mod tests {
             .filter(|(_, pickable)| *pickable != Some(&Pickable::IGNORE))
             .map(|(slot, _)| slot.map(|s| s.kind))
             .collect()
+    }
+
+    #[test]
+    fn the_tutorial_points_at_the_building_until_it_is_in_hand() {
+        let step = Some(TutorialStep::Extractor);
+        assert_eq!(tutorial_slot(step, None), Some(BuildingKind::Miner));
+        assert_eq!(
+            tutorial_slot(step, Some(BuildingKind::Belt)),
+            Some(BuildingKind::Miner)
+        );
+        assert_eq!(tutorial_slot(step, Some(BuildingKind::Miner)), None);
+        assert_eq!(tutorial_slot(Some(TutorialStep::Expand), None), None);
+        assert_eq!(tutorial_slot(None, None), None);
     }
 
     #[test]
