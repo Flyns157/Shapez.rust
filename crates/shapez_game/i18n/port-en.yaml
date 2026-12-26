@@ -76,6 +76,12 @@ port:
             displaysOnWiresLayer:
                 title: Displays on the wires layer
                 description: "On the wires layer, shows the value of each display above the green overlay and the connectors, so it reads as well as on the normal layer. Taken from the 'Displays on Wire Layer' mod."
+            upgradeTierNumerals:
+                title: Upgrade tier numerals
+                description: "Chooses how the tier of each upgrade is written, in the upgrades menu and in the purchase notification: in Roman numerals, as in the original game, or in Arabic numerals."
+                numerals:
+                    roman: "Roman (I, II, III…)"
+                    arabic: "Arabic (1, 2, 3…)"
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."

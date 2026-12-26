@@ -59,6 +59,9 @@ pub struct Settings {
     /// Valeur des afficheurs redessinée au-dessus du voile de la couche wires, option
     /// reprise du mod « Displays on Wire Layer » ; absente du jeu d'origine.
     pub displays_on_wires_layer: bool,
+    /// Chiffres du palier des améliorations ; absent du jeu d'origine, toujours en
+    /// chiffres romains.
+    pub upgrade_tier_numerals: TierNumerals,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -113,6 +116,7 @@ impl Default for Settings {
             waypoint_shapes: false,
             machine_utilization: false,
             displays_on_wires_layer: false,
+            upgrade_tier_numerals: TierNumerals::Roman,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
@@ -313,6 +317,33 @@ impl EnumChoice for Vsync {
     }
 }
 
+/// Chiffres du palier des améliorations (menu et notification d'achat).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TierNumerals {
+    /// I, II, III… comme dans le jeu d'origine.
+    #[default]
+    Roman,
+    /// 1, 2, 3…
+    Arabic,
+}
+
+impl EnumChoice for TierNumerals {
+    const ALL: &'static [Self] = &[Self::Roman, Self::Arabic];
+    fn id(self) -> &'static str {
+        match self {
+            Self::Roman => "roman",
+            Self::Arabic => "arabic",
+        }
+    }
+    fn label(self) -> String {
+        crate::i18n::t(&format!(
+            "port.settings.labels.upgradeTierNumerals.numerals.{}",
+            self.id()
+        ))
+    }
+}
+
 enum_setting! {
     /// `autosaveInterval` : secondes entre deux sauvegardes, 0 = désactivé.
     AutosaveInterval, "autosaveInterval.intervals", default TwoMinutes {
@@ -476,6 +507,7 @@ mod tests {
             ui_scale: UiScale::Huge,
             refresh_rate: RefreshRate::Hz120,
             vsync: Vsync::Disabled,
+            upgrade_tier_numerals: TierNumerals::Arabic,
             autosave_interval: AutosaveInterval::Disabled,
             movement_speed: MovementSpeed::ExtremelyFast,
             vignette: false,
@@ -494,6 +526,7 @@ mod tests {
         assert_eq!(partial.autosave_interval, AutosaveInterval::TwoMinutes);
         assert!(partial.vignette);
         assert!(!partial.follow_system_theme);
+        assert_eq!(partial.upgrade_tier_numerals, TierNumerals::Roman);
         assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
 
         std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();

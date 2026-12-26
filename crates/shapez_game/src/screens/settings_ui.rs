@@ -21,7 +21,7 @@ use crate::{
     i18n::{LANGUAGES, language_by_id, t, tf},
     persistence::settings::{
         AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
-        ScrollWheelSensitivity, Settings, UiScale, Vsync,
+        ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
     },
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
@@ -339,6 +339,11 @@ static SETTINGS: &[Def] = {
             toggle!(displays_on_wires_layer),
         ),
         def(
+            "upgradeTierNumerals",
+            UserInterface,
+            choice!(TierNumerals, upgrade_tier_numerals),
+        ),
+        def(
             "disableCutDeleteWarnings",
             Advanced,
             toggle!(disable_cut_delete_warnings),
@@ -384,6 +389,7 @@ const PORT_SETTINGS: &[&str] = &[
     "waypointShapes",
     "machineUtilization",
     "displaysOnWiresLayer",
+    "upgradeTierNumerals",
     "autoTunnels",
     "wiresLayerPickAndDelete",
     "vsync",
@@ -949,7 +955,8 @@ mod tests {
                 "compactBuildingInfo",
                 "waypointShapes",
                 "machineUtilization",
-                "displaysOnWiresLayer"
+                "displaysOnWiresLayer",
+                "upgradeTierNumerals"
             ]
         );
         assert_eq!(
