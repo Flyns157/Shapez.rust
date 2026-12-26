@@ -359,7 +359,9 @@ fn sync_buildings(
                     commands.entity(entity).despawn();
                 }
             }
-            SimEvent::LevelCompleted(_) | SimEvent::UpgradePurchased { .. } => {}
+            SimEvent::LevelCompleted(_)
+            | SimEvent::UpgradePurchased { .. }
+            | SimEvent::ProgressChanged => {}
         }
     }
 }

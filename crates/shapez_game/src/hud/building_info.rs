@@ -55,6 +55,7 @@ const TUTORIAL_IMAGES: &[&str] = &[
     "cutter",
     "cutter-quad",
     "display",
+    "item_producer",
     "lever",
     "logic_gate-and",
     "logic_gate-not",

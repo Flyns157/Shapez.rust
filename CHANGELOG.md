@@ -7,6 +7,50 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+### Ajouts
+
+- Modes de jeu « Survie » et « Créatif », choisis à la création d'une partie et gardés dans
+  sa sauvegarde (#125).
+- Création d'une partie : seed au choix et carte avec ou sans gisements (#125).
+- Créatif : boutons - et + pour le niveau du hub et pour les paliers d'amélioration, un par
+  un ou tous à la fois (#125).
+- Créatif : producteur de formes, et boutons pour remplir ou vider un stockage (#125).
+- Créatif : barre du temps avec les vitesses x0,1 et x0,5 en plus, avance tick par tick et
+  retour jusqu'à 60 ticks en arrière, désactivable dans les paramètres (#125).
+
+### Modifications
+
+- Le contrôle de la vitesse (H) est réservé au mode créatif ; les parties existantes sont en
+  survie (#125).
+
+### Corrections
+
+- Menu des améliorations : les cartes gardent leurs marges après un achat (#125).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- "Survival" and "Creative" game modes, chosen when creating a game and kept in its save
+  (#125).
+- Game creation: pick the seed, and a map with or without resource patches (#125).
+- Creative: - and + buttons for the hub level and for the upgrade tiers, one by one or all at
+  once (#125).
+- Creative: item producer, and buttons to fill or empty a storage (#125).
+- Creative: time bar with extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up
+  to 60 ticks, which can be turned off in the settings (#125).
+
+### Changed
+
+- Speed control (H) is now creative only; existing games are survival games (#125).
+
+### Fixed
+
+- Upgrades menu: cards keep their padding after a purchase (#125).
+
+</details>
+
 ## 0.6.0
 
 ### Ajouts

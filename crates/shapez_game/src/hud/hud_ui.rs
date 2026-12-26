@@ -15,7 +15,7 @@ use crate::{
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::notifications::{NotificationKind, Notify, notification_bg},
     hud::shop::OpenPanel,
-    i18n::{t, tf},
+    i18n::t,
     input::camera::Zoom,
     input::editing_ui::Editor,
     input::keybindings::{Action, base_label},
@@ -46,7 +46,7 @@ impl Plugin for HudUiPlugin {
                 update_game_menu,
                 update_menu_visibility,
                 update_upgrade_badge,
-                update_speed_badge,
+                update_pause_badge,
             )
                 .run_if(in_state(AppState::InGame)),
         );
@@ -446,10 +446,10 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
             }),
         ))
         .with_children(|root| {
-            // Vitesse de jeu, à gauche des boutons : absente du JS (pas d'accélération
-            // dans le jeu d'origine), masquée à x1.
+            // Pause, à gauche des boutons : absente du JS. En mode créatif, la barre du
+            // temps la montre déjà.
             root.spawn((
-                SpeedBadge,
+                PauseBadge,
                 Pickable::IGNORE,
                 Node {
                     display: Display::None,
@@ -467,7 +467,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 BackgroundColor(notification_bg(ThemeId::Light)),
             ))
             .with_child((
-                Text::default(),
+                Text::new(t("port.hud.paused")),
                 TextFont {
                     weight: FontWeight::BOLD,
                     ..default()
@@ -528,45 +528,26 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
         });
 }
 
-/// Pastille de la vitesse de jeu (Tab : x2, x4 ; Espace : pause).
+/// Pastille affichée quand la partie est en pause.
 #[derive(Component, Debug)]
-struct SpeedBadge;
+struct PauseBadge;
 
-/// Texte de la pastille ; `None` à vitesse normale, où rien ne s'affiche.
-fn speed_label(speed: u32) -> Option<String> {
-    match speed {
-        1 => None,
-        0 => Some(t("port.hud.paused")),
-        n => Some(tf("port.hud.speed", &[("speed", &n.to_string())])),
-    }
-}
-
-fn update_speed_badge(
+fn update_pause_badge(
+    sim: Res<Sim>,
     speed: Res<GameSpeed>,
     settings: Res<Settings>,
-    mut badges: Query<(&mut Node, &mut BackgroundColor, &Children), With<SpeedBadge>>,
-    mut texts: Query<&mut Text>,
+    mut badges: Query<(&mut Node, &mut BackgroundColor), With<PauseBadge>>,
 ) {
-    if !speed.is_changed() && !settings.is_changed() {
-        return;
-    }
-    let label = speed_label(speed.0);
-    for (mut node, mut background, children) in &mut badges {
-        let display = if label.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
+    let display = if speed.paused && !sim.mode().is_creative() {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for (mut node, mut background) in &mut badges {
         if node.display != display {
             node.display = display;
         }
         background.set_if_neq(BackgroundColor(notification_bg(settings.theme)));
-        if let (Some(label), Some(&child)) = (&label, children.first())
-            && let Ok(mut text) = texts.get_mut(child)
-            && text.0 != *label
-        {
-            text.0.clone_from(label);
-        }
     }
 }
 
@@ -612,9 +593,9 @@ fn update_upgrade_badge(
 
 /// Améliorations et statistiques sont accessibles depuis le menu du coin : avec le
 /// réglage `offerHints`, leurs boutons n'apparaissent qu'au niveau 3 (`visible` de
-/// `game_menu.js`). Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
+/// `game_menu.js`), sauf en mode créatif. Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
 pub fn menu_buttons_unlocked(settings: &Settings, sim: &Sim) -> bool {
-    !settings.offer_hints || sim.hub.level >= 3
+    !settings.offer_hints || sim.hub.level >= 3 || sim.mode().is_creative()
 }
 
 fn update_menu_visibility(
@@ -744,13 +725,31 @@ mod tests {
         assert!(menu_buttons_unlocked(&settings, &sim));
     }
 
+    /// La pastille annonce la pause en survie ; le créatif a sa barre du temps.
     #[test]
-    fn speed_badge_is_hidden_at_normal_speed() {
-        crate::i18n::tests::use_test_translations();
-        assert_eq!(speed_label(1), None);
-        assert!(speed_label(0).is_some());
-        assert!(speed_label(2).unwrap().contains('2'));
-        assert!(speed_label(4).unwrap().contains('4'));
+    fn the_pause_badge_belongs_to_survival() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        for (options, expected) in [
+            (GameOptions::new(1), Display::Flex),
+            (GameOptions::creative(1), Display::None),
+        ] {
+            let mut app = App::new();
+            app.insert_resource(Sim(SimWorld::new_game_with(options)))
+                .init_resource::<GameSpeed>()
+                .init_resource::<Settings>()
+                .add_systems(Update, update_pause_badge);
+            let badge = app
+                .world_mut()
+                .spawn((PauseBadge, Node::default(), BackgroundColor::default()))
+                .id();
+            let shown = |app: &mut App, paused| {
+                app.world_mut().resource_mut::<GameSpeed>().paused = paused;
+                app.update();
+                app.world().get::<Node>(badge).map(|n| n.display)
+            };
+            assert_eq!(shown(&mut app, false), Some(Display::None));
+            assert_eq!(shown(&mut app, true), Some(expected));
+        }
     }
 
     #[test]

@@ -373,7 +373,8 @@ static SETTINGS: &[Def] = {
             toggle!(low_quality_textures),
         ),
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
-        // Réglage du portage, après ceux du jeu d'origine.
+        // Réglages du portage, après ceux du jeu d'origine.
+        def("tickRewind", Performance, toggle!(tick_rewind)),
         def("vsync", Performance, choice!(Vsync, vsync)),
     ]
 };
@@ -386,6 +387,7 @@ const PORT_SETTINGS: &[&str] = &[
     "displaysOnWiresLayer",
     "autoTunnels",
     "wiresLayerPickAndDelete",
+    "tickRewind",
     "vsync",
 ];
 
@@ -960,6 +962,7 @@ mod tests {
                 "disableTileGrid",
                 "lowQualityTextures",
                 "simplifiedBelts",
+                "tickRewind",
                 "vsync"
             ]
         );

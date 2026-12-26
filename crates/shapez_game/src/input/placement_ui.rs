@@ -47,7 +47,7 @@ use crate::{
 };
 
 /// Barre de la couche normale (`HUDBuildingsToolbar`), dans l'ordre du JS.
-pub const REGULAR_TOOLBAR: [BuildingKind; 15] = {
+pub const REGULAR_TOOLBAR: [BuildingKind; 16] = {
     use BuildingKind as K;
     [
         K::Belt,
@@ -65,11 +65,12 @@ pub const REGULAR_TOOLBAR: [BuildingKind; 15] = {
         K::Lever,
         K::Filter,
         K::Display,
+        K::ItemProducer,
     ]
 };
 
 /// Barre de la couche wires (`HUDWiresToolbar`).
-pub const WIRES_TOOLBAR: [BuildingKind; 13] = {
+pub const WIRES_TOOLBAR: [BuildingKind; 14] = {
     use BuildingKind as K;
     [
         K::Wire,
@@ -85,6 +86,7 @@ pub const WIRES_TOOLBAR: [BuildingKind; 13] = {
         K::Lever,
         K::Filter,
         K::Display,
+        K::ItemProducer,
     ]
 };
 
@@ -404,7 +406,11 @@ fn smartplace_removals(buildings: &Buildings, receiver: &Building) -> Vec<TilePo
 pub(crate) fn is_reachable_from_wires(kind: BuildingKind) -> bool {
     matches!(
         kind,
-        BuildingKind::Reader | BuildingKind::Lever | BuildingKind::Filter | BuildingKind::Display
+        BuildingKind::Reader
+            | BuildingKind::Lever
+            | BuildingKind::Filter
+            | BuildingKind::Display
+            | BuildingKind::ItemProducer
     )
 }
 
@@ -567,7 +573,7 @@ fn selection_keys(
     state.remember_toolbar_index();
     let inverse = keybindings::pressed(&keys, Action::RotateInverseModifier);
     for &kind in toolbar(layer.0) {
-        if just_pressed(&keys, Action::Building(kind)) && is_unlocked(kind, &sim.hub) {
+        if just_pressed(&keys, Action::Building(kind)) && is_unlocked(kind, &sim) {
             // Retaper la même touche désélectionne, comme dans le JS.
             if state.selected == Some(kind) {
                 state.select(None, by_building);
@@ -586,7 +592,7 @@ fn selection_keys(
             last,
             inverse,
             state.selected,
-            |k| is_unlocked(k, &sim.hub),
+            |k| is_unlocked(k, &sim),
         ) {
             state.select(Some(kind), by_building);
             state.variant_index = 0;
@@ -633,7 +639,7 @@ fn selection_keys(
                 building_under_cursor(&sim.buildings, t, layer.0, through)
             })
             .copied()
-            .filter(|b| b.kind.is_rotatable() && is_unlocked(b.kind, &sim.hub));
+            .filter(|b| b.kind.is_rotatable() && is_unlocked(b.kind, &sim));
         let on_empty = state
             .cursor_tile
             .filter(|&t| sim.buildings.at_layer(t, layer.0).is_none());
@@ -654,7 +660,7 @@ fn selection_keys(
                         settings.pick_miner_on_patch,
                         layer.0,
                         has_resource,
-                        is_unlocked(BuildingKind::Miner, &sim.hub),
+                        is_unlocked(BuildingKind::Miner, &sim),
                     )
                 });
                 // L'extracteur chaînable est la seule variante une fois débloqué.
@@ -1144,7 +1150,7 @@ fn auto_tunnel_plan(
     let tunnel = BuildingKind::UndergroundBelt;
     (settings.auto_tunnels
         && state.selected == Some(BuildingKind::Belt)
-        && is_unlocked(tunnel, &sim.hub))
+        && is_unlocked(tunnel, sim))
     .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, &sim.hub)))
 }
 
@@ -1621,6 +1627,7 @@ mod tests {
             BuildingKind::Lever,
             BuildingKind::Filter,
             BuildingKind::Display,
+            BuildingKind::ItemProducer,
         ];
         // Une ligne par bâtiment : les filtres font deux tuiles de large.
         for (y, kind) in (0..).zip(reachable) {

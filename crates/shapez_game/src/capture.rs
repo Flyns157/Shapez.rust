@@ -521,7 +521,7 @@ fn set_camera(world: &mut World, view: View) {
 /// Prépare la partie de la sauvegarde `save`, ou une nouvelle partie.
 fn prepare_game(world: &mut World, save: Option<&std::path::Path>) -> Result<(), String> {
     let Some(path) = save else {
-        world.insert_resource(NextGame::New);
+        world.insert_resource(NextGame::Default);
         return Ok(());
     };
     let bytes = std::fs::read(path).map_err(|e| format!("{} : {e}", path.display()))?;

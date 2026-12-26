@@ -67,6 +67,9 @@ pub struct Settings {
     pub disable_tile_grid: bool,
     pub low_quality_textures: bool,
     pub simplified_belts: bool,
+    /// Garde les 60 derniers ticks d'une partie créative pour y revenir (réglage propre au
+    /// portage : il coûte de la mémoire et du temps de calcul dans une grande usine).
+    pub tick_rewind: bool,
     pub autosave_interval: AutosaveInterval,
     pub scroll_wheel_sensitivity: ScrollWheelSensitivity,
     pub movement_speed: MovementSpeed,
@@ -119,6 +122,7 @@ impl Default for Settings {
             disable_tile_grid: false,
             low_quality_textures: false,
             simplified_belts: false,
+            tick_rewind: true,
             autosave_interval: AutosaveInterval::TwoMinutes,
             scroll_wheel_sensitivity: ScrollWheelSensitivity::Regular,
             movement_speed: MovementSpeed::Regular,

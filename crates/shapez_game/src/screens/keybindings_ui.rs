@@ -814,7 +814,9 @@ mod tests {
                 "switchLayers",
                 "showShapeTooltip",
                 "togglePause",
-                "cycleGameSpeed"
+                "cycleGameSpeed",
+                "stepTickBack",
+                "stepTickForward"
             ]
         );
         assert_eq!(

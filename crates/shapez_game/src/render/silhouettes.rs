@@ -52,7 +52,7 @@ pub fn color(building: &Building, theme: &Theme) -> [u8; 3] {
             V::Not => 0xf44184,
             _ => 0xf48d41,
         },
-        K::Miner => 0xb37dcd,
+        K::Miner | K::ItemProducer => 0xb37dcd,
         K::Mixer => 0xcdbb7d,
         K::Painter => 0xcd9b7d,
         K::Reader => 0x25fff2,

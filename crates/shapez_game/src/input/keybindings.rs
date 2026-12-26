@@ -74,8 +74,12 @@ pub enum Action {
     ShowShapeTooltip,
     /// Portage : mettre la partie en pause ou la reprendre.
     TogglePause,
-    /// Portage : vitesse x1, x2, x4.
+    /// Portage : vitesse suivante (mode créatif).
     CycleGameSpeed,
+    /// Portage : reculer d'un tick (mode créatif).
+    StepTickBack,
+    /// Portage : avancer d'un tick (mode créatif).
+    StepTickForward,
     MapMoveUp,
     MapMoveRight,
     MapMoveDown,
@@ -120,7 +124,7 @@ pub enum Action {
 }
 
 /// Bâtiments des barres d'outils, dans l'ordre du JS.
-const BUILDINGS: [BuildingKind; 23] = {
+const BUILDINGS: [BuildingKind; 24] = {
     use BuildingKind as K;
     [
         K::Belt,
@@ -138,6 +142,7 @@ const BUILDINGS: [BuildingKind; 23] = {
         K::Lever,
         K::Filter,
         K::Display,
+        K::ItemProducer,
         K::Wire,
         K::WireTunnel,
         K::ConstantSignal,
@@ -164,6 +169,8 @@ impl Action {
             A::ShowShapeTooltip,
             A::TogglePause,
             A::CycleGameSpeed,
+            A::StepTickBack,
+            A::StepTickForward,
             A::MapMoveUp,
             A::MapMoveRight,
             A::MapMoveDown,
@@ -218,6 +225,8 @@ impl Action {
             Self::ShowShapeTooltip => "showShapeTooltip",
             Self::TogglePause => "togglePause",
             Self::CycleGameSpeed => "cycleGameSpeed",
+            Self::StepTickBack => "stepTickBack",
+            Self::StepTickForward => "stepTickForward",
             Self::MapMoveUp => "mapMoveUp",
             Self::MapMoveRight => "mapMoveRight",
             Self::MapMoveDown => "mapMoveDown",
@@ -272,7 +281,9 @@ impl Action {
             | Self::SwitchLayers
             | Self::ShowShapeTooltip
             | Self::TogglePause
-            | Self::CycleGameSpeed => Category::Ingame,
+            | Self::CycleGameSpeed
+            | Self::StepTickBack
+            | Self::StepTickForward => Category::Ingame,
             Self::MapMoveUp
             | Self::MapMoveRight
             | Self::MapMoveDown
@@ -320,6 +331,8 @@ impl Action {
             Self::ToggleFullscreen
                 | Self::TogglePause
                 | Self::CycleGameSpeed
+                | Self::StepTickBack
+                | Self::StepTickForward
                 | Self::DestroyUnderCursor
                 | Self::MassSelectAllLayers
                 | Self::Undo
@@ -358,6 +371,8 @@ impl Action {
             Self::TogglePause => C::KeyK,
             // Tab est à `cycleBuildings` dans l'original.
             Self::CycleGameSpeed => C::KeyH,
+            Self::StepTickBack => C::Comma,
+            Self::StepTickForward => C::Period,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
             Self::MapMoveDown => C::KeyS,
@@ -383,6 +398,7 @@ impl Action {
                 K::Lever => C::KeyI,
                 K::Filter => C::KeyO,
                 K::Display => C::KeyP,
+                K::ItemProducer => C::KeyL,
                 // Le hub n'est sur aucune barre d'outils.
                 K::Hub => C::Unidentified(bevy::input::keyboard::NativeKeyCode::Unidentified),
             },
@@ -805,7 +821,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 19 + 23 + 26);
+        assert_eq!(seen.len(), 21 + 24 + 26);
     }
 
     #[test]

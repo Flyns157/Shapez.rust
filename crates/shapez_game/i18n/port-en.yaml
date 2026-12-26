@@ -17,7 +17,6 @@ port:
         tickRate: "Tickrate: <rate>"
         tickDuration: "Tick: <ms>ms"
         fps: "FPS: <fps> (<ms> ms)"
-        speed: Speed x<speed>
         paused: Paused
     notify:
         screenshotStarted: "Exporting the base…"
@@ -36,6 +35,7 @@ port:
         shapes: Shapes
         savegames: Savegames
         unreadable: <name> - unreadable
+        levelAndMode: <level> - <mode>
         confirm: Confirm
         folder: "Folder: <path>"
         noSaveFolder: no savegame folder
@@ -82,6 +82,9 @@ port:
             wiresLayerPickAndDelete:
                 title: Pipette and delete on the wires layer
                 description: "On the wires layer, the pipette and deletion also reach belt readers, switches, filters and displays. A wire on the same tile goes first. These buildings also stay in hand when you switch layers. Taken from the 'Pipette and Delete on Wires Layer' mod."
+            tickRewind:
+                title: Rewind in creative mode
+                description: "Keeps the last 60 ticks of a creative game so that you can step back in time. Turn it off if a large factory stutters: stepping forward still works."
             vsync:
                 title: Vertical sync
                 description: "Enabled: one frame per screen refresh, without tearing. With a FreeSync or G-Sync screen, the screen follows the game as long as it stays below its maximum refresh rate. Adaptive: never more frames than the screen's refresh rate, but a late frame is shown at once instead of waiting for the next refresh. Disabled: frames are shown as soon as they are ready, for the lowest latency, at the cost of some tearing on a fixed-rate screen."
@@ -98,6 +101,25 @@ port:
         rotate180: rotate 180°
         stack: stack
         paint: paint
+    modes:
+        survival:
+            name: Survival
+            description: Deliver shapes to unlock buildings and upgrades, at normal speed.
+        creative:
+            name: Creative
+            description: "A sandbox: set the level and the upgrades, control time, fill the storages and produce any shape."
+    newGame:
+        title: New Game
+        mode: Game mode
+        seed: Map seed (leave empty for a random one)
+        resources: Shape and color patches on the map
+        noResources: Without patches there is nothing to extract, so a survival game cannot progress.
+        start: Start
+    creative:
+        tick: "Tick <tick> (rewind: <past>)"
+        fillStorage: Fill
+        clearStorage: Empty
+        allUpgrades: All categories
     keybindings:
         change: Change
         reset: Reset
@@ -106,6 +128,8 @@ port:
             toggleFullscreen: Toggle fullscreen
             togglePause: Pause / Resume
             cycleGameSpeed: Change game speed
+            stepTickBack: "Step back one tick (Shift: 10, creative)"
+            stepTickForward: "Step forward one tick (Shift: 10, creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
             undo: Undo

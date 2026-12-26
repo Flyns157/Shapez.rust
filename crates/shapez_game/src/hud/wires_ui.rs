@@ -25,6 +25,7 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud::creative::SelectedStorage,
     hud::shop::OpenPanel,
     hud::signal_edit::SignalEdit,
     input::camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
@@ -321,7 +322,7 @@ fn switch_layer(
 }
 
 /// Clic sur un levier (`HUDLeverToggle`) ou, sur la couche wires, sur un émetteur
-/// constant (`HUDConstantSignalEdit`) : ils passent avant la pose de bâtiments.
+/// constant (`HUDConstantSignalEdit`), ou en mode créatif sur un stockage : ils passent avant la pose de bâtiments.
 fn click_interactions(
     input: PlayerInput,
     panel: Res<OpenPanel>,
@@ -329,6 +330,7 @@ fn click_interactions(
     placement: Res<PlacementState>,
     mut editor: ResMut<Editor>,
     mut signal_edit: ResMut<SignalEdit>,
+    mut storage: ResMut<SelectedStorage>,
     mut sim: ResMut<Sim>,
 ) {
     let selecting = input.pressed(Action::MassSelectStart);
@@ -356,6 +358,11 @@ fn click_interactions(
         return;
     }
     if layer.0 != Layer::Wires {
+        // Mode créatif : les boutons du stockage visé.
+        if sim.mode().is_creative() && placement.selected.is_none() && !placement.over_ui {
+            let building = sim.buildings.building_at(tile).map(|(_, b)| b);
+            editor.swallow |= storage.click(building);
+        }
         return;
     }
     if let Some((_, signal)) = sim.buildings.building_at_layer(tile, Layer::Wires)

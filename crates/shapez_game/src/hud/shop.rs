@@ -6,7 +6,8 @@
 //! forme requise (épingle, bouton « i » vers le dialogue des couches, barre de
 //! progression) et le bouton AMÉLIORER. La carte n'est reconstruite que lorsque sa
 //! structure change (palier, épingles, achat possible) ; les compteurs et les barres
-//! suivent le stock à chaque image.
+//! suivent le stock à chaque image. En mode créatif, des boutons - et + changent le palier
+//! d'une famille, ou de toutes à la fois.
 
 use bevy::{
     picking::hover::Hovered,
@@ -272,11 +273,62 @@ struct CardModel {
     /// Pour chaque forme requise : (code court, quantité, épinglée, objectif).
     requirements: Vec<(&'static str, u64, bool, bool)>,
     affordable: bool,
+    /// Boutons du mode créatif.
+    creative: bool,
     theme: ThemeId,
 }
 
 #[derive(Component, Debug, Clone, Copy)]
 struct BuyButton(UpgradeKind);
+
+/// Bouton du mode créatif : un palier de plus ou de moins, sans rien payer.
+#[derive(Component, Debug, Clone, Copy)]
+struct TierButton {
+    /// Famille, ou `None` pour toutes à la fois.
+    kind: Option<UpgradeKind>,
+    up: bool,
+}
+
+/// Bouton - ou + d'une famille.
+fn spawn_tier_button(commands: &mut Commands, parent: Entity, button: TierButton) {
+    let (style, label) = if button.up {
+        (ButtonStyle::Green, "+")
+    } else {
+        (ButtonStyle::Red, "-")
+    };
+    commands.spawn((
+        button,
+        styled_button(style, label, font::PLAIN),
+        ChildOf(parent),
+    ));
+}
+
+/// Rangée du mode créatif qui change toutes les familles à la fois.
+fn spawn_all_tiers(commands: &mut Commands, content: Entity, theme: ThemeId) {
+    let c = shop_colors(theme);
+    let row = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::axes(s.px(10.0), s.px(5.0));
+                n.column_gap = s.px(5.0);
+                n.border_radius = BorderRadius::all(s.px(RADIUS));
+            }),
+            BackgroundColor(c.card),
+            ChildOf(content),
+        ))
+        .id();
+    for up in [false, true] {
+        spawn_tier_button(commands, row, TierButton { kind: None, up });
+    }
+    commands.spawn((
+        text(t("port.creative.allUpgrades"), font::PLAIN, c.title),
+        ChildOf(row),
+    ));
+}
 
 /// Épingle d'une forme requise : un clic l'épingle ou la désépingle.
 #[derive(Component, Debug, Clone, Copy)]
@@ -323,6 +375,7 @@ fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
         level: hub.upgrade_level(kind),
         requirements,
         affordable: hub.can_unlock_upgrade(kind, &sim.registry),
+        creative: sim.mode().is_creative(),
         theme,
     }
 }
@@ -359,6 +412,9 @@ fn sync_shop(
                 n.padding = UiRect::right(s.px(10.0));
             }),
         ));
+        if sim.mode().is_creative() {
+            spawn_all_tiers(&mut commands, content, settings.theme);
+        }
         for kind in UpgradeKind::ALL {
             commands.spawn((
                 ShopCard {
@@ -483,6 +539,12 @@ fn build_card(
         )],
         ChildOf(title),
     ));
+    if model.creative {
+        for up in [false, true] {
+            let kind = Some(kind);
+            spawn_tier_button(commands, title, TierButton { kind, up });
+        }
+    }
     commands.spawn((
         text(upgrade_name(kind), font::PLAIN, c.title),
         ChildOf(title),
@@ -736,6 +798,7 @@ fn big(n: u64) -> String {
 fn on_activate(
     activate: On<Activate>,
     buy: Query<&BuyButton>,
+    tiers: Query<&TierButton>,
     pins: Query<&PinButton>,
     infos: Query<&InfoButton>,
     // Absent hors partie (boutons du menu principal).
@@ -751,6 +814,16 @@ fn on_activate(
     if let Ok(&BuyButton(kind)) = buy.get(target) {
         // Refus silencieux si les formes manquent : le bouton est alors grisé.
         let _ = sim.apply(SimCommand::UnlockUpgrade(kind));
+    } else if let Ok(&TierButton { kind, up }) = tiers.get(target) {
+        for kind in kind.map_or(UpgradeKind::ALL.to_vec(), |kind| vec![kind]) {
+            let level = sim.hub.upgrade_level(kind);
+            let level = if up {
+                level + 1
+            } else {
+                level.saturating_sub(1)
+            };
+            let _ = sim.apply(SimCommand::SetUpgradeLevel { kind, level });
+        }
     } else if let Ok(&PinButton(def)) = pins.get(target) {
         let id = sim.registry.intern(def);
         sim.marks.toggle_pin(id);

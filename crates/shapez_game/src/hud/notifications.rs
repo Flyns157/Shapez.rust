@@ -16,7 +16,7 @@ use crate::{
     input::placement_ui::PlacementState,
     persistence::saves::LastSave,
     persistence::settings::Settings,
-    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet},
+    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet, StepTicks},
     state::MenuOverlay,
     theme::ThemeId,
 };
@@ -312,12 +312,17 @@ fn notify_new_upgrades(
     }
 }
 
+/// Ticks d'un pas avec Maj, au clavier comme sur la barre du mode créatif.
+pub const LONG_STEP: i32 = 10;
+
 fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
     placement: Res<PlacementState>,
     panel: Res<OpenPanel>,
     editor: Res<crate::input::editing_ui::Editor>,
+    sim: Option<Res<Sim>>,
     mut speed: ResMut<GameSpeed>,
+    mut steps: MessageWriter<StepTicks>,
     mut overlay: ResMut<MenuOverlay>,
 ) {
     // Échap ouvre et ferme le menu pause. Un overlay qui vient de changer (retour des
@@ -333,14 +338,22 @@ fn game_keys(
         return;
     }
     if just_pressed(&keys, Action::TogglePause) {
-        speed.0 = if speed.0 == 0 { 1 } else { 0 };
-    } else if just_pressed(&keys, Action::CycleGameSpeed) {
-        // x1 -> x2 -> x4 -> x1
-        speed.0 = match speed.0 {
-            1 => 2,
-            2 => 4,
-            _ => 1,
+        speed.paused = !speed.paused;
+    } else if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        // Le contrôle du temps appartient au mode créatif.
+        if just_pressed(&keys, Action::CycleGameSpeed) {
+            speed.cycle();
+        }
+        let count = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+            LONG_STEP
+        } else {
+            1
         };
+        if just_pressed(&keys, Action::StepTickBack) {
+            steps.write(StepTicks(-count));
+        } else if just_pressed(&keys, Action::StepTickForward) {
+            steps.write(StepTicks(count));
+        }
     }
     // Echap ferme d'abord le panneau ouvert, puis désélectionne le bâtiment en cours ;
     // sinon menu pause.

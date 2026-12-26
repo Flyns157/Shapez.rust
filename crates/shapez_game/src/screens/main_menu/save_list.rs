@@ -424,7 +424,16 @@ fn spawn_card_details(
 ) {
     let (level, ago) = match &entry.meta {
         Ok(meta) => (
-            tf("mainMenu.savegameLevel", &[("x", &meta.level.to_string())]),
+            tf(
+                "port.menu.levelAndMode",
+                &[
+                    (
+                        "level",
+                        &tf("mainMenu.savegameLevel", &[("x", &meta.level.to_string())]),
+                    ),
+                    ("mode", &super::new_game::mode_name(meta.mode)),
+                ],
+            ),
             time_ago(now.saturating_sub(meta.saved_at)),
         ),
         Err(_) => (
