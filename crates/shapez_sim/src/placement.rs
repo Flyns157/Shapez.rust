@@ -137,6 +137,36 @@ pub enum SimCommand {
     },
     /// Achète le prochain palier d'une famille d'améliorations.
     UnlockUpgrade(crate::upgrades::UpgradeKind),
+    /// Place la partie à ce niveau (créatif).
+    SetLevel(u32),
+    /// Fixe le palier d'une famille d'améliorations, sans la payer (créatif).
+    SetUpgradeLevel {
+        kind: crate::upgrades::UpgradeKind,
+        level: usize,
+    },
+    /// Remplit un stockage de l'item qu'il contient, ou de `item` s'il est vide (créatif).
+    FillStorage {
+        tile: TilePos,
+        item: Option<Item>,
+    },
+    /// Vide un stockage (créatif).
+    ClearStorage {
+        tile: TilePos,
+    },
+}
+
+impl SimCommand {
+    /// Commande refusée hors du mode créatif.
+    pub fn is_creative_only(&self) -> bool {
+        match self {
+            Self::Place(placement) => placement.kind.is_creative_only(),
+            Self::SetLevel(_)
+            | Self::SetUpgradeLevel { .. }
+            | Self::FillStorage { .. }
+            | Self::ClearStorage { .. } => true,
+            Self::Remove { .. } | Self::Configure { .. } | Self::UnlockUpgrade(_) => false,
+        }
+    }
 }
 
 /// Événement produit par la simulation, consommé par le rendu, l'audio…
@@ -165,6 +195,8 @@ pub enum SimEvent {
         kind: crate::upgrades::UpgradeKind,
         level: usize,
     },
+    /// Niveau ou palier changé à la main en mode créatif.
+    ProgressChanged,
 }
 
 /// Raison d'un refus de commande.
@@ -182,6 +214,12 @@ pub enum CommandError {
     CannotAfford,
     /// Ce bâtiment n'a pas de réglage.
     NotConfigurable,
+    /// Réservé au mode créatif.
+    CreativeOnly,
+    /// Pas de stockage sur cette tuile.
+    NotAStorage,
+    /// Stockage vide, et aucun item choisi pour le remplir.
+    NothingToStore,
 }
 
 /// Bâtiments du monde et leur occupation des grilles.

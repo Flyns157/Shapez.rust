@@ -4,15 +4,18 @@
 //! La simulation accepte tout bâtiment (bac à sable, tests) : c'est l'interface qui
 //! filtre la barre d'outils avec ces fonctions.
 
+use crate::SimWorld;
 use crate::building::{BuildingKind, Variant};
 use crate::hub_goals::{HubGoals, Reward};
 
-/// Le bâtiment apparaît-il dans la barre d'outils ?
-pub fn is_unlocked(kind: BuildingKind, hub: &HubGoals) -> bool {
+/// Le bâtiment apparaît-il dans la barre d'outils ? Ceux du mode créatif y sont dès le
+/// premier niveau.
+pub fn is_unlocked(kind: BuildingKind, world: &SimWorld) -> bool {
     use BuildingKind::*;
     let reward = match kind {
         Belt | Miner => return true,
         Hub => return false,
+        ItemProducer => return world.mode().is_creative(),
         Cutter | Trash => Reward::CutterAndTrash,
         Balancer => Reward::Balancer,
         Rotater => Reward::Rotater,
@@ -29,7 +32,7 @@ pub fn is_unlocked(kind: BuildingKind, hub: &HubGoals) -> bool {
         Display => Reward::Display,
         Analyzer | Comparator | VirtualProcessor => Reward::VirtualProcessing,
     };
-    hub.is_reward_unlocked(reward)
+    world.hub.is_reward_unlocked(reward)
 }
 
 /// Variantes proposées, dans l'ordre de la touche T.
@@ -96,38 +99,52 @@ pub fn available_variants(kind: BuildingKind, hub: &HubGoals) -> Vec<Variant> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shapez_core::ShapeRegistry;
+    use crate::mode::GameOptions;
+
+    fn unlocked(world: &SimWorld) -> Vec<BuildingKind> {
+        BuildingKind::ALL
+            .into_iter()
+            .filter(|&k| is_unlocked(k, world))
+            .collect()
+    }
 
     #[test]
     fn a_new_game_only_has_belts_and_miners() {
-        let mut reg = ShapeRegistry::new();
-        let hub = HubGoals::new(0, &mut reg);
-        let unlocked: Vec<_> = BuildingKind::ALL
-            .into_iter()
-            .filter(|&k| is_unlocked(k, &hub))
-            .collect();
-        assert_eq!(unlocked, [BuildingKind::Belt, BuildingKind::Miner]);
+        let world = SimWorld::new(0);
+        assert_eq!(unlocked(&world), [BuildingKind::Belt, BuildingKind::Miner]);
         assert_eq!(
-            available_variants(BuildingKind::Painter, &hub),
+            available_variants(BuildingKind::Painter, &world.hub),
             [Variant::Default, Variant::Mirrored]
         );
     }
 
     #[test]
-    fn rewards_unlock_buildings_and_variants() {
-        let mut reg = ShapeRegistry::new();
-        let mut hub = HubGoals::new(0, &mut reg);
-        hub.grant_reward(Reward::CutterAndTrash);
-        hub.grant_reward(Reward::MinerChainable);
-        hub.grant_reward(Reward::Splitter);
-        assert!(is_unlocked(BuildingKind::Trash, &hub));
-        assert!(!is_unlocked(BuildingKind::Balancer, &hub));
+    fn the_item_producer_belongs_to_creative_mode() {
+        let world = SimWorld::with_options(GameOptions::creative(0));
         assert_eq!(
-            available_variants(BuildingKind::Miner, &hub),
+            unlocked(&world),
+            [
+                BuildingKind::Belt,
+                BuildingKind::Miner,
+                BuildingKind::ItemProducer
+            ]
+        );
+    }
+
+    #[test]
+    fn rewards_unlock_buildings_and_variants() {
+        let mut world = SimWorld::new(0);
+        world.hub.grant_reward(Reward::CutterAndTrash);
+        world.hub.grant_reward(Reward::MinerChainable);
+        world.hub.grant_reward(Reward::Splitter);
+        assert!(is_unlocked(BuildingKind::Trash, &world));
+        assert!(!is_unlocked(BuildingKind::Balancer, &world));
+        assert_eq!(
+            available_variants(BuildingKind::Miner, &world.hub),
             [Variant::Chainable]
         );
         assert_eq!(
-            available_variants(BuildingKind::Balancer, &hub),
+            available_variants(BuildingKind::Balancer, &world.hub),
             [
                 Variant::Default,
                 Variant::Splitter,

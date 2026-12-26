@@ -69,6 +69,9 @@ pub enum BuildingKind {
     /// Processeurs virtuels : découpe (variante par défaut), rotation, empilage,
     /// peinture et désempilage, sur des signaux.
     VirtualProcessor,
+    /// Producteur de formes, réservé au mode créatif : éjecte sans fin l'item du signal
+    /// reçu (`MetaItemProducerBuilding`).
+    ItemProducer,
 }
 
 /// Variante d'un bâtiment (`enum*Variants` du JS). Chaque type n'accepte que les
@@ -122,7 +125,7 @@ pub enum Variant {
 }
 
 impl BuildingKind {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Belt,
         Self::Balancer,
         Self::UndergroundBelt,
@@ -147,6 +150,7 @@ impl BuildingKind {
         Self::Analyzer,
         Self::Comparator,
         Self::VirtualProcessor,
+        Self::ItemProducer,
     ];
 
     /// Identifiant du JS (`MetaBuilding.getId()`), utile pour les sauvegardes.
@@ -176,6 +180,7 @@ impl BuildingKind {
             Self::Analyzer => "analyzer",
             Self::Comparator => "comparator",
             Self::VirtualProcessor => "virtual_processor",
+            Self::ItemProducer => "item_producer",
         }
     }
 
@@ -226,6 +231,11 @@ impl BuildingKind {
     /// constant, état d'un levier.
     pub const fn is_configurable(self) -> bool {
         matches!(self, Self::ConstantSignal | Self::Lever)
+    }
+
+    /// Bâtiment réservé au mode créatif.
+    pub const fn is_creative_only(self) -> bool {
+        matches!(self, Self::ItemProducer)
     }
 
     /// `getIsRemovable` : le hub ne peut pas être supprimé.
@@ -327,7 +337,7 @@ pub fn pins(kind: BuildingKind, variant: Variant) -> Vec<PinSlot> {
             direction: Left,
             kind: Ejector,
         }],
-        BuildingKind::Display => vec![pin(Bottom, Acceptor)],
+        BuildingKind::Display | BuildingKind::ItemProducer => vec![pin(Bottom, Acceptor)],
         BuildingKind::Filter => vec![pin(Left, Acceptor)],
         // Sortie 0 : un item est passé dans la dernière seconde ; sortie 1 : dernier item.
         BuildingKind::Reader => vec![pin(Right, Ejector), pin(Left, Ejector)],
@@ -529,7 +539,7 @@ pub fn slots(kind: BuildingKind, variant: Variant, rotation_variant: u8) -> Slot
             vec![acc(0, 0, Bottom, Color), acc(1, 0, Bottom, Color)],
             vec![ej(0, 0, Top)],
         ),
-        Miner => (vec![], vec![ej(0, 0, Top)]),
+        Miner | ItemProducer => (vec![], vec![ej(0, 0, Top)]),
         Trash => (
             [Top, Right, Bottom, Left]
                 .into_iter()

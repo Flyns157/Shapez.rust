@@ -21,9 +21,11 @@ pub mod building;
 pub mod editing;
 pub mod factory;
 pub mod freeplay;
+pub mod history;
 pub mod hub_goals;
 pub mod map;
 pub mod marks;
+pub mod mode;
 pub mod placement;
 pub mod stress;
 pub mod units;
@@ -32,8 +34,9 @@ pub mod upgrades;
 pub mod wires;
 
 use building::{Building, BuildingKind, Layer};
-use factory::{Factory, TickContext};
+use factory::{Factory, STORAGE_CAPACITY, Storage, TickContext};
 use hub_goals::HubGoals;
+use mode::{GameMode, GameOptions};
 use placement::{BuildingId, Buildings, CommandError, Placement, SimCommand, SimEvent};
 use shapez_core::{Item, Rotation, ShapeRegistry, TilePos};
 use units::TICK;
@@ -47,6 +50,9 @@ pub struct SimWorld {
     tick: u64,
     /// Date de jeu (`root.time.now()`), en unités de [`units::SECOND`].
     time: u64,
+    /// Mode de jeu, fixé à la création de la partie.
+    #[serde(default)]
+    mode: GameMode,
     /// Carte (ressources générées depuis la graine).
     pub map: map::Map,
     /// Bâtiments posés et grille d'occupation.
@@ -65,6 +71,10 @@ pub struct SimWorld {
     pub wiring: wires::Wiring,
     #[serde(skip)]
     events: Vec<SimEvent>,
+    /// Change à chaque action du joueur : ce que les ticks seuls ne rejoueraient pas
+    /// (voir [`history`]).
+    #[serde(skip)]
+    revision: u64,
 }
 
 impl Default for SimWorld {
@@ -74,14 +84,20 @@ impl Default for SimWorld {
 }
 
 impl SimWorld {
-    /// Nouveau monde ; la graine est un entier comme `map.seed` dans le JS.
+    /// Nouveau monde de survie ; la graine est un entier comme `map.seed` dans le JS.
     pub fn new(seed: u32) -> Self {
+        Self::with_options(GameOptions::new(seed))
+    }
+
+    /// Nouveau monde, sans hub.
+    pub fn with_options(options: GameOptions) -> Self {
         let mut registry = ShapeRegistry::new();
-        let hub = HubGoals::new(seed, &mut registry);
+        let hub = HubGoals::new(options.seed, &mut registry);
         Self {
             tick: 0,
             time: 0,
-            map: map::Map::new(seed),
+            mode: options.mode,
+            map: map::Map::with_resources(options.seed, options.resources),
             buildings: Buildings::default(),
             factory: Factory::default(),
             registry,
@@ -89,12 +105,18 @@ impl SimWorld {
             marks: marks::Marks::default(),
             wiring: wires::Wiring::default(),
             events: Vec::new(),
+            revision: 0,
         }
     }
 
-    /// Nouvelle partie : le hub 4×4 est posé en (-2, -2) comme dans `core.js`.
+    /// Nouvelle partie de survie.
     pub fn new_game(seed: u32) -> Self {
-        let mut world = Self::new(seed);
+        Self::new_game_with(GameOptions::new(seed))
+    }
+
+    /// Nouvelle partie : le hub 4×4 est posé en (-2, -2) comme dans `core.js`.
+    pub fn new_game_with(options: GameOptions) -> Self {
+        let mut world = Self::with_options(options);
         let hub = Placement::new(BuildingKind::Hub, TilePos::new(-2, -2), Rotation::R0);
         world
             .apply(SimCommand::Place(hub))
@@ -102,8 +124,22 @@ impl SimWorld {
         world
     }
 
+    /// Mode de jeu de la partie.
+    pub fn mode(&self) -> GameMode {
+        self.mode
+    }
+
+    /// Change le mode d'une partie (import d'une sauvegarde, tests).
+    pub fn set_mode(&mut self, mode: GameMode) {
+        self.mode = mode;
+    }
+
     /// Applique une commande du joueur. Toute mutation du monde passe par ici.
     pub fn apply(&mut self, command: SimCommand) -> Result<Option<BuildingId>, CommandError> {
+        if command.is_creative_only() && !self.mode.is_creative() {
+            return Err(CommandError::CreativeOnly);
+        }
+        self.revision += 1;
         let start = self.events.len();
         let result = match command {
             SimCommand::Place(p) => self.buildings.place(p, &mut self.events).map(Some),
@@ -130,6 +166,21 @@ impl SimWorld {
                     Err(CommandError::CannotAfford)
                 }
             }
+            SimCommand::SetLevel(level) => {
+                self.hub.restore_level(level, &mut self.registry);
+                self.events.push(SimEvent::ProgressChanged);
+                Ok(None)
+            }
+            SimCommand::SetUpgradeLevel { kind, level } => {
+                self.hub.set_upgrade_level(kind, level);
+                self.events.push(SimEvent::ProgressChanged);
+                Ok(None)
+            }
+            SimCommand::FillStorage { tile, item } => self.fill_storage(tile, item).map(|()| None),
+            SimCommand::ClearStorage { tile } => self
+                .storage_at(tile)
+                .map(|(id, _)| self.factory.set_storage(id, Storage::default()))
+                .map(|_| None),
         };
         // Signaux `entityAdded` / `entityDestroyed`, dans l'ordre.
         let mut i = start;
@@ -152,6 +203,28 @@ impl SimWorld {
             i += 1;
         }
         result
+    }
+
+    /// Stockage posé sur `tile`.
+    fn storage_at(&self, tile: TilePos) -> Result<(BuildingId, Storage), CommandError> {
+        self.buildings
+            .at(tile)
+            .and_then(|id| Some((id, *self.factory.storage(id)?)))
+            .ok_or(CommandError::NotAStorage)
+    }
+
+    /// Remplit un stockage de l'item qu'il contient déjà, sinon de `item`.
+    fn fill_storage(&mut self, tile: TilePos, item: Option<Item>) -> Result<(), CommandError> {
+        let (id, storage) = self.storage_at(tile)?;
+        let item = storage.item.or(item).ok_or(CommandError::NothingToStore)?;
+        self.factory.set_storage(
+            id,
+            Storage {
+                item: Some(item),
+                count: STORAGE_CAPACITY,
+            },
+        );
+        Ok(())
     }
 
     /// `BeltSystem.updateSurroundingBeltPlacement` : réoriente les convoyeurs autour
@@ -196,6 +269,7 @@ impl SimWorld {
         let Some(&current) = self.buildings.get(id) else {
             return;
         };
+        self.revision += 1;
         if current.config != state.config {
             let _ = self.apply(SimCommand::Configure {
                 tile: current.origin,
@@ -252,6 +326,7 @@ impl SimWorld {
 
     /// Vide les items de ces bâtiments (`HUDMassSelector.clearBelts`).
     pub fn clear_items(&mut self, ids: &[BuildingId]) {
+        self.revision += 1;
         for &id in ids {
             self.factory.clear_items(id);
         }
@@ -259,6 +334,7 @@ impl SimWorld {
 
     /// Dépose un item au début du chemin du convoyeur posé sur `tile`.
     pub fn inject_item(&mut self, tile: TilePos, item: shapez_core::Item) -> bool {
+        self.revision += 1;
         match self.buildings.at(tile) {
             Some(id) => self.factory.inject(id, item, &self.hub.upgrades()),
             None => false,
@@ -295,6 +371,65 @@ impl SimWorld {
     pub fn restore_time(&mut self, time: u64) {
         self.tick = time / TICK;
         self.time = self.tick * TICK;
+    }
+
+    /// Compteur des actions du joueur.
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Copie du monde pour [`history`], sans ce qu'un retour en arrière garde du présent :
+    /// cache de la carte, formes connues et marques.
+    pub(crate) fn keyframe(&mut self) -> Self {
+        let map = self.map.take_cache();
+        let registry = std::mem::take(&mut self.registry);
+        let marks = std::mem::take(&mut self.marks);
+        let events = std::mem::take(&mut self.events);
+        let copy = self.clone();
+        self.map.restore_cache(map);
+        self.registry = registry;
+        self.marks = marks;
+        self.events = events;
+        copy
+    }
+
+    /// Revient à l'état du tick `target` en rejouant la partie depuis `keyframe`, puis
+    /// signale les bâtiments qui diffèrent. Les marques sont celles du présent, et la liste
+    /// des formes ne perd rien, pour que les images déjà dessinées restent valables.
+    pub(crate) fn return_to(&mut self, keyframe: &Self, target: u64) {
+        let mut past = keyframe.clone();
+        past.map.restore_cache(self.map.take_cache());
+        past.registry = std::mem::take(&mut self.registry);
+        past.marks = std::mem::take(&mut self.marks);
+        while past.tick < target {
+            past.tick();
+        }
+        past.events = std::mem::take(&mut self.events);
+        for (id, &building) in self.buildings.iter() {
+            match past.buildings.get(id) {
+                Some(&old) if old == building => {}
+                Some(&old)
+                    if (old.kind, old.variant) == (building.kind, building.variant)
+                        && old.origin == building.origin =>
+                {
+                    past.events.push(SimEvent::BuildingChanged {
+                        id,
+                        building: old,
+                        previous: building,
+                    });
+                }
+                _ => past.events.push(SimEvent::BuildingRemoved { id, building }),
+            }
+        }
+        for (id, &building) in past.buildings.iter() {
+            let kept = self.buildings.get(id).is_some_and(|b| {
+                (b.kind, b.variant, b.origin) == (building.kind, building.variant, building.origin)
+            });
+            if !kept {
+                past.events.push(SimEvent::BuildingPlaced { id, building });
+            }
+        }
+        *self = past;
     }
 
     /// Désactive tous les raccourcis de calcul (chemins dormants, cibles d'éjection,
@@ -371,6 +506,88 @@ mod tests {
             .unwrap();
         assert_eq!(world.buildings.len(), 0);
         assert_eq!(world.drain_events().count(), 2);
+    }
+
+    #[test]
+    fn creative_commands_are_refused_in_survival() {
+        let tile = TilePos::new(5, 5);
+        let commands = [
+            SimCommand::SetLevel(5),
+            SimCommand::SetUpgradeLevel {
+                kind: upgrades::UpgradeKind::Belt,
+                level: 3,
+            },
+            SimCommand::Place(Placement::new(
+                BuildingKind::ItemProducer,
+                tile,
+                Rotation::R0,
+            )),
+            SimCommand::FillStorage { tile, item: None },
+            SimCommand::ClearStorage { tile },
+        ];
+        let mut world = SimWorld::new_game(1);
+        for command in commands {
+            assert_eq!(world.apply(command), Err(CommandError::CreativeOnly));
+        }
+        assert_eq!(world.hub.level, 1);
+
+        let mut world = SimWorld::new_game_with(GameOptions::creative(1));
+        for command in &commands[..3] {
+            world.apply(*command).unwrap();
+        }
+        assert_eq!(world.hub.level, 5);
+        assert_eq!(world.hub.upgrade_level(upgrades::UpgradeKind::Belt), 3);
+    }
+
+    #[test]
+    fn levels_go_up_and_down() {
+        use hub_goals::Reward;
+        let mut world = SimWorld::new_game_with(GameOptions::creative(1));
+        world.apply(SimCommand::SetLevel(3)).unwrap();
+        assert!(world.hub.is_reward_unlocked(Reward::CutterAndTrash));
+        assert_eq!(
+            world.registry.get(world.hub.goal().shape).short_key(),
+            "RuRuRuRu"
+        );
+        world.apply(SimCommand::SetLevel(0)).unwrap();
+        assert_eq!(world.hub.level, 1);
+        assert!(!world.hub.is_reward_unlocked(Reward::CutterAndTrash));
+    }
+
+    #[test]
+    fn storages_fill_and_clear() {
+        let mut world = SimWorld::new_game_with(GameOptions::creative(1));
+        let tile = TilePos::new(6, 6);
+        let id = world
+            .apply(SimCommand::Place(Placement::new(
+                BuildingKind::Storage,
+                tile,
+                Rotation::R0,
+            )))
+            .unwrap()
+            .unwrap();
+        let red = Some(Item::Color(shapez_core::Color::Red));
+        let blue = Some(Item::Color(shapez_core::Color::Blue));
+        let fill = |item| SimCommand::FillStorage { tile, item };
+        assert_eq!(world.apply(fill(None)), Err(CommandError::NothingToStore));
+        world.apply(fill(red)).unwrap();
+        let full = Storage {
+            item: red,
+            count: STORAGE_CAPACITY,
+        };
+        assert_eq!(world.factory.storage(id), Some(&full));
+        // Un stockage entamé garde son item.
+        world.advance(60);
+        world.apply(fill(blue)).unwrap();
+        assert_eq!(world.factory.storage(id), Some(&full));
+        world.apply(SimCommand::ClearStorage { tile }).unwrap();
+        assert_eq!(world.factory.storage(id), Some(&Storage::default()));
+        assert_eq!(
+            world.apply(SimCommand::ClearStorage {
+                tile: TilePos::new(0, 0)
+            }),
+            Err(CommandError::NotAStorage)
+        );
     }
 
     #[test]

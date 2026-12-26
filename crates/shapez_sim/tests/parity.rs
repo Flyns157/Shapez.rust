@@ -14,6 +14,7 @@ use shapez_core::{Color, Item, ShapeDef, TilePos};
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer},
+    mode::GameOptions,
     placement::{BuildingId, Placement, SimCommand},
     upgrades::UpgradeKind,
 };
@@ -131,6 +132,11 @@ impl Game {
                 config: Some(self.bool()),
             },
             92..=93 => return world.buildings.at(self.tile()).map(Action::Clear),
+            94 => SimCommand::FillStorage {
+                tile: self.tile(),
+                item: Some(self.item()),
+            },
+            95 => SimCommand::ClearStorage { tile: self.tile() },
             _ => return None,
         };
         Some(Action::Command(command))
@@ -158,7 +164,7 @@ fn reload(world: &SimWorld) -> SimWorld {
 #[test]
 fn shortcuts_change_nothing() {
     for seed in 0..GAMES {
-        let mut fast = SimWorld::new_game(seed as u32);
+        let mut fast = SimWorld::new_game_with(GameOptions::creative(seed as u32));
         for key in UPGRADE_SHAPES {
             let shape = fast.registry.intern(ShapeDef::from_short_key(key).unwrap());
             fast.hub.add_stored(shape, 1_000_000);
