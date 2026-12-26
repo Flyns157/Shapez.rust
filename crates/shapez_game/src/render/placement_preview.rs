@@ -60,6 +60,12 @@ const OFFSET_SHIFT: i32 = 10;
 /// Côté des flèches, en unités monde.
 const ARROW_SIZE: f32 = 13.0;
 
+/// Images des flèches : slot libre ou relié, puis slot bloqué.
+pub const SLOT_ARROW_IMAGES: [&str; 2] = [
+    "sprites/misc/slot_good_arrow.png",
+    "sprites/misc/slot_bad_arrow.png",
+];
+
 fn mark(connected: bool, blocked: bool) -> SlotMark {
     if blocked {
         SlotMark::Blocked
@@ -256,10 +262,11 @@ fn update_slot_arrows(
     };
     let mut pool = sprites.iter_mut();
     for arrow in &arrows {
+        let [good, bad] = SLOT_ARROW_IMAGES;
         let image = assets.load(if arrow.mark == SlotMark::Blocked {
-            "sprites/misc/slot_bad_arrow.png"
+            bad
         } else {
-            "sprites/misc/slot_good_arrow.png"
+            good
         });
         let alpha = if arrow.mark == SlotMark::Free {
             0.3

@@ -6,10 +6,10 @@
 //! vue d'ensemble, aucun : les silhouettes sont dans l'image des chunks
 //! (`map_render`). Pendant l'export F3, ce sont les chunks de la zone exportée.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bevy::prelude::*;
-use shapez_core::{Direction, Item, TilePos};
+use shapez_core::{Direction, Item, Rotation, TilePos};
 use shapez_sim::{
     building::{
         Building, BuildingKind, Layer, PinKind, Variant, belt_variant, dimensions, pins,
@@ -175,6 +175,34 @@ pub fn blueprint_sprite_path(building: &Building) -> String {
         Some(name) => format!("sprites/blueprints/{name}"),
         None => path,
     }
+}
+
+/// Tous les chemins que [`blueprint_sprite_path`] peut rendre, sans doublon. Le hub n'a
+/// pas de plan : il ne se pose pas.
+pub fn blueprint_sprite_paths() -> BTreeSet<String> {
+    // Un câble a quatre formes (`wire_type`), le plus grand nombre de variantes de
+    // rotation.
+    const ROTATION_VARIANTS: std::ops::RangeInclusive<u8> = 0..=wire_type::CROSS;
+    let mut paths = BTreeSet::new();
+    for kind in BuildingKind::ALL {
+        if kind == BuildingKind::Hub {
+            continue;
+        }
+        for &variant in kind.variants() {
+            for rotation_variant in ROTATION_VARIANTS {
+                paths.insert(blueprint_sprite_path(&Building {
+                    kind,
+                    variant,
+                    rotation_variant,
+                    origin: TilePos::new(0, 0),
+                    rotation: Rotation::R0,
+                    original_rotation: Rotation::R0,
+                    config: None,
+                }));
+            }
+        }
+    }
+    paths
 }
 
 fn variant_suffix(variant: Variant) -> Option<&'static str> {
@@ -419,7 +447,6 @@ fn despawn_all(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shapez_core::Rotation;
 
     #[test]
     fn sprite_names_match_res_raw() {
@@ -443,6 +470,29 @@ mod tests {
             sprite_path(BuildingKind::Balancer, Variant::SplitterInverse, 0),
             "sprites/buildings/balancer-splitter-inverse.png"
         );
+    }
+
+    #[test]
+    fn blueprint_paths_cover_every_shape_in_hand() {
+        let paths = blueprint_sprite_paths();
+        for path in [
+            "sprites/blueprints/belt_left.png",
+            "sprites/blueprints/belt_right.png",
+            "sprites/blueprints/underground_belt_exit-tier2.png",
+            "sprites/blueprints/cutter-quad.png",
+            "sprites/wires/sets/second_cross.png",
+        ] {
+            assert!(paths.contains(path), "{path}");
+        }
+        assert!(!paths.contains("sprites/blueprints/hub.png"));
+    }
+
+    #[test]
+    #[ignore = "nécessite cargo xtask import-assets"]
+    fn every_blueprint_sprite_is_imported() {
+        for path in blueprint_sprite_paths() {
+            assert!(crate::asset_dir().join(&path).is_file(), "{path} manque");
+        }
     }
 
     fn at(kind: BuildingKind, variant: Variant, x: i32, y: i32, rotation: Rotation) -> Building {

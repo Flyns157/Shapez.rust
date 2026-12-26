@@ -100,6 +100,7 @@ impl Plugin for GamePlugin {
         ))
         .add_plugins((
             render::screenshot::ScreenshotPlugin,
+            render::pending_sprites::PendingSpritesPlugin,
             input::keybindings::KeybindingsPlugin,
             screens::keybindings_ui::KeybindingsUiPlugin,
             hud::click_through::ClickThroughPlugin,

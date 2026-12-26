@@ -39,7 +39,8 @@ use crate::{
     input::keybindings::{self, Action, just_pressed, tk_with},
     input::player_input::PlayerInput,
     persistence::settings::Settings,
-    render::buildings_view::{blueprint_sprite_path, building_sprite},
+    render::buildings_view::{blueprint_sprite_path, blueprint_sprite_paths, building_sprite},
+    render::placement_preview::SLOT_ARROW_IMAGES,
     sim::Sim,
     theme::ThemedText,
 };
@@ -411,6 +412,25 @@ fn pipette_on_empty_tile(
 #[derive(Component, Debug)]
 struct Ghost;
 
+/// Images du fantôme et de ses flèches, gardées en mémoire dès le démarrage, comme dans
+/// le jeu d'origine. Sans cela, Bevy libère celle que le fantôme quitte (un convoyeur
+/// qui tourne d'une case à l'autre) et la recharge à la suivante : le fantôme
+/// disparaîtrait le temps du chargement.
+#[derive(Resource, Debug)]
+struct GhostImages {
+    _kept: Vec<Handle<Image>>,
+}
+
+fn load_ghost_images(mut commands: Commands, assets: Res<AssetServer>) {
+    let arrows = SLOT_ARROW_IMAGES.map(String::from);
+    let kept = blueprint_sprite_paths()
+        .into_iter()
+        .chain(arrows)
+        .map(|path| assets.load(path))
+        .collect();
+    commands.insert_resource(GhostImages { _kept: kept });
+}
+
 /// Profondeur du fantôme de placement, au-dessus des bâtiments et de la couche wires.
 pub const GHOST_Z: f32 = 50.0;
 
@@ -424,6 +444,7 @@ impl Plugin for PlacementUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlacementState>()
             .init_resource::<LockAssets>()
+            .add_systems(Startup, load_ghost_images)
             .add_systems(OnEnter(AppState::InGame), spawn_toolbar)
             .add_systems(
                 OnExit(AppState::InGame),
