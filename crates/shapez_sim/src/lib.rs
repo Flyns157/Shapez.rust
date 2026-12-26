@@ -174,15 +174,52 @@ impl SimWorld {
                 let belt = *belt;
                 let (rotation, variant) = self.buildings.optimal_belt(tile, belt.original_rotation);
                 if rotation != belt.rotation || variant != belt.rotation_variant {
-                    let original = self.factory.detach_belt(id, &self.buildings);
-                    self.buildings
-                        .set_orientation(id, rotation, variant, &mut self.events);
-                    self.factory.reattach_belt(id, original, &self.buildings);
+                    self.orient_belt(id, rotation, variant);
                 }
                 touched.push(id);
             }
         }
         self.factory.notify_paths_of(&touched, &self.buildings);
+    }
+
+    /// Réoriente un convoyeur et l'insère dans le chemin qui lui correspond.
+    fn orient_belt(&mut self, id: BuildingId, rotation: Rotation, variant: u8) {
+        let original = self.factory.detach_belt(id, &self.buildings);
+        self.buildings
+            .set_orientation(id, rotation, variant, &mut self.events);
+        self.factory.reattach_belt(id, original, &self.buildings);
+    }
+
+    /// Redonne à un bâtiment en place l'orientation et le réglage de `state`
+    /// (annulation) ; seuls les convoyeurs et les câbles changent d'orientation.
+    pub(crate) fn restore_state(&mut self, id: BuildingId, state: &Building) {
+        let Some(&current) = self.buildings.get(id) else {
+            return;
+        };
+        if current.config != state.config {
+            let _ = self.apply(SimCommand::Configure {
+                tile: current.origin,
+                layer: current.kind.layer(),
+                config: state.config,
+            });
+        }
+        if (current.rotation, current.rotation_variant) == (state.rotation, state.rotation_variant)
+        {
+            return;
+        }
+        match current.kind {
+            BuildingKind::Belt => {
+                self.orient_belt(id, state.rotation, state.rotation_variant);
+                self.factory.notify_paths_of(&[id], &self.buildings);
+            }
+            BuildingKind::Wire => self.buildings.set_orientation(
+                id,
+                state.rotation,
+                state.rotation_variant,
+                &mut self.events,
+            ),
+            _ => {}
+        }
     }
 
     /// `WireSystem.updateSurroundingWirePlacement` : redonne leur forme aux câbles du

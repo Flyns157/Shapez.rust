@@ -2,7 +2,7 @@
 //! (port de `blueprint.js` et de la logique de `hud/parts/mass_selector.js`).
 //!
 //! Le jeu d'origine n'a pas d'annulation ; ici chaque action du joueur produit une
-//! [`Transaction`] (bâtiments posés et retirés) que l'[`History`] sait inverser.
+//! [`Transaction`] (bâtiments posés, retirés et modifiés) que l'[`History`] sait inverser.
 
 use std::sync::LazyLock;
 
@@ -26,89 +26,143 @@ pub fn blueprint_shape() -> ShapeDef {
 }
 
 /// Effet net d'une action sur les bâtiments.
+///
+/// Les identifiants ne servent qu'à réunir les étapes d'une même action : un bâtiment
+/// reposé par une annulation en reçoit un nouveau. [`SimWorld::revert`] retrouve donc
+/// les bâtiments par leur place.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Transaction {
-    /// Bâtiments posés (état final, après orientation automatique).
+    /// Bâtiments posés.
     pub placed: Vec<(BuildingId, Building)>,
-    /// Bâtiments retirés, dans leur état d'avant.
+    /// Bâtiments retirés, dans leur état d'avant l'action.
     pub removed: Vec<(BuildingId, Building)>,
+    /// Bâtiments restés en place mais réglés ou réorientés, dans leur état d'avant
+    /// l'action.
+    pub changed: Vec<(BuildingId, Building)>,
+}
+
+/// Position d'un bâtiment dans une liste ; les derniers ajoutés d'abord, ce sont eux
+/// que touchent les étapes suivantes.
+fn position(list: &[(BuildingId, Building)], id: BuildingId) -> Option<usize> {
+    list.iter().rposition(|(i, _)| *i == id)
 }
 
 impl Transaction {
     pub fn is_empty(&self) -> bool {
-        self.placed.is_empty() && self.removed.is_empty()
+        self.placed.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+    }
+
+    fn on_placed(&mut self, id: BuildingId, building: Building) {
+        self.placed.push((id, building));
+    }
+
+    /// `previous` : état avant cette étape, oublié si une étape précédente avait déjà
+    /// changé ou posé le bâtiment.
+    fn on_changed(&mut self, id: BuildingId, previous: Building) {
+        if position(&self.placed, id).is_none() && position(&self.changed, id).is_none() {
+            self.changed.push((id, previous));
+        }
+    }
+
+    fn on_removed(&mut self, id: BuildingId, building: Building) {
+        // Posé puis retiré dans la même action : il n'a jamais existé.
+        if let Some(i) = position(&self.placed, id) {
+            self.placed.remove(i);
+            return;
+        }
+        // Le retrait d'un voisin a pu le réorienter juste avant : c'est l'état d'avant
+        // l'action qu'il faudra rendre.
+        let before = position(&self.changed, id).map(|i| self.changed.remove(i).1);
+        self.removed.push((id, before.unwrap_or(building)));
     }
 
     /// Ajoute une transaction appliquée juste après (une action en plusieurs étapes,
     /// comme un glisser de convoyeurs, s'annule d'un coup).
     pub fn merge(&mut self, next: Transaction) {
         for (id, building) in next.removed {
-            match self.placed.iter().position(|(i, _)| *i == id) {
-                Some(i) => {
-                    self.placed.remove(i);
-                }
-                None => self.removed.push((id, building)),
-            }
+            self.on_removed(id, building);
+        }
+        for (id, previous) in next.changed {
+            self.on_changed(id, previous);
         }
         for (id, building) in next.placed {
-            match self.placed.iter_mut().find(|(i, _)| *i == id) {
-                Some(entry) => entry.1 = building,
-                None => self.placed.push((id, building)),
-            }
+            self.on_placed(id, building);
         }
     }
 }
 
 impl SimWorld {
-    /// Applique des commandes de pose et de suppression, en ignorant celles qui
-    /// échouent, et renvoie leur effet net.
+    /// Applique des commandes de pose, de suppression et de réglage, en ignorant celles
+    /// qui échouent, et renvoie leur effet net.
     pub fn apply_all(&mut self, commands: impl IntoIterator<Item = SimCommand>) -> Transaction {
         let start = self.events.len();
         for command in commands {
             let _ = self.apply(command);
         }
+        self.transaction_since(start)
+    }
+
+    /// Effet net des événements produits depuis l'indice `start`.
+    fn transaction_since(&self, start: usize) -> Transaction {
         let mut tx = Transaction::default();
         for event in &self.events[start..] {
             match *event {
-                SimEvent::BuildingPlaced { id, building } => tx.placed.push((id, building)),
-                SimEvent::BuildingChanged { id, building } => {
-                    if let Some(entry) = tx.placed.iter_mut().find(|(i, _)| *i == id) {
-                        entry.1 = building;
-                    }
-                }
-                SimEvent::BuildingRemoved { id, building } => {
-                    // Posé puis retiré dans la même action : il n'a jamais existé.
-                    match tx.placed.iter().position(|(i, _)| *i == id) {
-                        Some(i) => {
-                            tx.placed.remove(i);
-                        }
-                        None => tx.removed.push((id, building)),
-                    }
-                }
+                SimEvent::BuildingPlaced { id, building } => tx.on_placed(id, building),
+                SimEvent::BuildingChanged { id, previous, .. } => tx.on_changed(id, previous),
+                SimEvent::BuildingRemoved { id, building } => tx.on_removed(id, building),
                 _ => {}
             }
         }
+        // État final des bâtiments posés, après orientation automatique.
+        for (id, building) in &mut tx.placed {
+            if let Some(current) = self.buildings.get(*id) {
+                *building = *current;
+            }
+        }
+        // Un voisin réorienté puis revenu à son état de départ n'a pas changé.
+        tx.changed
+            .retain(|(id, before)| self.buildings.get(*id) != Some(before));
         tx
     }
 
+    /// Bâtiment qui occupe la place de `building`, avec le même type et la même
+    /// variante, quel que soit son identifiant.
+    fn find_same(&self, building: &Building) -> Option<BuildingId> {
+        self.buildings
+            .building_at_layer(building.origin, building.kind.layer())
+            .filter(|(_, b)| {
+                (b.origin, b.kind, b.variant) == (building.origin, building.kind, building.variant)
+            })
+            .map(|(id, _)| id)
+    }
+
     /// Défait une transaction : retire ce qu'elle a posé (s'il est toujours là),
-    /// repose ce qu'elle a retiré (si la place est libre). Renvoie la transaction
-    /// inverse.
+    /// repose ce qu'elle a retiré (si la place est libre), puis rend leur orientation et
+    /// leur réglage aux bâtiments touchés. Renvoie la transaction inverse.
     pub fn revert(&mut self, tx: &Transaction) -> Transaction {
-        let mut commands = Vec::new();
-        for (id, building) in &tx.placed {
-            let layer = building.kind.layer();
-            if self.buildings.at_layer(building.origin, layer) == Some(*id) {
-                commands.push(SimCommand::Remove {
+        let start = self.events.len();
+        for (_, building) in &tx.placed {
+            if self.find_same(building).is_some() {
+                let _ = self.apply(SimCommand::Remove {
                     tile: building.origin,
-                    layer,
+                    layer: building.kind.layer(),
                 });
             }
         }
         for (_, building) in &tx.removed {
-            commands.push(SimCommand::Place(Placement::of_building(building)));
+            let _ = self.apply(SimCommand::Place(Placement::of_building(building)));
         }
-        self.apply_all(commands)
+        // Chaque pose ou retrait a réorienté ses voisins : ceux que l'action n'avait pas
+        // changés reprennent leur état, puis les autres celui d'avant l'action.
+        for (id, previous) in self.transaction_since(start).changed {
+            self.restore_state(id, &previous);
+        }
+        for (_, building) in tx.removed.iter().chain(&tx.changed) {
+            if let Some(id) = self.find_same(building) {
+                self.restore_state(id, building);
+            }
+        }
+        self.transaction_since(start)
     }
 
     /// Bâtiments supprimables d'une couche touchant le rectangle `a`–`b` (bornes
@@ -293,24 +347,35 @@ impl History {
         }
     }
 
-    /// Annule la dernière action ; `false` s'il n'y en a pas.
-    pub fn undo(&mut self, world: &mut SimWorld) -> bool {
-        let Some(tx) = self.undo.pop() else {
-            return false;
-        };
-        let inverse = world.revert(&tx);
-        self.redo.push(inverse);
-        true
+    /// Complète la dernière action enregistrée au lieu d'en créer une nouvelle (réglage
+    /// d'un émetteur juste après sa pose).
+    pub fn amend(&mut self, tx: Transaction) {
+        let mut last = self.undo.pop().unwrap_or_default();
+        last.merge(tx);
+        self.record(last);
     }
 
-    /// Rétablit la dernière action annulée.
+    /// Annule la dernière action ; `false` s'il n'y en a pas.
+    pub fn undo(&mut self, world: &mut SimWorld) -> bool {
+        Self::step(&mut self.undo, &mut self.redo, world)
+    }
+
+    /// Rétablit la dernière action annulée ; `false` s'il n'y en a pas.
     pub fn redo(&mut self, world: &mut SimWorld) -> bool {
-        let Some(tx) = self.redo.pop() else {
-            return false;
-        };
-        let inverse = world.revert(&tx);
-        self.undo.push(inverse);
-        true
+        Self::step(&mut self.redo, &mut self.undo, world)
+    }
+
+    /// Défait la dernière action de `from` et range son inverse dans `to`. Une action
+    /// devenue sans effet est sautée : chaque appui change quelque chose.
+    fn step(from: &mut Vec<Transaction>, to: &mut Vec<Transaction>, world: &mut SimWorld) -> bool {
+        while let Some(tx) = from.pop() {
+            let inverse = world.revert(&tx);
+            if !inverse.is_empty() {
+                to.push(inverse);
+                return true;
+            }
+        }
+        false
     }
 
     pub fn can_undo(&self) -> bool {

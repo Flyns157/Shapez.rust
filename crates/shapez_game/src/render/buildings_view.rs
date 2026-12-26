@@ -345,7 +345,7 @@ fn sync_buildings(
     for SimEventMsg(event) in events.read() {
         match event {
             SimEvent::BuildingPlaced { id, building }
-            | SimEvent::BuildingChanged { id, building } => {
+            | SimEvent::BuildingChanged { id, building, .. } => {
                 if let Some(old) = entities.0.remove(id) {
                     commands.entity(old).despawn();
                 }
