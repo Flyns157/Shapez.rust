@@ -529,7 +529,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
         });
 }
 
-/// Pastille affichée quand la partie est en pause.
+/// Pastille de la vitesse de jeu ou de la pause, masquée à x1.
 #[derive(Component, Debug)]
 struct SpeedBadge;
 
