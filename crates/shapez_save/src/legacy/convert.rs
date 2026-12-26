@@ -16,6 +16,7 @@ use shapez_sim::{
     building::{BuildingKind, Layer, Variant, belt_variant, tunnel_variant, wire_type},
     factory::Storage,
     marks::Waypoint,
+    mode::GameMode,
     placement::{Placement, SimCommand},
     units::SECOND,
     upgrades::UpgradeKind,
@@ -93,6 +94,7 @@ pub fn building_of_code(code: u32) -> Option<(BuildingKind, Variant, u8)> {
         43 => (K::Analyzer, V::Default, 0),
         46 => (K::Comparator, V::Default, 0),
         49 => (K::Reader, V::Default, 0),
+        61 => (K::ItemProducer, V::Default, 0),
         _ => return None,
     })
 }
@@ -113,7 +115,6 @@ pub fn code_of_building(kind: BuildingKind, variant: Variant, rotation_variant: 
 fn unsupported_name(code: &Value) -> String {
     match code.as_u64() {
         Some(41) => "41".to_owned(),
-        Some(61) => "item_producer".to_owned(),
         Some(62) => "constant_producer".to_owned(),
         Some(63) => "goal_acceptor".to_owned(),
         Some(64) => "block".to_owned(),
@@ -323,6 +324,10 @@ pub fn to_world(data: &Value) -> Result<(SimWorld, Vec<ImportWarning>), ImportEr
         {
             blocked += 1;
             continue;
+        }
+        // Le jeu d'origine n'a ce bâtiment qu'en bac à sable, son mode créatif.
+        if kind.is_creative_only() {
+            world.set_mode(GameMode::Creative);
         }
         match world.apply(SimCommand::Place(placement)) {
             Ok(Some(id)) => {
