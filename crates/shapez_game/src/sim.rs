@@ -395,7 +395,10 @@ fn step_by_hand(
             }
             (true, false) => {}
             (false, true) => rewind.advance(&mut sim, count),
-            (false, false) => sim.advance(count),
+            (false, false) => {
+                rewind.clear();
+                sim.advance(count);
+            }
         }
     }
 }
@@ -592,6 +595,22 @@ mod tests {
 
         app.insert_resource(Sim(SimWorld::new_game(1)));
         assert_eq!(step(&mut app, 10), 0, "refusé en survie");
+    }
+
+    /// Les ticks joués sans historique le rendent périmé : on ne revient pas au-delà.
+    #[test]
+    fn stepping_without_rewind_forgets_the_history() {
+        let mut app = creative_app(Settings::default());
+        let set_rewind = |app: &mut App, on| {
+            app.world_mut().resource_mut::<Settings>().tick_rewind = on;
+        };
+        assert_eq!(step(&mut app, 10), 10);
+        set_rewind(&mut app, false);
+        assert_eq!(step(&mut app, 10), 20);
+        set_rewind(&mut app, true);
+        assert_eq!(step(&mut app, -5), 20, "rien à remonter");
+        assert_eq!(step(&mut app, 4), 24);
+        assert_eq!(step(&mut app, -60), 20);
     }
 
     #[test]
