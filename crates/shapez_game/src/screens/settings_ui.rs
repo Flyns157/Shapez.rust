@@ -182,26 +182,35 @@ impl ChoiceField for MapViewZoomField {
     }
 }
 
+/// Thème : celui du système (propre au portage, voir `system_theme.rs`) puis ceux du jeu.
 struct ThemeField;
+
+/// Thèmes proposés, `None` = thème du système.
+fn theme_choices() -> impl Iterator<Item = Option<ThemeId>> {
+    std::iter::once(None).chain(ThemeId::ALL.into_iter().map(Some))
+}
 
 impl ChoiceField for ThemeField {
     fn labels(&self) -> Vec<String> {
-        ThemeId::ALL
-            .iter()
-            .map(|theme| t(&format!("settings.labels.theme.themes.{}", theme.id())))
+        theme_choices()
+            .map(|choice| match choice {
+                Some(theme) => t(&format!("settings.labels.theme.themes.{}", theme.id())),
+                None => t("port.settings.systemTheme"),
+            })
             .collect()
     }
 
     fn index(&self, settings: &Settings) -> usize {
-        ThemeId::ALL
-            .iter()
-            .position(|&theme| theme == settings.theme)
-            .unwrap_or(0)
+        let current = (!settings.follow_system_theme).then_some(settings.theme);
+        theme_choices().position(|c| c == current).unwrap_or(0)
     }
 
     fn select(&self, settings: &mut Settings, index: usize) {
-        if let Some(&theme) = ThemeId::ALL.get(index) {
-            settings.theme = theme;
+        if let Some(choice) = theme_choices().nth(index) {
+            settings.follow_system_theme = choice.is_none();
+            if let Some(theme) = choice {
+                settings.theme = theme;
+            }
         }
     }
 }
@@ -1027,5 +1036,22 @@ mod tests {
         LanguageField.select(&mut settings, 1);
         assert_eq!(settings.language.as_deref(), Some(LANGUAGES[0].id));
         assert_eq!(LanguageField.index(&settings), 1);
+    }
+
+    #[test]
+    fn theme_choices_start_with_the_system_theme() {
+        let mut settings = Settings::default();
+        assert_eq!(ThemeField.labels().len(), ThemeId::ALL.len() + 1);
+        assert_ne!(ThemeField.index(&settings), 0);
+        ThemeField.select(&mut settings, 0);
+        assert!(settings.follow_system_theme);
+        // Le libellé reste « Thème du système » quel que soit le thème suivi.
+        for theme in ThemeId::ALL {
+            settings.theme = theme;
+            assert_eq!(ThemeField.index(&settings), 0);
+        }
+        ThemeField.select(&mut settings, 1);
+        assert!(!settings.follow_system_theme);
+        assert_eq!(settings.theme, ThemeId::ALL[0]);
     }
 }

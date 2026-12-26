@@ -20,6 +20,7 @@ pub(crate) mod render;
 pub(crate) mod screens;
 pub(crate) mod sim;
 pub(crate) mod state;
+pub(crate) mod system_theme;
 pub(crate) mod theme;
 pub(crate) mod ui_kit;
 
@@ -73,7 +74,7 @@ impl Plugin for GamePlugin {
                 asset_dir: asset_dir().to_path_buf(),
             },
             screens::settings_ui::SettingsUiPlugin,
-            theme::ThemePlugin,
+            (theme::ThemePlugin, system_theme::SystemThemePlugin),
             hud::color_blind::ColorBlindPlugin,
             state::AppStatePlugin,
             sim::SimPlugin,
