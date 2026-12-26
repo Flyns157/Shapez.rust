@@ -40,6 +40,7 @@ use bevy::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use shapez_sim::TICKS_PER_SECOND;
 use web_time::Instant;
 
 use crate::{
@@ -50,7 +51,7 @@ use crate::{
         placement_ui::PlacementState,
     },
     persistence::settings::Settings,
-    sim::{NextGame, Sim},
+    sim::{NextGame, Sim, max_steps_per_frame},
     state::MenuOverlay,
     ui_kit::Modal,
 };
@@ -63,9 +64,6 @@ const LOAD_TIME: Duration = Duration::from_millis(1500);
 /// Images affichées, temps arrêté, avant une capture : interface et textures de la
 /// carte ont quelques images de retard sur l'état du jeu.
 const FREEZE_FRAMES: u32 = 12;
-
-/// Ticks par image pendant une longue attente.
-const FAST_TICKS: u32 = 10;
 
 /// Commande de l'outil. Les coordonnées sont en pixels depuis le coin en haut à gauche.
 #[derive(Debug, Clone, Deserialize)]
@@ -475,13 +473,11 @@ fn advance(world: &mut World, work: Work) -> Work {
         }
         Work::Playing { frames: 0 } => done(),
         Work::Playing { frames } => {
-            // Le début d'une longue attente passe à dix ticks par image ; la fin, image par
+            // Le début d'une longue attente passe à autant de ticks par image que la
+            // simulation en accepte (au-delà, ils seraient perdus) ; la fin, image par
             // image, laisse l'affichage suivre.
-            let ticks = if frames >= 2 * FAST_TICKS {
-                FAST_TICKS
-            } else {
-                1
-            };
+            let fast = max_steps_per_frame(TICKS_PER_SECOND);
+            let ticks = if frames >= 20 { fast } else { 1 };
             world.insert_resource(TimeUpdateStrategy::FixedTimesteps(ticks));
             Work::Playing {
                 frames: frames - ticks,
