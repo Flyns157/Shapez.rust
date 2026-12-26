@@ -495,6 +495,11 @@ posé dessus ; les menus restent sombres. L'aide daltonien affiche le nom de la 
 sous le curseur (item d'un convoyeur, item en sortie d'un bâtiment, ou gisement) et
 entoure la tuile, comme dans le jeu d'origine.
 
+« Afficheurs sur le calque de câblage » (catégorie « Interface utilisateur », désactivé
+par défaut) montre la valeur des afficheurs par-dessus le voile vert, les
+câbles et les connecteurs de ce calque. L'option reprend le mod
+[« Displays on Wire Layer »](https://mod.io/g/shapez/m/displays-on-wire-layer) de nabbydude.
+
 En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : l'image couvre
 tous les bâtiments (128 pixels par chunk, moins pour une très grande base). Elle est écrite
 dans le dossier `screenshots` du dossier de données (à côté des sauvegardes), ou dans

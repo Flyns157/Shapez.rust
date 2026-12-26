@@ -38,7 +38,7 @@ const BUILDING_Z: f32 = 7.0;
 /// Voile sombre de la couche wires, puis câbles et bâtiments de cette couche.
 pub const WIRES_OVERLAY_Z: f32 = 10.0;
 pub const WIRES_Z: f32 = 12.0;
-const PIN_Z: f32 = 0.5;
+pub const PIN_Z: f32 = 0.5;
 
 /// Pas de [`depth_bias`] par demi-tuile verticale, puis horizontale. Ce sont des
 /// puissances de deux : la profondeur reste exacte en `f32` jusqu'à 64, donc deux voisins

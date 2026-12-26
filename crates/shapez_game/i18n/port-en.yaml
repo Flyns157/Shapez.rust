@@ -73,6 +73,9 @@ port:
             machineUtilization:
                 title: Machine utilization
                 description: "Shows under each machine (extractor, balancer, cutter, rotator, stacker, mixer, painter) the share of time it spends working over the last 2 seconds, from red (0%) to green (100%). A machine waiting for inputs or with a blocked output is not working."
+            displaysOnWiresLayer:
+                title: Displays on the wires layer
+                description: "On the wires layer, shows the value of each display above the green overlay and the connectors, so it reads as well as on the normal layer. Taken from the 'Displays on Wire Layer' mod."
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."
