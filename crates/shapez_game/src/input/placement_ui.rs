@@ -26,7 +26,9 @@ use shapez_sim::{
 use crate::{
     AppState,
     audio::{PlaySfx, Sfx},
+    hud::hud_scale::HudScale,
     hud::shop::OpenPanel,
+    hud::tutorial::{CurrentStep, PANEL_WIDTH},
     hud::wires_ui::{ActiveLayer, WiresUiSet},
     i18n::{building_name, t},
     input::auto_tunnels::{self, Step},
@@ -37,7 +39,8 @@ use crate::{
     input::keybindings::{self, Action, just_pressed, tk_with},
     input::player_input::PlayerInput,
     persistence::settings::Settings,
-    render::buildings_view::{blueprint_sprite_path, building_sprite},
+    render::buildings_view::{blueprint_sprite_path, blueprint_sprite_paths, building_sprite},
+    render::placement_preview::SLOT_ARROW_IMAGES,
     sim::Sim,
     theme::ThemedText,
 };
@@ -216,7 +219,7 @@ fn lock_path(start: TilePos, end: TilePos, corner: TilePos) -> Vec<(TilePos, Rot
 
 /// Bâtiments qui ont le planificateur (`getHasDirectionLockAvailable`) et s'orientent
 /// seuls pendant un glisser (`getRotateAutomaticallyWhilePlacing`).
-fn has_direction_lock(kind: BuildingKind) -> bool {
+pub(crate) fn has_direction_lock(kind: BuildingKind) -> bool {
     matches!(kind, BuildingKind::Belt | BuildingKind::Wire)
 }
 
@@ -334,7 +337,7 @@ impl PlacementState {
 }
 
 /// Bâtiments qui restent en main après la pose (`getStayInPlacementMode`).
-fn stays_in_placement_mode(kind: BuildingKind) -> bool {
+pub(crate) fn stays_in_placement_mode(kind: BuildingKind) -> bool {
     matches!(
         kind,
         BuildingKind::Belt | BuildingKind::UndergroundBelt | BuildingKind::Wire
@@ -409,6 +412,25 @@ fn pipette_on_empty_tile(
 #[derive(Component, Debug)]
 struct Ghost;
 
+/// Images du fantôme et de ses flèches, gardées en mémoire dès le démarrage, comme dans
+/// le jeu d'origine. Sans cela, Bevy libère celle que le fantôme quitte (un convoyeur
+/// qui tourne d'une case à l'autre) et la recharge à la suivante : le fantôme
+/// disparaîtrait le temps du chargement.
+#[derive(Resource, Debug)]
+struct GhostImages {
+    _kept: Vec<Handle<Image>>,
+}
+
+fn load_ghost_images(mut commands: Commands, assets: Res<AssetServer>) {
+    let arrows = SLOT_ARROW_IMAGES.map(String::from);
+    let kept = blueprint_sprite_paths()
+        .into_iter()
+        .chain(arrows)
+        .map(|path| assets.load(path))
+        .collect();
+    commands.insert_resource(GhostImages { _kept: kept });
+}
+
 /// Profondeur du fantôme de placement, au-dessus des bâtiments et de la couche wires.
 pub const GHOST_Z: f32 = 50.0;
 
@@ -422,6 +444,7 @@ impl Plugin for PlacementUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlacementState>()
             .init_resource::<LockAssets>()
+            .add_systems(Startup, load_ghost_images)
             .add_systems(OnEnter(AppState::InGame), spawn_toolbar)
             .add_systems(
                 OnExit(AppState::InGame),
@@ -1281,8 +1304,20 @@ fn update_toolbar(
     sim: Res<Sim>,
     editor: Res<Editor>,
     layer: Res<ActiveLayer>,
-    mut text: Single<&mut Text, With<ToolbarText>>,
+    tutorial: Res<CurrentStep>,
+    scale: Res<HudScale>,
+    mut text: Single<(&mut Text, &mut Node), With<ToolbarText>>,
 ) {
+    let (text, node) = &mut *text;
+    // À droite du panneau du tutoriel, quand il occupe le coin.
+    let left = if tutorial.0.is_some() {
+        scale.px(PANEL_WIDTH + 20.0)
+    } else {
+        px(12)
+    };
+    if node.left != left {
+        node.left = left;
+    }
     let mut s = String::new();
     if layer.0 == Layer::Wires {
         s.push_str(&t("port.hud.wiresLayer"));
@@ -1307,7 +1342,11 @@ fn update_toolbar(
             "port.hud.selection",
             &[("count", &editor.selection.len().to_string())],
         ));
-    } else if let Some(kind) = state.selected {
+    } else if let Some(kind) = state.selected
+        && available_variants(kind, &sim.hub).len() > 1
+    {
+        // Seulement pour dire comment changer de variante : le reste est dans l'aide des
+        // touches et le panneau du bâtiment. Le JS montre là la liste des variantes.
         let variant = current_variant(kind, state.variant_index, &sim);
         s.push('\n');
         s.push_str(&tk_with(

@@ -19,7 +19,7 @@ use crate::{
     input::camera::Zoom,
     input::editing_ui::Editor,
     input::keybindings::{Action, base_label},
-    input::placement_ui::PlacementState,
+    input::placement_ui::{PlacementState, has_direction_lock, stays_in_placement_mode},
     persistence::saves::{Saves, save_now},
     persistence::settings::Settings,
     sim::{CurrentSave, GameSpeed, Sim},
@@ -65,8 +65,14 @@ enum When {
     Idle,
     /// Un bâtiment est en main.
     Placing,
-    /// Un bâtiment est en main et peut tourner.
+    /// Un bâtiment est en main et peut tourner, hors planificateur.
     Rotating,
+    /// Le planificateur de convoyeurs est actif.
+    Planner,
+    /// Le bâtiment en main a le planificateur, pas encore actif.
+    PlannerAvailable,
+    /// Le bâtiment en main est reposé après la pose, sauf avec la touche.
+    PlaceMultiple,
     /// Vue d'ensemble de la carte.
     Overview,
     /// Rien en main ni sélectionné, hors vue d'ensemble.
@@ -126,9 +132,19 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
             When::Rotating,
         ),
         (
+            "plannerSwitchSide",
+            vec![K::Key(Action::SwitchDirectionLockSide)],
+            When::Planner,
+        ),
+        (
             "pasteLastBlueprint",
             vec![K::Ctrl, K::Plus, K::Key(Action::PasteLastBlueprint)],
             When::LastBlueprint,
+        ),
+        (
+            "lockBeltDirection",
+            vec![K::Key(Action::LockBeltDirection)],
+            When::PlannerAvailable,
         ),
         (
             "delete",
@@ -155,6 +171,11 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
             "switchLayers",
             vec![K::Key(Action::SwitchLayers)],
             When::Wires,
+        ),
+        (
+            "placeMultiple",
+            vec![K::Key(Action::PlaceMultiple)],
+            When::PlaceMultiple,
         ),
     ]
 }
@@ -312,6 +333,7 @@ fn update_key_hints(
     zoom: Res<Zoom>,
     sim: Res<Sim>,
     settings: Res<Settings>,
+    input: Res<ButtonInput<KeyCode>>,
     mut rows: Query<(&HintRow, &mut Node)>,
     mut keys: Query<(&KeyText, &mut Text)>,
     mut labels: Query<&mut TextColor, With<HintLabel>>,
@@ -319,12 +341,21 @@ fn update_key_hints(
     let placing = state.selected.is_some() || editor.blueprint.is_some();
     let selection = !editor.selection.is_empty();
     let overview = zoom.is_overview();
+    let planner = state.direction_lock_active(&input);
     for (row, mut node) in &mut rows {
         let shown = match row.0 {
             When::Idle => !placing && !selection,
             When::Placing => placing,
             When::Rotating => {
-                editor.blueprint.is_some() || state.selected.is_some_and(|k| k.is_rotatable())
+                editor.blueprint.is_some()
+                    || (!planner && state.selected.is_some_and(|k| k.is_rotatable()))
+            }
+            When::Planner => planner,
+            When::PlannerAvailable => !planner && state.selected.is_some_and(has_direction_lock),
+            When::PlaceMultiple => {
+                placing
+                    && !settings.always_multiplace
+                    && !state.selected.is_some_and(stays_in_placement_mode)
             }
             When::Overview => overview && editor.blueprint.is_none(),
             When::IdleNotOverview => !placing && !selection && !overview,
@@ -742,6 +773,9 @@ mod tests {
                     "copySelection",
                     "clearBelts",
                     "switchLayers",
+                    "plannerSwitchSide",
+                    "lockBeltDirection",
+                    "placeMultiple",
                 ]
                 .contains(&text)
             );

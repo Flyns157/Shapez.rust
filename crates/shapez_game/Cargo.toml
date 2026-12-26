@@ -20,6 +20,10 @@ serde.workspace = true
 serde_json.workspace = true
 directories.workspace = true
 web-time.workspace = true
+# Animations du tutoriel : Bevy ne lit que la première vue d'un GIF.
+gif = "0.14"
+# Liens ouverts dans le navigateur du joueur.
+webbrowser = "1.2"
 # Sélecteur de fichiers natif (import et export des sauvegardes) ; sur le web, un
 # `<input type="file">` et un téléchargement.
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }

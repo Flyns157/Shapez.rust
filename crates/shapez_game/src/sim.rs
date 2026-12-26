@@ -69,7 +69,7 @@ impl StepsThisFrame {
 
 /// Nombre maximal de pas fixes par image à `rate` Hz : trois ticks à 60 Hz (multipliés par
 /// la vitesse de jeu, qui multiplie les ticks de chaque pas), et jamais moins de trois pas.
-fn max_steps_per_frame(rate: u32) -> u32 {
+pub fn max_steps_per_frame(rate: u32) -> u32 {
     (3 * rate / TICKS_PER_SECOND).max(3)
 }
 

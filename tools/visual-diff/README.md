@@ -33,7 +33,7 @@ navigateur, `rapport.json` contient les mêmes résultats pour un script.
 | Option | Effet |
 | --- | --- |
 | `--only <contrôle>` | Un seul contrôle : `views`, `theme`, `clicks`, `map` ou `hover`. Répétable |
-| `--views <ids>` | Certains écrans : `menu`, `options`, `controles`, `mods`, `a-propos`, `debut`, `usine`, `usine-proche`, `vue-carte`, `pose`, `pause` |
+| `--views <ids>` | Certains écrans : `menu`, `options`, `controles`, `mods`, `a-propos`, `debut`, `tuto-extracteur`, `tuto-convoyeur`, `tuto-poubelle`, `tuto-carres`, `tuto-video`, `usine`, `usine-proche`, `vue-carte`, `pose`, `pause` |
 | `--sizes <tailles>` | Certaines tailles de fenêtre : `1920x1080`, `1280x720`, `3440x1440`, `1000x900` |
 | `--executable <chemin>` | Shapez.rust déjà compilé avec `--features capture` |
 

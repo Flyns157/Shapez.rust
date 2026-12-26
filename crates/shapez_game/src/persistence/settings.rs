@@ -33,7 +33,11 @@ pub struct Settings {
     /// Volume de la musique, de 0 à 1.
     pub music_volume: f32,
     pub fullscreen: bool,
+    /// Thème affiché. Avec `follow_system_theme`, `system_theme.rs` y écrit celui du
+    /// système.
     pub theme: ThemeId,
+    /// Choix « Thème du système » ; absent du jeu d'origine.
+    pub follow_system_theme: bool,
     /// `enableColorBlindHelper`.
     pub color_blind: bool,
     /// `keybindingOverrides` : identifiant JS de l'action → touche (`KeyW`…). Seules
@@ -52,6 +56,9 @@ pub struct Settings {
     /// Pourcentage d'utilisation sous chaque machine, repris d'un mod ; absent du jeu
     /// d'origine.
     pub machine_utilization: bool,
+    /// Valeur des afficheurs redessinée au-dessus du voile de la couche wires, option
+    /// reprise du mod « Displays on Wire Layer » ; absente du jeu d'origine.
+    pub displays_on_wires_layer: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -93,6 +100,7 @@ impl Default for Settings {
             music_volume: 1.0,
             fullscreen: false,
             theme: ThemeId::Light,
+            follow_system_theme: false,
             color_blind: false,
             keybindings: BTreeMap::new(),
             ui_scale: UiScale::Regular,
@@ -101,6 +109,7 @@ impl Default for Settings {
             compact_building_info: false,
             waypoint_shapes: false,
             machine_utilization: false,
+            displays_on_wires_layer: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
@@ -457,6 +466,7 @@ mod tests {
             music_volume: 0.0,
             fullscreen: true,
             theme: ThemeId::Light,
+            follow_system_theme: true,
             color_blind: true,
             keybindings: BTreeMap::from([("pipette".into(), "KeyH".into())]),
             ui_scale: UiScale::Huge,
@@ -479,6 +489,7 @@ mod tests {
         assert_eq!(partial.language, None);
         assert_eq!(partial.autosave_interval, AutosaveInterval::TwoMinutes);
         assert!(partial.vignette);
+        assert!(!partial.follow_system_theme);
         assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
 
         std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();

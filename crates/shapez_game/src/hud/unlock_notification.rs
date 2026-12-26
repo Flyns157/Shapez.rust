@@ -18,7 +18,8 @@ use crate::{
     AppState,
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::shop::OpenPanel,
-    i18n::{t, tf},
+    i18n::{self, t, tf},
+    links::open_link,
     persistence::settings::Settings,
     sim::{SimEventMsg, SimEventsSet},
     state::{MenuOverlay, PausesGame, Screen},
@@ -90,7 +91,10 @@ enum Arrival {
 enum HintButton {
     ShowUpgrades,
     ShowKeybindings,
-    Ok,
+    /// Vidéo du niveau, à cette adresse.
+    WatchVideo(&'static str),
+    /// Ferme seulement le dialogue.
+    Close,
 }
 
 /// Fichiers `ui/building_tutorials/` des bâtiments débloqués par une récompense
@@ -294,7 +298,7 @@ pub fn spawn_window(
 }
 
 /// Profil `ease-in-out` entre deux images clés.
-fn ease(x: f32) -> f32 {
+pub fn ease(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
@@ -368,7 +372,7 @@ fn unlock_button(
 }
 
 /// « NIVEAU SUIVANT » ferme la fenêtre (`requestClose`), puis propose les astuces des
-/// niveaux 3 (améliorations) et 5 (contrôles).
+/// niveaux 3 (améliorations) et 5 (contrôles), ou la vidéo du niveau.
 fn on_next_level(
     activate: On<Activate>,
     buttons: Query<(&NextLevelButton, &ChildOf)>,
@@ -394,6 +398,9 @@ fn on_next_level(
     commands.entity(root).despawn();
     if settings.offer_hints {
         spawn_hint(&mut commands, ui.get(), next_level);
+    }
+    if let Some(url) = tutorial_video(next_level) {
+        spawn_video_offer(&mut commands, ui.get(), url);
     }
 }
 
@@ -423,7 +430,7 @@ fn spawn_hint(commands: &mut Commands, palette: &crate::ui_kit::Palette, level: 
                     None,
                 ),
                 (
-                    HintButton::Ok,
+                    HintButton::Close,
                     ButtonStyle::Green,
                     "dialogs.buttons.ok",
                     Some(KeyCode::Enter),
@@ -432,6 +439,52 @@ fn spawn_hint(commands: &mut Commands, palette: &crate::ui_kit::Palette, level: 
         ),
         _ => return,
     };
+    spawn_hint_dialog(commands, palette, id, buttons);
+}
+
+/// Vidéos d'aide sur les câbles et les machines à tout faire (`levelTutorialVideos`).
+fn tutorial_video(level: u32) -> Option<&'static str> {
+    match level {
+        21 => Some("https://www.youtube.com/watch?v=0nUfRLMCcgo"),
+        25 => Some("https://www.youtube.com/watch?v=7OCV1g40Iew"),
+        26 => Some("https://www.youtube.com/watch?v=gfm6dS1dCoY"),
+        _ => None,
+    }
+}
+
+/// Propose la vidéo du niveau qui commence, même sans astuces, comme dans le JS
+/// (`hud/parts/tutorial_video_offer.js`).
+fn spawn_video_offer(commands: &mut Commands, palette: &crate::ui_kit::Palette, url: &'static str) {
+    // Les vidéos sont en anglais.
+    let id = if i18n::current_language().is_none_or(|l| l.id == "en") {
+        "tutorialVideoAvailable"
+    } else {
+        "tutorialVideoAvailableForeignLanguage"
+    };
+    let buttons = [
+        (
+            HintButton::Close,
+            ButtonStyle::Red,
+            "dialogs.buttons.cancel",
+            Some(KeyCode::Escape),
+        ),
+        (
+            HintButton::WatchVideo(url),
+            ButtonStyle::Green,
+            "dialogs.buttons.ok",
+            Some(KeyCode::Enter),
+        ),
+    ];
+    spawn_hint_dialog(commands, palette, id, &buttons);
+}
+
+/// Ouvre le dialogue `dialogs.<id>` avec ces boutons.
+fn spawn_hint_dialog(
+    commands: &mut Commands,
+    palette: &crate::ui_kit::Palette,
+    id: &str,
+    buttons: &[HintSpec],
+) {
     let parts = spawn_dialog(
         commands,
         palette,
@@ -474,7 +527,8 @@ fn on_hint_button(
         HintButton::ShowKeybindings => {
             Screen::Keybindings.open(*state.get(), &mut next, &mut overlay);
         }
-        HintButton::Ok => {}
+        HintButton::WatchVideo(url) => open_link(url),
+        HintButton::Close => {}
     }
 }
 
@@ -710,6 +764,25 @@ mod tests {
         app.update();
         let mut windows = app.world_mut().query::<&UnlockWindow>();
         assert_eq!(windows.iter(app.world()).count(), 1);
+    }
+
+    #[test]
+    fn the_wires_level_offers_its_video_even_without_hints() {
+        let mut app = app_in_game(false);
+        complete(&mut app, 20, Reward::WiresPainterAndLevers);
+        let button = app
+            .world_mut()
+            .query_filtered::<Entity, With<NextLevelButton>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().trigger(Activate { entity: button });
+        app.update();
+        let mut offers = app.world_mut().query::<&HintButton>();
+        assert!(
+            offers.iter(app.world()).any(
+                |b| matches!(b, HintButton::WatchVideo(url) if Some(*url) == tutorial_video(21))
+            )
+        );
     }
 
     #[test]

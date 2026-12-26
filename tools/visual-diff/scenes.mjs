@@ -25,6 +25,24 @@ const SEED = 1234;
 export const SCENES = {
     /** Début de partie : le hub seul. */
     start: { seed: SEED, level: 1, stored: {}, buildings: [] },
+    /** Tutoriel : un extracteur à relier au hub. */
+    belts: {
+        seed: SEED,
+        level: 1,
+        stored: {},
+        buildings: [{ building: "miner", x: -10, y: 4, rotation: 90 }],
+    },
+    /** Tutoriel : un découpeur sans poubelle. */
+    trash: {
+        seed: SEED,
+        level: 2,
+        stored: { CuCuCuCu: 30 },
+        buildings: [{ building: "cutter", x: -8, y: 5, rotation: 0 }],
+    },
+    /** Tutoriel et vidéo d'aide du niveau 3, qui occupent la même place. */
+    rectangles: { seed: SEED, level: 3, stored: { CuCuCuCu: 30 }, buildings: [] },
+    /** Vidéo d'aide seule. */
+    video: { seed: SEED, level: 4, stored: { CuCuCuCu: 30 }, buildings: [] },
     /** Petite usine au niveau 21 : tous les bâtiments de la barre sont débloqués. */
     factory: {
         seed: SEED,

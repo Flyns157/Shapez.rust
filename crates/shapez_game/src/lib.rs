@@ -14,11 +14,13 @@ pub(crate) mod frame_limit;
 pub(crate) mod hud;
 pub(crate) mod i18n;
 pub(crate) mod input;
+pub(crate) mod links;
 pub(crate) mod persistence;
 pub(crate) mod render;
 pub(crate) mod screens;
 pub(crate) mod sim;
 pub(crate) mod state;
+pub(crate) mod system_theme;
 pub(crate) mod theme;
 pub(crate) mod ui_kit;
 
@@ -72,7 +74,7 @@ impl Plugin for GamePlugin {
                 asset_dir: asset_dir().to_path_buf(),
             },
             screens::settings_ui::SettingsUiPlugin,
-            theme::ThemePlugin,
+            (theme::ThemePlugin, system_theme::SystemThemePlugin),
             hud::color_blind::ColorBlindPlugin,
             state::AppStatePlugin,
             sim::SimPlugin,
@@ -99,6 +101,7 @@ impl Plugin for GamePlugin {
         ))
         .add_plugins((
             render::screenshot::ScreenshotPlugin,
+            render::pending_sprites::PendingSpritesPlugin,
             input::keybindings::KeybindingsPlugin,
             screens::keybindings_ui::KeybindingsUiPlugin,
             hud::click_through::ClickThroughPlugin,
@@ -127,6 +130,7 @@ impl Plugin for GamePlugin {
             hud::wire_info::WireInfoPlugin,
             hud::miner_highlight::MinerHighlightPlugin,
             render::belt_animation::BeltAnimationPlugin,
+            hud::tutorial::TutorialPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Captures de `tools/visual-diff`.
@@ -159,6 +163,7 @@ pub fn missing_assets() -> Vec<&'static str> {
         "ui/main_menu",
         "ui/languages",
         "ui/building_tutorials",
+        "ui/interactive_tutorial",
         "ui/dialog_bg_pattern.png",
     ]
     .into_iter()
