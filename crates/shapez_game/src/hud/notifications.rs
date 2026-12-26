@@ -10,12 +10,12 @@ use crate::{
     AppState,
     audio::{PlaySfx, Sfx},
     hud::hud_scale::{ScaledFont, ScaledNode},
-    hud::shop::{OpenPanel, roman},
+    hud::shop::{OpenPanel, tier_label},
     i18n::{t, tf, upgrade_name},
     input::keybindings::{Action, just_pressed},
     input::placement_ui::PlacementState,
     persistence::saves::LastSave,
-    persistence::settings::Settings,
+    persistence::settings::{Settings, TierNumerals},
     sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet},
     state::MenuOverlay,
     theme::ThemeId,
@@ -233,16 +233,21 @@ fn animate_notifications(
 
 /// Notifications des événements de la partie : niveau du mode libre terminé (les
 /// niveaux de l'histoire ouvrent la fenêtre de fin de niveau), amélioration achetée.
-fn notify_sim_events(mut events: MessageReader<SimEventMsg>, mut notes: MessageWriter<Notify>) {
+fn notify_sim_events(
+    settings: Res<Settings>,
+    mut events: MessageReader<SimEventMsg>,
+    mut notes: MessageWriter<Notify>,
+) {
     for SimEventMsg(event) in events.read() {
-        if let Some(note) = notification_for(event) {
+        if let Some(note) = notification_for(event, settings.upgrade_tier_numerals) {
             notes.write(note);
         }
     }
 }
 
-/// Notification d'un événement de la simulation, s'il en a une.
-pub fn notification_for(event: &SimEvent) -> Option<Notify> {
+/// Notification d'un événement de la simulation, s'il en a une. `numerals` : chiffres du
+/// palier d'une amélioration achetée.
+pub fn notification_for(event: &SimEvent, numerals: TierNumerals) -> Option<Notify> {
     match *event {
         SimEvent::LevelCompleted(done) if done.reward == Reward::NoRewardFreeplay => Some(Notify(
             tf(
@@ -256,7 +261,7 @@ pub fn notification_for(event: &SimEvent) -> Option<Notify> {
                 "port.notify.upgradeBought",
                 &[
                     ("name", &upgrade_name(kind)),
-                    ("tier", &tf("ingame.shop.tier", &[("x", &roman(level + 1))])),
+                    ("tier", &tier_label(level, numerals)),
                 ],
             ),
             NotificationKind::Upgrade,
@@ -369,25 +374,35 @@ mod tests {
 
     #[test]
     fn upgrades_and_freeplay_levels_have_their_toast() {
-        let bought = notification_for(&SimEvent::UpgradePurchased {
-            kind: UpgradeKind::ALL[0],
-            level: 1,
-        });
-        assert_eq!(bought.map(|n| n.1), Some(NotificationKind::Upgrade));
-        let freeplay = notification_for(&SimEvent::LevelCompleted(
-            shapez_sim::hub_goals::LevelCompleted {
+        crate::i18n::tests::use_test_translations();
+        let bought = |numerals| {
+            let event = SimEvent::UpgradePurchased {
+                kind: UpgradeKind::ALL[0],
+                level: 1,
+            };
+            notification_for(&event, numerals).unwrap()
+        };
+        for numerals in [TierNumerals::Roman, TierNumerals::Arabic] {
+            let Notify(text, kind) = bought(numerals);
+            assert_eq!(kind, NotificationKind::Upgrade);
+            assert!(text.contains(&tier_label(1, numerals)), "{text}");
+        }
+        let freeplay = notification_for(
+            &SimEvent::LevelCompleted(shapez_sim::hub_goals::LevelCompleted {
                 level: 30,
                 reward: Reward::NoRewardFreeplay,
-            },
-        ));
+            }),
+            TierNumerals::Roman,
+        );
         assert_eq!(freeplay.map(|n| n.1), Some(NotificationKind::Success));
         // Les niveaux de l'histoire ouvrent la fenêtre de fin de niveau, sans toast.
-        let story = notification_for(&SimEvent::LevelCompleted(
-            shapez_sim::hub_goals::LevelCompleted {
+        let story = notification_for(
+            &SimEvent::LevelCompleted(shapez_sim::hub_goals::LevelCompleted {
                 level: 1,
                 reward: Reward::CutterAndTrash,
-            },
-        ));
+            }),
+            TierNumerals::Roman,
+        );
         assert!(story.is_none());
     }
 

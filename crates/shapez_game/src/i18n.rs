@@ -556,6 +556,7 @@ pub(crate) mod tests {
         tr.merge_yaml(
             "global:\n    decimalSeparator: \",\"\n    suffix:\n        thousands: k\n        millions: M\n",
         );
+        tr.merge_yaml("ingame:\n    shop:\n        tier: Tier <x>\n");
         tr.merge_yaml(PORT_FILES[1].1);
         set_translations(tr);
     }

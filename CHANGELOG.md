@@ -7,6 +7,20 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+### Ajouts
+
+- Option « Chiffres du niveau des améliorations » : romains (I, II, III) ou arabes (1, 2, 3)
+  (#129).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- "Upgrade tier numerals" option: Roman (I, II, III) or Arabic (1, 2, 3) (#129).
+
+</details>
+
 ## 0.6.0
 
 ### Ajouts
