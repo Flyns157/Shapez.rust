@@ -1,10 +1,10 @@
 //! Annulation, sélection de masse et plans.
 
-use shapez_core::{Rotation, TilePos};
+use shapez_core::{Alea, Color, Item, Rotation, TilePos};
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer, Variant},
-    editing::{BLUEPRINT_SHAPE, Blueprint, History, blueprint_cost, blueprint_shape},
+    editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprint_cost, blueprint_shape},
     placement::{CommandError, Placement, SimCommand},
 };
 
@@ -168,4 +168,166 @@ fn merged_steps_undo_as_one_action() {
 #[test]
 fn blueprint_shape_matches_its_key() {
     assert_eq!(blueprint_shape().short_key(), BLUEPRINT_SHAPE);
+}
+
+#[test]
+fn undo_goes_back_past_a_restored_building() {
+    let mut world = SimWorld::new_game(1);
+    let mut history = History::default();
+    let empty = layout(&world);
+    line(&mut world, &mut history);
+    let built = layout(&world);
+    let ids = world.buildings_in_rect(TilePos::new(5, 5), TilePos::new(9, 5), Layer::Regular);
+    let tx = world.remove_all(&ids);
+    history.record(tx);
+    // Les convoyeurs reposés par la première annulation ont un nouvel identifiant :
+    // la seconde doit quand même les retirer.
+    assert!(history.undo(&mut world));
+    assert_eq!(layout(&world), built);
+    assert!(history.undo(&mut world));
+    assert_eq!(layout(&world), empty);
+    assert!(history.redo(&mut world));
+    assert_eq!(layout(&world), built);
+    assert!(history.redo(&mut world));
+    assert_eq!(layout(&world), empty);
+}
+
+#[test]
+fn undoing_a_deletion_restores_belt_curves() {
+    let mut world = SimWorld::new_game(1);
+    let mut history = History::default();
+    world.apply_all([
+        placement(BuildingKind::Belt, 5, 5, Rotation::R90),
+        placement(BuildingKind::Belt, 6, 5, Rotation::R180),
+    ]);
+    // Reposer le premier convoyeur fait du second un virage.
+    world.apply_all([placement(BuildingKind::Belt, 5, 5, Rotation::R90)]);
+    let before = layout(&world);
+    let ids: Vec<_> = [5, 6]
+        .map(|x| world.buildings.at(TilePos::new(x, 5)).unwrap())
+        .to_vec();
+    let tx = world.remove_all(&ids);
+    history.record(tx);
+    history.undo(&mut world);
+    assert_eq!(layout(&world), before);
+}
+
+fn configure(x: i32, y: i32, layer: Layer, config: Option<Item>) -> SimCommand {
+    SimCommand::Configure {
+        tile: TilePos::new(x, y),
+        layer,
+        config,
+    }
+}
+
+#[test]
+fn settings_are_undone_and_redone() {
+    let mut world = SimWorld::new_game(1);
+    let mut history = History::default();
+    history.record(world.apply_all([placement(BuildingKind::Lever, 5, 5, Rotation::R0)]));
+    let off = layout(&world);
+    let on = [configure(5, 5, Layer::Regular, Some(Item::Bool(true)))];
+    history.record(world.apply_all(on));
+    let lit = layout(&world);
+    assert_ne!(lit, off);
+    // Régler sur la même valeur n'est pas une action.
+    assert!(world.apply_all(on).is_empty());
+    assert!(history.undo(&mut world));
+    assert_eq!(layout(&world), off);
+    assert!(history.redo(&mut world));
+    assert_eq!(layout(&world), lit);
+}
+
+#[test]
+fn amended_steps_belong_to_the_last_action() {
+    let mut world = SimWorld::new_game(1);
+    let mut history = History::default();
+    let empty = layout(&world);
+    let place = placement(BuildingKind::ConstantSignal, 5, 5, Rotation::R0);
+    history.record(world.apply_all([place]));
+    let red = Some(Item::Color(Color::Red));
+    history.amend(world.apply_all([configure(5, 5, Layer::Wires, red)]));
+    let built = layout(&world);
+    assert!(history.undo(&mut world));
+    assert_eq!(layout(&world), empty);
+    // Rétablir rend aussi la valeur choisie après la pose.
+    assert!(history.redo(&mut world));
+    assert_eq!(layout(&world), built);
+    assert!(history.undo(&mut world));
+
+    // Pose abandonnée : il ne reste rien à annuler.
+    history.record(world.apply_all([place]));
+    history.amend(world.apply_all([SimCommand::Remove {
+        tile: TilePos::new(5, 5),
+        layer: Layer::Wires,
+    }]));
+    assert!(!history.can_undo());
+}
+
+/// Une longue suite d'actions au hasard se remonte puis se redescend état par état.
+#[test]
+fn random_actions_undo_and_redo_exactly() {
+    for seed in 0..20 {
+        let mut rng = Alea::new(&format!("undo|{seed}"));
+        let mut roll = |n: i32| rng.next_int_range(0.0, f64::from(n)) as i32;
+        let mut world = SimWorld::new_game(1);
+        let mut history = History::default();
+        let mut states = vec![layout(&world)];
+        while states.len() < 150 {
+            let mut tx = Transaction::default();
+            for _ in 0..=roll(4) {
+                let (x, y) = (5 + roll(6), 5 + roll(6));
+                let tile = TilePos::new(x, y);
+                let rotation =
+                    [Rotation::R0, Rotation::R90, Rotation::R180, Rotation::R270][roll(4) as usize];
+                let layer = [Layer::Regular, Layer::Wires][roll(2) as usize];
+                let command = match roll(9) {
+                    0..=2 => {
+                        let mut p = Placement::new(BuildingKind::Belt, tile, rotation);
+                        // Une fois sur deux sans orientation automatique (Ctrl).
+                        if roll(2) == 0 {
+                            (p.rotation, p.rotation_variant) =
+                                world.buildings.optimal_belt(tile, rotation);
+                        }
+                        SimCommand::Place(p)
+                    }
+                    3 => placement(BuildingKind::Wire, x, y, Rotation::R0),
+                    4 => placement(BuildingKind::Cutter, x, y, rotation),
+                    5 => placement(BuildingKind::Lever, x, y, rotation),
+                    6 => configure(
+                        x,
+                        y,
+                        layer,
+                        [None, Some(Item::Bool(true))][roll(2) as usize],
+                    ),
+                    7 => SimCommand::Remove { tile, layer },
+                    _ => {
+                        let to = TilePos::new(x + roll(4), y + roll(4));
+                        let ids = world.buildings_in_rect(tile, to, layer);
+                        tx.merge(world.remove_all(&ids));
+                        continue;
+                    }
+                };
+                tx.merge(world.apply_all([command]));
+            }
+            world.advance(3);
+            let now = layout(&world);
+            if now != states[states.len() - 1] {
+                history.record(tx);
+                states.push(now);
+            }
+        }
+        for state in states.iter().rev().skip(1) {
+            assert!(history.undo(&mut world), "graine {seed}");
+            assert_eq!(&layout(&world), state, "graine {seed}");
+            world.advance(3);
+        }
+        assert!(!history.undo(&mut world));
+        for state in &states[1..] {
+            assert!(history.redo(&mut world), "graine {seed}");
+            assert_eq!(&layout(&world), state, "graine {seed}");
+            world.advance(3);
+        }
+        assert!(!history.redo(&mut world));
+    }
 }

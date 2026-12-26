@@ -31,7 +31,11 @@ use crate::{
     render::buildings_view::building_sprite,
     screens::pause_menu::format_big_number_full,
     sim::Sim,
-    ui_kit::{ButtonStyle, DialogSpec, InGameDialog, Modal, UiPalette, spawn_confirm_dialog},
+    state::MenuOverlay,
+    ui_kit::{
+        ButtonStyle, DialogSpec, InGameDialog, Modal, UiPalette, game_input_allowed,
+        spawn_confirm_dialog,
+    },
 };
 
 /// Au-delà de ce nombre de bâtiments sélectionnés, couper et supprimer demandent
@@ -86,6 +90,18 @@ impl Editor {
         self.history.record(tx);
     }
 
+    /// Enregistre une action complète, après celle qui serait en cours.
+    pub(crate) fn record(&mut self, tx: Transaction) {
+        self.flush();
+        self.history.record(tx);
+    }
+
+    /// Rattache une étape à la dernière action : les deux s'annulent ensemble.
+    pub(crate) fn amend(&mut self, tx: Transaction) {
+        self.flush();
+        self.history.amend(tx);
+    }
+
     fn touch(&mut self) {
         self.version += 1;
     }
@@ -138,8 +154,15 @@ impl Plugin for EditingUiPlugin {
     }
 }
 
-fn undo_keys(input: PlayerInput, mut sim: ResMut<Sim>, mut editor: ResMut<Editor>) {
-    if !input.shortcut_modifier() {
+/// Rien pendant un menu ou un dialogue : Ctrl+Z y corrige le texte tapé, pas l'usine.
+fn undo_keys(
+    input: PlayerInput,
+    modals: Query<(), With<Modal>>,
+    overlay: Option<Res<MenuOverlay>>,
+    mut sim: ResMut<Sim>,
+    mut editor: ResMut<Editor>,
+) {
+    if !input.shortcut_modifier() || !game_input_allowed(overlay, modals) {
         return;
     }
     // Ctrl+Maj+annuler rétablit aussi, comme dans la plupart des logiciels.
@@ -287,10 +310,9 @@ fn on_mass_confirm(
 
 /// `doDelete` : supprime la sélection, en une seule étape d'annulation.
 fn do_delete(sim: &mut Sim, editor: &mut Editor) {
-    editor.flush();
     let selection = std::mem::take(&mut editor.selection);
     let tx = sim.remove_all(&selection);
-    editor.history.record(tx);
+    editor.record(tx);
     editor.touch();
 }
 
@@ -440,10 +462,7 @@ fn place_blueprint(
     editor.swallow = true;
     let bp = editor.blueprint.clone().expect("plan actif");
     match sim.place_blueprint(&bp, tile) {
-        Ok(tx) => {
-            editor.flush();
-            editor.history.record(tx);
-        }
+        Ok(tx) => editor.record(tx),
         Err(CommandError::CannotAfford) => editor.say(tf(
             "port.editing.cannotAfford",
             &[("cost", &bp.cost().to_string()), ("shape", BLUEPRINT_SHAPE)],
@@ -656,6 +675,72 @@ mod tests {
             let mut modals = app.world_mut().query_filtered::<(), With<Modal>>();
             assert_eq!(modals.iter(app.world()).count(), 0);
         }
+    }
+
+    /// Tape Ctrl + la touche qui imprime `c`, avec ou sans Maj.
+    fn press_ctrl(app: &mut App, c: &str, shift: bool) {
+        use bevy::input::keyboard::Key;
+        let world = app.world_mut();
+        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(KeyCode::ControlLeft);
+        if shift {
+            keys.press(KeyCode::ShiftLeft);
+        }
+        world
+            .resource_mut::<ButtonInput<Key>>()
+            .press(Key::Character(c.into()));
+        app.update();
+        let world = app.world_mut();
+        world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        world.resource_mut::<ButtonInput<Key>>().reset_all();
+    }
+
+    #[test]
+    fn ctrl_z_and_ctrl_y_walk_the_history() {
+        let mut app = app_with_selection(3, false);
+        app.add_systems(Update, undo_keys.before(selection_actions));
+        press_delete(&mut app);
+        assert_eq!(belts(&app), 0);
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(belts(&app), 3);
+        press_ctrl(&mut app, "y", false);
+        assert_eq!(belts(&app), 0);
+        press_ctrl(&mut app, "z", false);
+        press_ctrl(&mut app, "Z", true);
+        assert_eq!(belts(&app), 0);
+        // Rien à rétablir : un message le dit.
+        press_ctrl(&mut app, "y", false);
+        assert_eq!(belts(&app), 0);
+        assert!(app.world().resource::<Editor>().message.is_some());
+    }
+
+    #[test]
+    fn ctrl_z_is_left_to_an_open_dialog() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            placement::{Placement, SimCommand},
+        };
+        let mut app = app_with_selection(101, false);
+        app.add_systems(Update, undo_keys.before(selection_actions));
+        let belt = Placement::new(BuildingKind::Belt, TilePos::new(0, 30), Rotation::R0);
+        let tx = app
+            .world_mut()
+            .resource_mut::<Sim>()
+            .apply_all([SimCommand::Place(belt)]);
+        app.world_mut().resource_mut::<Editor>().record(tx);
+        // La confirmation de suppression s'ouvre.
+        press_delete(&mut app);
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(belts(&app), 102);
+        let dialog = app
+            .world_mut()
+            .query_filtered::<Entity, With<Modal>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().despawn(dialog);
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(belts(&app), 101);
     }
 
     #[test]

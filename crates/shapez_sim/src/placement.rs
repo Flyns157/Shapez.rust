@@ -155,6 +155,8 @@ pub enum SimEvent {
     BuildingChanged {
         id: BuildingId,
         building: Building,
+        /// État juste avant le changement.
+        previous: Building,
     },
     /// Objectif du hub atteint.
     LevelCompleted(crate::hub_goals::LevelCompleted),
@@ -361,10 +363,15 @@ impl Buildings {
             building.kind,
             BuildingKind::Belt | BuildingKind::Wire
         ));
+        let previous = *building;
         building.rotation = rotation;
         building.rotation_variant = rotation_variant;
         let building = *building;
-        events.push(SimEvent::BuildingChanged { id, building });
+        events.push(SimEvent::BuildingChanged {
+            id,
+            building,
+            previous,
+        });
     }
 
     /// Change le réglage d'un émetteur constant ou d'un levier.
@@ -382,9 +389,14 @@ impl Buildings {
         if !building.kind.is_configurable() {
             return Err(CommandError::NotConfigurable);
         }
+        let previous = *building;
         building.config = config;
         let building = *building;
-        events.push(SimEvent::BuildingChanged { id, building });
+        events.push(SimEvent::BuildingChanged {
+            id,
+            building,
+            previous,
+        });
         Ok(())
     }
 

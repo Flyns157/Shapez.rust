@@ -250,7 +250,7 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 | Vider les items de la sélection | B |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Tourner le plan | R |
-| Annuler, rétablir | Ctrl+Z, Ctrl+Y |
+| Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
 | Poser un repère | M |
 | Épingler une forme du shop | clic sur la forme |
 | Changer de couche (normale, câbles) | E (couche câbles débloquée en terminant le niveau 20) |

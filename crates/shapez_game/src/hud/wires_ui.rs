@@ -330,11 +330,12 @@ fn click_interactions(
         && lever.kind == BuildingKind::Lever
     {
         let on = lever.config == Some(Item::Bool(true));
-        let _ = sim.apply(SimCommand::Configure {
+        let tx = sim.apply_all([SimCommand::Configure {
             tile,
             layer: Layer::Regular,
             config: (!on).then_some(Item::Bool(true)),
-        });
+        }]);
+        editor.record(tx);
         editor.swallow = true;
         return;
     }

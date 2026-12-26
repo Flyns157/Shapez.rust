@@ -29,6 +29,7 @@ use crate::{
     AppState,
     hud::hud_scale::{ScaledFont, ScaledNode},
     i18n::{t, t_raw},
+    input::editing_ui::Editor,
     input::placement_ui::{PlacementSet, PlacementState},
     render::shape_textures::ShapeTextures,
     screens::about::{SpanKind, rich_spans},
@@ -230,17 +231,21 @@ fn spawn_requested(
 
     // ANNULER (ou Échap) retire l'émetteur tout juste posé.
     commands.entity(parts.root).observe(
-        move |dismissed: On<DialogDismissed>, sim: Option<ResMut<Sim>>| {
+        move |dismissed: On<DialogDismissed>,
+              sim: Option<ResMut<Sim>>,
+              mut editor: ResMut<Editor>| {
             let _ = dismissed;
             if !target.delete_on_cancel {
                 return;
             }
             let Some(mut sim) = sim else { return };
             if emitter_config(&sim, target.tile).is_some() {
-                let _ = sim.apply(SimCommand::Remove {
+                // La pose et son abandon ne laissent rien à annuler.
+                let tx = sim.apply_all([SimCommand::Remove {
                     tile: target.tile,
                     layer: Layer::Wires,
-                });
+                }]);
+                editor.amend(tx);
             }
         },
     );
@@ -277,12 +282,19 @@ fn show_validity(
     }
 }
 
-fn configure(sim: &mut Sim, tile: TilePos, value: Item) {
-    let _ = sim.apply(SimCommand::Configure {
-        tile,
+/// Règle l'émetteur. Le premier réglage fait partie de la pose : Ctrl+Z retire alors
+/// l'émetteur d'un coup.
+fn configure(sim: &mut Sim, editor: &mut Editor, target: Target, value: Item) {
+    let tx = sim.apply_all([SimCommand::Configure {
+        tile: target.tile,
         layer: Layer::Wires,
         config: Some(value),
-    });
+    }]);
+    if target.delete_on_cancel {
+        editor.amend(tx);
+    } else {
+        editor.record(tx);
+    }
 }
 
 /// Un objet prédéfini choisit aussitôt (`valueChosen`) ; OK prend le code tapé s'il
@@ -294,6 +306,7 @@ fn on_activate(
     dialogs: Query<&SignalDialog>,
     inputs: Query<&EditableText>,
     sim: Option<ResMut<Sim>>,
+    mut editor: ResMut<Editor>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut commands: Commands,
 ) {
@@ -321,7 +334,7 @@ fn on_activate(
         return;
     };
     if emitter_config(&sim, state.target.tile).is_some() {
-        configure(&mut sim, state.target.tile, item);
+        configure(&mut sim, &mut editor, state.target, item);
     }
     commands.entity(dialog).try_despawn();
     // Le clic ne passe pas à la carte une fois le dialogue fermé.
