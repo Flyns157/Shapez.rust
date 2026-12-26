@@ -316,6 +316,11 @@ static SETTINGS: &[Def] = {
             toggle!(enable_tunnel_smartplace),
         ),
         def("autoTunnels", Advanced, toggle!(auto_tunnels)),
+        def(
+            "wiresLayerPickAndDelete",
+            Advanced,
+            toggle!(wires_layer_pick_and_delete),
+        ),
         def("vignette", UserInterface, toggle!(vignette)),
         def(
             "compactBuildingInfo",
@@ -380,6 +385,7 @@ const PORT_SETTINGS: &[&str] = &[
     "machineUtilization",
     "displaysOnWiresLayer",
     "autoTunnels",
+    "wiresLayerPickAndDelete",
     "vsync",
 ];
 
@@ -958,13 +964,14 @@ mod tests {
             ]
         );
         let advanced = ids(Category::Advanced);
-        assert_eq!(advanced.len(), 16);
+        assert_eq!(advanced.len(), 17);
         assert_eq!(advanced[0], "autosaveInterval");
         // Juste après `enableTunnelSmartplace`, l'autre réglage des tunnels.
         assert_eq!(advanced[8], "enableTunnelSmartplace");
         assert_eq!(advanced[9], "autoTunnels");
-        assert_eq!(advanced[14], "mapResourcesScale");
-        assert_eq!(advanced[15], "mapViewZoom");
+        assert_eq!(advanced[10], "wiresLayerPickAndDelete");
+        assert_eq!(advanced[15], "mapResourcesScale");
+        assert_eq!(advanced[16], "mapViewZoom");
     }
 
     #[test]

@@ -79,6 +79,9 @@ pub struct Settings {
     /// Tunnels posés d'eux-mêmes sous les obstacles du planificateur de convoyeurs,
     /// option reprise du mod « Auto Tunnels » ; absente du jeu d'origine.
     pub auto_tunnels: bool,
+    /// Pipette et suppression des bâtiments à connecteurs depuis la couche wires, option
+    /// reprise du mod « Pipette and Delete on Wires Layer » ; absente du jeu d'origine.
+    pub wires_layer_pick_and_delete: bool,
     pub disable_cut_delete_warnings: bool,
     pub rotation_by_building: bool,
     pub display_chunk_borders: bool,
@@ -126,6 +129,7 @@ impl Default for Settings {
             clear_cursor_on_delete_while_placing: true,
             enable_tunnel_smartplace: true,
             auto_tunnels: false,
+            wires_layer_pick_and_delete: false,
             disable_cut_delete_warnings: false,
             rotation_by_building: true,
             display_chunk_borders: false,

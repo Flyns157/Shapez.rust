@@ -30,7 +30,7 @@ use crate::{
     input::camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     input::editing_ui::{EditingSet, Editor},
     input::keybindings::{Action, just_pressed},
-    input::placement_ui::{PlacementSet, PlacementState},
+    input::placement_ui::{PlacementSet, PlacementState, is_reachable_from_wires},
     input::player_input::PlayerInput,
     persistence::settings::Settings,
     render::buildings_view::{BuildingView, WIRES_OVERLAY_Z, WIRES_Z, wire_sprite_path},
@@ -288,6 +288,7 @@ fn switch_layer(
     keys: Res<ButtonInput<KeyCode>>,
     sim: Res<Sim>,
     panel: Res<OpenPanel>,
+    settings: Res<Settings>,
     mut layer: ResMut<ActiveLayer>,
     mut placement: ResMut<PlacementState>,
 ) {
@@ -301,7 +302,12 @@ fn switch_layer(
         Layer::Regular => Layer::Wires,
         Layer::Wires => Layer::Regular,
     };
-    placement.selected = None;
+    // Avec le réglage, un bâtiment présent dans les deux barres reste en main.
+    if !(settings.wires_layer_pick_and_delete
+        && placement.selected.is_some_and(is_reachable_from_wires))
+    {
+        placement.selected = None;
+    }
 }
 
 /// Clic sur un levier (`HUDLeverToggle`) ou, sur la couche wires, sur un émetteur
@@ -529,6 +535,38 @@ fn update_pin_markers(
 mod tests {
     use super::*;
     use crate::theme::ThemeId;
+
+    #[test]
+    fn switching_layers_keeps_the_pinned_buildings_in_hand_with_the_setting() {
+        let cases = [
+            (true, BuildingKind::Reader, true),
+            (true, BuildingKind::Belt, false),
+            (false, BuildingKind::Reader, false),
+        ];
+        for (enabled, kind, kept) in cases {
+            let mut sim = Sim::default();
+            sim.hub.grant_reward(Reward::WiresPainterAndLevers);
+            let mut keys = ButtonInput::<KeyCode>::default();
+            keys.press(KeyCode::KeyE);
+            let mut placement = PlacementState::default();
+            placement.select(Some(kind), false);
+            let mut app = App::new();
+            app.insert_resource(sim)
+                .insert_resource(keys)
+                .insert_resource(Settings {
+                    wires_layer_pick_and_delete: enabled,
+                    ..default()
+                })
+                .insert_resource(placement)
+                .init_resource::<OpenPanel>()
+                .init_resource::<ActiveLayer>()
+                .add_systems(Update, switch_layer);
+            app.update();
+            assert_eq!(app.world().resource::<ActiveLayer>().0, Layer::Wires);
+            let held = app.world().resource::<PlacementState>().selected;
+            assert_eq!(held, kept.then_some(kind));
+        }
+    }
 
     /// Un matériau quitté par un câble reste en vie (Bevy le réutilisera quand le câble
     /// reprendra cet aspect) ; celui d'un sprite ordinaire est libéré.

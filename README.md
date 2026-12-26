@@ -500,6 +500,14 @@ par défaut) montre la valeur des afficheurs par-dessus le voile vert, les
 câbles et les connecteurs de ce calque. L'option reprend le mod
 [« Displays on Wire Layer »](https://mod.io/g/shapez/m/displays-on-wire-layer) de nabbydude.
 
+« Pipette et suppression sur le calque de câblage » (catégorie « Avancé », désactivé par
+défaut) permet de reprendre et de supprimer, depuis ce calque, les lecteurs de débit,
+interrupteurs, filtres et afficheurs. Un câble posé au même endroit passe d'abord : il faut
+un second appui pour atteindre le bâtiment dessous. Ces bâtiments restent aussi en main quand
+on change de calque. L'option reprend le mod
+[« Pipette and Delete on Wires Layer »](https://mod.io/g/shapez/m/pipette-and-delete-on-wires-layer)
+de nabbydude.
+
 En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : l'image couvre
 tous les bâtiments (128 pixels par chunk, moins pour une très grande base). Elle est écrite
 dans le dossier `screenshots` du dossier de données (à côté des sauvegardes), ou dans
