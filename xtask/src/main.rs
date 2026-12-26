@@ -218,6 +218,29 @@ const NOTO_FONTS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Télécharge `url` dans `target` avec `curl`. Une panne passagère du serveur (408, 429,
+/// 500, 502, 503, 504, délai dépassé) est retentée 5 fois, après 1, 2, 4, 8 puis 16 s.
+fn download(url: &str, target: &Path) -> io::Result<()> {
+    let mut partial = target.as_os_str().to_owned();
+    partial.push(".part");
+    let partial = PathBuf::from(partial);
+    let status = std::process::Command::new("curl")
+        .args(["--fail", "--location", "--silent", "--show-error"])
+        .args(["--retry", "5"])
+        .arg("--output")
+        .arg(&partial)
+        .arg(url)
+        .status()
+        .map_err(|e| io::Error::new(e.kind(), format!("curl introuvable : {e}")))?;
+    if !status.success() {
+        let _ = fs::remove_file(&partial);
+        return Err(io::Error::other(format!(
+            "téléchargement de {url} impossible ({status})"
+        )));
+    }
+    fs::rename(&partial, target)
+}
+
 /// Télécharge les polices Noto avec `curl` (fourni par Linux, macOS et Windows 10+).
 /// Un fichier déjà présent n'est pas retéléchargé.
 fn download_fonts(dir: &Path) -> io::Result<Vec<String>> {
@@ -229,26 +252,7 @@ fn download_fonts(dir: &Path) -> io::Result<Vec<String>> {
             done.push(format!("{file} : déjà présent"));
             continue;
         }
-        let partial = dir.join(format!("{file}.part"));
-        let status = std::process::Command::new("curl")
-            .args([
-                "--fail",
-                "--location",
-                "--silent",
-                "--show-error",
-                "--output",
-            ])
-            .arg(&partial)
-            .arg(url)
-            .status()
-            .map_err(|e| io::Error::new(e.kind(), format!("curl introuvable : {e}")))?;
-        if !status.success() {
-            let _ = fs::remove_file(&partial);
-            return Err(io::Error::other(format!(
-                "téléchargement de {url} impossible ({status})"
-            )));
-        }
-        fs::rename(&partial, &target)?;
+        download(url, &target)?;
         done.push(format!("{url} -> assets/fonts-noto/{file}"));
     }
     Ok(done)
@@ -556,4 +560,43 @@ fn host_triple() -> io::Result<String> {
         .find_map(|l| l.strip_prefix("host: "))
         .map(str::to_string)
         .ok_or_else(|| io::Error::other("triplet de la machine introuvable dans `rustc -vV`"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+    };
+
+    use super::*;
+
+    /// Un 503 passager (vu pendant la release 0.6.0) ne fait pas échouer l'import.
+    #[test]
+    fn download_retries_a_temporary_failure() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/font.otf", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for reply in [
+                "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nfont",
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let request = BufReader::new(stream.try_clone().unwrap()).lines();
+                for line in request {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let target = std::env::temp_dir().join(format!("shapez-font-{}.otf", std::process::id()));
+        let result = download(&url, &target);
+        let content = fs::read(&target);
+        let _ = fs::remove_file(&target);
+        result.unwrap();
+        assert_eq!(content.unwrap(), b"font");
+        server.join().unwrap();
+    }
 }
