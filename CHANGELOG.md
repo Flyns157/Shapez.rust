@@ -1,7 +1,9 @@
 # Historique des versions
 
-Les versions suivent [SemVer](https://semver.org/lang/fr/). Chaque pull request qui
-change le comportement du jeu ajoute une ligne sous « Non publié ».
+Ce fichier est la seule source de l'historique : le jeu l'intègre à la compilation et
+l'affiche dans son écran « Historique ». Son format est décrit dans
+[`CONTRIBUTING.md`](CONTRIBUTING.md#historique-des-versions). Les versions suivent
+[SemVer](https://semver.org/lang/fr/).
 
 ## Non publié
 
@@ -23,6 +25,7 @@ change le comportement du jeu ajoute une ligne sous « Non publié ».
 
 - Planificateur (Maj) et informations de débogage (F4) au style du jeu d'origine (#93, #94).
 - Simulation des grandes usines nettement plus rapide (#101, #102, #103).
+- L'historique du jeu liste toutes les versions, avec leur numéro.
 
 ### Corrections
 
@@ -32,6 +35,38 @@ change le comportement du jeu ajoute une ligne sous « Non publié ».
 - Aperçu du bâtiment en main : plus de hub ni de rectangle blanc furtifs (#106).
 - Balises de la vue carte fixées à leur point pendant le déplacement (#99).
 - La souris agit de nouveau autour des boutons de la barre du bas (#98).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- Main menu: animated background, badges and logo like in the original game (#118).
+- Early game tutorial: panel, markers and videos (#105).
+- Copying blueprints on both layers with Alt (#116).
+- "Pipette and deletion on the wires layer" option (#115).
+- "Displays on the wires layer" option (#108).
+- "Auto tunnels" option (#96).
+- Light or dark theme following the system automatically (#110).
+- Extractor groups: throughput tooltip and shared usage percentage (#97).
+- Animated belts: the arrows move in the direction of the items (#95).
+
+### Changed
+
+- Blueprint planner (Shift) and debug information (F4) styled like the original game (#93, #94).
+- Much faster simulation of large factories (#101, #102, #103).
+- The in-game changelog lists every release, with its version number.
+
+### Fixed
+
+- Constant signal: only one building placed per click (#120).
+- Undo and redo restore the exact previous state (#112).
+- Display value drawn above its connector (#108).
+- Preview of the building in hand: no more flashing hub or white rectangle (#106).
+- Map overview markers stay on their point while panning (#99).
+- The mouse works again around the bottom toolbar buttons (#98).
+
+</details>
 
 ## 0.5.0 – 2026-12-17
 
@@ -56,6 +91,33 @@ change le comportement du jeu ajoute une ligne sous « Non publié ».
 - Liste des balises : hauteur maximale, défilement et alignement (#54).
 - Simulation déterministe et sauvegardes reproductibles (#68).
 - Cadenas de la barre d'outils à la bonne taille (#89).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- Assets embedded in the executable: the game runs on its own (#86).
+- Loading screen for large savegames (#83, #85).
+- Fullscreen with F11 (#75), VSync option and smooth rendering between two ticks (#81, #84).
+- Placement and navigation shortcuts of the original game (#76, #77).
+- Shape tooltip, with Alt or always visible (#78).
+- Machine usage percentage (#91), placement guides and hovered network (#90), line to the linked tunnel (#92).
+- Mass deletion confirmation and hints setting (#80).
+- "Simplified belts" and "low quality textures" settings now work in game (#79).
+- "Set item" dialog of the constant signal (#59).
+- Hub throughput goal and requested shape on wires (#58), number of affordable upgrades (#57), pinned shapes help (#88).
+- "Unofficial project" notice in the main menu (#61).
+
+### Fixed
+
+- Draw order of neighbouring buildings and overlapping items (#56, #87).
+- Wires layer overlay (#55) and blinking wires drawn as XOR gates (#60).
+- Marker list: maximum height, scrolling and alignment (#54).
+- Deterministic simulation and reproducible savegames (#68).
+- Toolbar padlock at the right size (#89).
+
+</details>
 
 ## 0.2.0 – 2026-12-14
 
@@ -105,6 +167,58 @@ change le comportement du jeu ajoute une ligne sous « Non publié ».
 - Clic droit comme l'original : déplacer la carte, supprimer un bâtiment ou tout ce que le curseur traverse.
 - Barre des bâtiments en bas, aide des touches, boutons du HUD, repères avec boussole vers le hub, formes épinglées et notifications.
 - Corrections de la flèche du hub, des extracteurs, du hub après un retour au menu et du choix de la langue.
+
+<details>
+<summary>English</summary>
+
+### Map and HUD
+
+- Map overview: silhouettes, wires layer and markers like the original (#47), with an adjustable zoom threshold (#49).
+- Left click to pan the map (#48).
+- Shapes in curly braces in marker names (#50).
+- Game speed indicator (#52) and frame rate counter with F4 (#53).
+- Belt reader: sharp digits at every zoom level (#45).
+- Fixed a crash when opening large imported savegames (#51).
+
+### Original game saves
+
+- The main menu can import a savegame: Shapez.rust ones (.shapezsave) and those of the original game (.bin, formats 1006 to 1010), converted to the native format.
+- Buildings, signals, levers and storages, the level, upgrades, hub stock, playtime, markers and pinned shapes are kept. Mods and unknown buildings are reported without blocking the import.
+- A savegame can be exported in the Shapez.rust format or in the original game's.
+- The language dialog shows names in non-Latin scripts even without the Noto fonts.
+- The vignette covers the whole screen: no more light bands on wide screens.
+- This changelog now shows the Shapez.rust releases instead of the original game's release notes.
+
+### Menus faithful to the original
+
+- Main menu of the original game: logo, savegame list, rename, delete and language dialog (batch L1).
+- Options screen with its General, User interface, Performance and Advanced tabs, and a scrolling choice dialog (batch L2).
+- The new settings work in game: vignette, borders, quality, scrolling, continuous volumes… (batch L3).
+- Pause menu: dimmed background, Continue, Options, Quit and game counters (batch L5).
+- Upgrades, statistics (production, delivered, stored, grid) and the 'Layers' dialog as light dialogs (batch L6).
+
+### Menu foundations
+
+- Shared UI kit: buttons, dialogs, toggles, sliders, light and dark palettes.
+- Escape opens the pause menu instead of leaving the game; the game stops while menus and dialogs are open.
+- Every setting of the original game is saved.
+- Keybindings screen faithful to the original, with key rebinding and reset (batch L4).
+- Level complete window and notification stack (batch L7).
+- About, Changelog and Mods screens (batch L8).
+- Building info panel while placing (batch L9).
+
+### Logo
+
+- Shapez.rust has a logo: the shapez icon in Rust orange, on the game window, the Windows executable and the web version.
+
+### Rendering and HUD like the original
+
+- Map rendering closer to the original game: grid under the chunks, light theme by default, building size, colors, hub labels.
+- Right click like the original: pan the map, delete a building or everything the cursor crosses.
+- Building toolbar at the bottom, keybinding hints, HUD buttons, markers with a compass to the hub, pinned shapes and notifications.
+- Fixed the hub arrow, extractors, the hub after returning to the menu, and the language choice.
+
+</details>
 
 ## 0.1.0 – 2026-11-26
 
@@ -164,3 +278,65 @@ change le comportement du jeu ajoute une ligne sous « Non publié ».
 ### M0 – Fondations
 
 - Premiers pas de Shapez.rust : espace de travail Rust et Bevy, simulation à 60 ticks par seconde, import des ressources du jeu d'origine.
+
+<details>
+<summary>English</summary>
+
+### M10 – Performance and distribution
+
+- Simulation benchmarks; a tick no longer allocates.
+- Sleeping belt paths, wires updated without scanning every building, rendering limited to the screen and buildings per visible chunk.
+- Playable web version (cargo xtask web).
+- Distribution archives (cargo xtask dist) and automated releases.
+
+### M9 – Translations, settings and sound
+
+- Interface translated into the 24 languages of the original game, with Noto fonts for non-Latin scripts.
+- Settings screen, sound effects and music.
+- Light and dark themes, colorblind mode.
+- Export the base as an image (F3).
+- Key rebinding and keybindings screen.
+- Clearing belts, building sub-layers and the constant signal dialog.
+
+### M8 – Wires layer
+
+- Wires layer: wires, levers, constant signals and logic gates.
+- Wired buildings: filter, reader, display, storage, analyzer, comparator and virtual processors.
+
+### M7 – Building comfort
+
+- Area selection, copying, cutting and pasting blueprints, undo and redo, markers.
+- README: quick start, per-platform guide and accessibility.
+
+### M6 – Savegames
+
+- Compressed savegame format, checked with CRC32, with migrations.
+- Autosave and savegame menu.
+
+### M5 – Progression
+
+- Tiered upgrades, freeplay after level 26, production statistics and building unlocks.
+
+### M4 – Playable simulation
+
+- Belts identical to the original game, extractors, tunnels, balancers, shape processors and the hub.
+- The 26 story levels.
+
+### M3 – Building placement
+
+- Placing, rotating and deleting buildings on the map.
+
+### M2 – Map and camera
+
+- Map generation identical to the original game for the same seed.
+- Camera: panning, zooming towards the cursor and map overview.
+
+### M1 – Shapes
+
+- Shapes, colors and their operations, checked against the original JavaScript code, and shape drawing.
+
+### M0 – Foundations
+
+- First steps of Shapez.rust: Rust and Bevy workspace, simulation at 60 ticks per second, import of the original game's assets.
+
+</details>
