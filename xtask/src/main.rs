@@ -277,7 +277,9 @@ fn convert_fonts(dir: &Path) -> io::Result<Vec<String>> {
     Ok(done)
 }
 
-/// Rend chaque `*.svg` de `from` en `*.png` de `height` pixels de haut dans `to`.
+/// Rend chaque `*.svg` de `from` en `*.png` de `height` pixels de haut dans `to`, sauf si
+/// `from` a déjà une image du même nom : c'est elle que le jeu d'origine affiche
+/// (`main_menu/github.png`).
 fn rasterize_svgs(from: &Path, to: &Path, height: u32) -> io::Result<usize> {
     use resvg::{tiny_skia, usvg};
 
@@ -287,7 +289,9 @@ fn rasterize_svgs(from: &Path, to: &Path, height: u32) -> io::Result<usize> {
     entries.sort_by_key(fs::DirEntry::file_name);
     for entry in entries {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("svg") {
+        if path.extension().and_then(|e| e.to_str()) != Some("svg")
+            || path.with_extension("png").exists()
+        {
             continue;
         }
         let invalid = |e: String| {
