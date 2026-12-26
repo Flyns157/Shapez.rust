@@ -19,6 +19,9 @@ const TYPES = {
     ".woff2": "font/woff2",
 };
 
+/** Erreur 404 avec un corps : sans lui, Chromium refuse d'ouvrir la page. */
+const notFound = response => response.writeHead(404, { "content-type": "text/plain" }).end("introuvable");
+
 /** Sert des dossiers sur un port libre de la machine : `{ "/": dossier, "/out/": … }`. */
 export async function serve(folders) {
     const prefixes = Object.keys(folders).sort((a, b) => b.length - a.length);
@@ -28,12 +31,12 @@ export async function serve(folders) {
         const root = prefix && path.resolve(folders[prefix]);
         const file = root && path.join(root, url.slice(prefix.length) || "index.html");
         if (!file?.startsWith(root + path.sep)) {
-            response.writeHead(404).end();
+            notFound(response);
             return;
         }
         fs.readFile(file, (error, data) => {
             if (error) {
-                response.writeHead(404).end();
+                notFound(response);
             } else {
                 const type = TYPES[path.extname(file)] ?? "application/octet-stream";
                 response.writeHead(200, { "content-type": type }).end(data);

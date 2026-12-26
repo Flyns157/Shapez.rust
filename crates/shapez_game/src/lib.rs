@@ -14,6 +14,7 @@ pub(crate) mod frame_limit;
 pub(crate) mod hud;
 pub(crate) mod i18n;
 pub(crate) mod input;
+pub(crate) mod links;
 pub(crate) mod persistence;
 pub(crate) mod render;
 pub(crate) mod screens;
@@ -127,6 +128,7 @@ impl Plugin for GamePlugin {
             hud::wire_info::WireInfoPlugin,
             hud::miner_highlight::MinerHighlightPlugin,
             render::belt_animation::BeltAnimationPlugin,
+            hud::tutorial::TutorialPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Captures de `tools/visual-diff`.
@@ -159,6 +161,7 @@ pub fn missing_assets() -> Vec<&'static str> {
         "ui/main_menu",
         "ui/languages",
         "ui/building_tutorials",
+        "ui/interactive_tutorial",
         "ui/dialog_bg_pattern.png",
     ]
     .into_iter()

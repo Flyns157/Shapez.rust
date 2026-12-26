@@ -25,6 +25,10 @@ const ASSETS: &[(&str, &str)] = &[
     ("res/ui/building_icons", "ui/building_icons"),
     ("res/ui/icons", "ui/icons"),
     ("res/ui/building_tutorials", "ui/building_tutorials"),
+    (
+        "res/ui/interactive_tutorial.noinline",
+        "ui/interactive_tutorial",
+    ),
     ("res/ui/main_menu", "ui/main_menu"),
     ("translations", "i18n"),
 ];
@@ -51,7 +55,9 @@ const UI_FILES: &[(&str, &str)] = &[
 const MUSIC: (&str, &str) = ("res_raw/sounds/music", "sounds/music");
 
 /// Extensions copiées ; le reste (scripts Python, fichiers de travail) est ignoré.
-const EXTENSIONS: &[&str] = &["png", "wav", "mp3", "ogg", "ttf", "woff", "woff2", "yaml"];
+const EXTENSIONS: &[&str] = &[
+    "png", "gif", "wav", "mp3", "ogg", "ttf", "woff", "woff2", "yaml",
+];
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -114,7 +120,7 @@ fn original_repo(workspace: &Path) -> io::Result<PathBuf> {
         Err(io::Error::new(
             io::ErrorKind::NotFound,
             format!(
-                "jeu d'origine introuvable dans {} : clonez https://github.com/Flyns157/shapez.io \
+                "jeu d'origine introuvable dans {} : clonez https://github.com/tobspr-games/shapez.io \
                  à côté de ce dépôt, ou définissez SHAPEZ_JS_ROOT",
                 repo.display()
             ),

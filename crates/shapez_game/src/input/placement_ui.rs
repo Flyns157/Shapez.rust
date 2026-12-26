@@ -26,7 +26,9 @@ use shapez_sim::{
 use crate::{
     AppState,
     audio::{PlaySfx, Sfx},
+    hud::hud_scale::HudScale,
     hud::shop::OpenPanel,
+    hud::tutorial::{CurrentStep, PANEL_WIDTH},
     hud::wires_ui::{ActiveLayer, WiresUiSet},
     i18n::{building_name, t},
     input::auto_tunnels::{self, Step},
@@ -216,7 +218,7 @@ fn lock_path(start: TilePos, end: TilePos, corner: TilePos) -> Vec<(TilePos, Rot
 
 /// Bâtiments qui ont le planificateur (`getHasDirectionLockAvailable`) et s'orientent
 /// seuls pendant un glisser (`getRotateAutomaticallyWhilePlacing`).
-fn has_direction_lock(kind: BuildingKind) -> bool {
+pub(crate) fn has_direction_lock(kind: BuildingKind) -> bool {
     matches!(kind, BuildingKind::Belt | BuildingKind::Wire)
 }
 
@@ -334,7 +336,7 @@ impl PlacementState {
 }
 
 /// Bâtiments qui restent en main après la pose (`getStayInPlacementMode`).
-fn stays_in_placement_mode(kind: BuildingKind) -> bool {
+pub(crate) fn stays_in_placement_mode(kind: BuildingKind) -> bool {
     matches!(
         kind,
         BuildingKind::Belt | BuildingKind::UndergroundBelt | BuildingKind::Wire
@@ -1281,8 +1283,20 @@ fn update_toolbar(
     sim: Res<Sim>,
     editor: Res<Editor>,
     layer: Res<ActiveLayer>,
-    mut text: Single<&mut Text, With<ToolbarText>>,
+    tutorial: Res<CurrentStep>,
+    scale: Res<HudScale>,
+    mut text: Single<(&mut Text, &mut Node), With<ToolbarText>>,
 ) {
+    let (text, node) = &mut *text;
+    // À droite du panneau du tutoriel, quand il occupe le coin.
+    let left = if tutorial.0.is_some() {
+        scale.px(PANEL_WIDTH + 20.0)
+    } else {
+        px(12)
+    };
+    if node.left != left {
+        node.left = left;
+    }
     let mut s = String::new();
     if layer.0 == Layer::Wires {
         s.push_str(&t("port.hud.wiresLayer"));
@@ -1307,7 +1321,11 @@ fn update_toolbar(
             "port.hud.selection",
             &[("count", &editor.selection.len().to_string())],
         ));
-    } else if let Some(kind) = state.selected {
+    } else if let Some(kind) = state.selected
+        && available_variants(kind, &sim.hub).len() > 1
+    {
+        // Seulement pour dire comment changer de variante : le reste est dans l'aide des
+        // touches et le panneau du bâtiment. Le JS montre là la liste des variantes.
         let variant = current_variant(kind, state.variant_index, &sim);
         s.push('\n');
         s.push_str(&tk_with(

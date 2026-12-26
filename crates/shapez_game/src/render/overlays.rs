@@ -58,9 +58,9 @@ enum Align {
 /// Texte d'overlay, rastérisé à la taille qu'il a à l'écran : sa police suit le zoom (par
 /// pas de 0,5) et son échelle l'inverse, pour rester net à tous les zooms.
 #[derive(Component, Debug)]
-struct ZoomedLabel {
+pub struct ZoomedLabel {
     /// Taille en unités monde.
-    size: f32,
+    pub size: f32,
 }
 
 /// Facteur de rastérisation des [`ZoomedLabel`] pour un zoom : sans lui, un texte de
@@ -106,7 +106,7 @@ impl Plugin for OverlaysPlugin {
 }
 
 /// `smoothPulse`.
-fn smooth_pulse(seconds: f32) -> f32 {
+pub fn smooth_pulse(seconds: f32) -> f32 {
     (seconds * 4.0).sin() * 0.5 + 0.5
 }
 
