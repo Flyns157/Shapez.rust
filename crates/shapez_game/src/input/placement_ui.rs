@@ -43,6 +43,7 @@ use crate::{
     render::placement_preview::SLOT_ARROW_IMAGES,
     sim::Sim,
     theme::ThemedText,
+    ui_kit::game_input_allowed,
 };
 
 /// Barre de la couche normale (`HUDBuildingsToolbar`), dans l'ordre du JS.
@@ -149,8 +150,8 @@ pub struct PlacementState {
     lock_side: u8,
     /// Le côté sera choisi au premier mouvement (`currentDirectionLockSideIndeterminate`).
     lock_side_open: bool,
-    /// Glisser interrompu (planificateur relâché) : plus rien n'est posé avant le
-    /// prochain clic (`abortDragging`).
+    /// Glisser interrompu (planificateur relâché, dialogue ouvert, émetteur posé) :
+    /// plus rien n'est posé avant le prochain clic (`abortDragging`).
     drag_aborted: bool,
 }
 
@@ -521,8 +522,22 @@ impl Plugin for PlacementUiPlugin {
                     .after(EditingSet)
                     .after(WiresUiSet)
                     .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                abort_drag
+                    .after(PlacementSet)
+                    .run_if(in_state(AppState::InGame).and_then(not(game_input_allowed))),
             );
     }
+}
+
+/// Un dialogue ou un menu met fin au glisser en cours. [`PlacementSet`] ne tourne pas
+/// pendant ce temps : sans cela, le clic qui ferme le dialogue, encore maintenu,
+/// reprendrait le tracé depuis la dernière tuile posée.
+fn abort_drag(mut state: ResMut<PlacementState>) {
+    state.drag_last = None;
+    state.drag_aborted = true;
 }
 
 fn track_cursor(
@@ -757,6 +772,11 @@ fn place_building(
         return;
     };
     state.manually_placed.push(building);
+    // L'émetteur ouvre son dialogue : un seul par clic, sinon un glisser rapide en
+    // laisserait sans valeur.
+    if building.kind == BuildingKind::ConstantSignal {
+        state.drag_aborted = true;
+    }
     if building.kind == BuildingKind::UndergroundBelt && !modifiers.no_auto_orientation {
         state.rotation = state.rotation.then(Rotation::R180);
     }
@@ -953,7 +973,7 @@ fn place_and_remove(
         if let Some(p) = state.placement_at(&sim, current) {
             place_building(&mut sim, &mut editor, &mut state, &settings, modifiers, p);
         }
-        if state.selected.is_none() {
+        if state.selected.is_none() || state.drag_aborted {
             break;
         }
     }
@@ -1422,6 +1442,7 @@ fn update_toolbar(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::MenuOverlay;
 
     #[test]
     fn tile_line_visits_every_tile_between_two_points() {
@@ -1623,22 +1644,36 @@ mod tests {
         }
     }
 
-    /// Partie en couche wires, tout débloqué, un filtre (tourné) sous le curseur.
-    fn wires_layer_app(enabled: bool) -> App {
-        let tile = TilePos::new(5, 5);
+    /// Partie où tout est débloqué, avec les ressources que lit le placement.
+    fn placement_app() -> App {
         let mut sim = Sim::default();
         for def in shapez_sim::hub_goals::LEVELS {
             sim.hub.grant_reward(def.reward);
         }
+        let mut app = App::new();
+        app.insert_resource(sim)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<Zoom>()
+            .init_resource::<OpenPanel>()
+            .init_resource::<Editor>()
+            .init_resource::<RightDrag>();
+        app
+    }
+
+    /// Partie en couche wires, tout débloqué, un filtre (tourné) sous le curseur.
+    fn wires_layer_app(enabled: bool) -> App {
+        let tile = TilePos::new(5, 5);
+        let mut app = placement_app();
+        let mut sim = app.world_mut().resource_mut::<Sim>();
         sim.apply_all([SimCommand::Place(Placement::new(
             BuildingKind::Filter,
             tile,
             Rotation::R90,
         ))]);
         assert!(sim.buildings.building_at(tile).is_some());
-        let mut app = App::new();
-        app.insert_resource(sim)
-            .insert_resource(ActiveLayer(Layer::Wires))
+        app.insert_resource(ActiveLayer(Layer::Wires))
             .insert_resource(Settings {
                 wires_layer_pick_and_delete: enabled,
                 ..default()
@@ -1647,13 +1682,6 @@ mod tests {
                 cursor_tile: Some(tile),
                 ..default()
             })
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
-            .init_resource::<ButtonInput<MouseButton>>()
-            .init_resource::<Zoom>()
-            .init_resource::<OpenPanel>()
-            .init_resource::<Editor>()
-            .init_resource::<RightDrag>()
             .add_systems(Update, (selection_keys, place_and_remove).chain());
         app
     }
@@ -1688,6 +1716,104 @@ mod tests {
             app.update();
             assert_eq!(app.world().resource::<Sim>().buildings.is_empty(), enabled);
         }
+    }
+
+    /// Le bouton de la souris passe à l'image suivante (`mouse_button_input_system`).
+    fn next_frame(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .clear();
+        app.update();
+    }
+
+    fn move_cursor(app: &mut App, x: i32, y: i32) {
+        app.world_mut().resource_mut::<PlacementState>().cursor_tile = Some(TilePos::new(x, y));
+    }
+
+    fn press_left(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+    }
+
+    fn release_left(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+    }
+
+    /// Partie avec `kind` en main, qui y reste après la pose (`alwaysMultiplace`), et
+    /// le placement suspendu pendant un dialogue comme dans le jeu.
+    fn multiplace_app(kind: BuildingKind) -> App {
+        let mut app = placement_app();
+        app.insert_resource(ActiveLayer(kind.layer()))
+            .insert_resource(Settings {
+                always_multiplace: true,
+                ..default()
+            })
+            .insert_resource(PlacementState {
+                selected: Some(kind),
+                ..default()
+            })
+            .add_systems(
+                Update,
+                (
+                    place_and_remove.run_if(game_input_allowed),
+                    abort_drag.run_if(not(game_input_allowed)),
+                )
+                    .chain(),
+            );
+        app
+    }
+
+    fn building_count(app: &App) -> usize {
+        app.world().resource::<Sim>().buildings.len()
+    }
+
+    #[test]
+    fn the_click_closing_a_dialog_places_nothing() {
+        for kind in [BuildingKind::ConstantSignal, BuildingKind::Wire] {
+            let mut app = multiplace_app(kind);
+            move_cursor(&mut app, 11, 11);
+            press_left(&mut app);
+            app.update();
+            assert_eq!(building_count(&app), 1, "{kind:?}");
+
+            // Le dialogue s'ouvre ; le bouton est relâché pendant ce temps
+            // (le menu suspend le placement par la même condition).
+            app.insert_resource(MenuOverlay::Pause);
+            next_frame(&mut app);
+            release_left(&mut app);
+            next_frame(&mut app);
+
+            // Le choix ferme le dialogue dès l'appui, le bouton encore maintenu.
+            move_cursor(&mut app, 10, 10);
+            press_left(&mut app);
+            app.insert_resource(MenuOverlay::None);
+            next_frame(&mut app);
+            move_cursor(&mut app, 9, 10);
+            next_frame(&mut app);
+            assert_eq!(building_count(&app), 1, "{kind:?}");
+
+            // Le clic suivant pose de nouveau.
+            release_left(&mut app);
+            next_frame(&mut app);
+            press_left(&mut app);
+            app.update();
+            assert_eq!(building_count(&app), 2, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn dragging_places_a_single_constant_signal() {
+        let mut app = multiplace_app(BuildingKind::ConstantSignal);
+        move_cursor(&mut app, 10, 10);
+        press_left(&mut app);
+        app.update();
+        // Glisser rapide, avant que le dialogue ne soit ouvert.
+        move_cursor(&mut app, 14, 10);
+        next_frame(&mut app);
+        assert_eq!(building_count(&app), 1);
     }
 
     #[test]
