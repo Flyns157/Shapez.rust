@@ -44,10 +44,16 @@ use crate::{
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ActiveLayer(pub Layer);
 
-impl ActiveLayer {
+/// Les câbles se voient : sur leur couche, et sur la couche normale pendant une
+/// sélection sur les deux couches ou tant que la sélection ou le plan en main en
+/// contient (le voile vert, lui, reste propre à la couche wires).
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct WiresShown(bool);
+
+impl WiresShown {
     /// Visibilité des éléments de la couche wires.
     pub fn visibility(self) -> Visibility {
-        if self.0 == Layer::Wires {
+        if self.0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -55,7 +61,7 @@ impl ActiveLayer {
     }
 }
 
-/// Élément visible seulement sur la couche wires.
+/// Élément de la couche wires, visible selon [`WiresShown`].
 #[derive(Component, Debug)]
 pub struct WiresLayer;
 
@@ -124,12 +130,16 @@ pub struct WiresUiPlugin;
 impl Plugin for WiresUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveLayer>()
+            .init_resource::<WiresShown>()
             .add_systems(OnEnter(AppState::InGame), spawn_overlay)
             .init_resource::<KeptSpriteMaterials>()
             .add_systems(
                 OnExit(AppState::InGame),
-                |mut layer: ResMut<ActiveLayer>, mut kept: ResMut<KeptSpriteMaterials>| {
+                |mut layer: ResMut<ActiveLayer>,
+                 mut shown: ResMut<WiresShown>,
+                 mut kept: ResMut<KeptSpriteMaterials>| {
                     *layer = ActiveLayer::default();
+                    *shown = WiresShown::default();
                     kept.0.clear();
                 },
             )
@@ -153,7 +163,8 @@ impl Plugin for WiresUiPlugin {
                 // supprimée entre-temps par un autre système de `PostUpdate`.
                 Update,
                 (
-                    (apply_visibility, overlay_visibility).chain(),
+                    (update_wires_shown, apply_visibility).chain(),
+                    overlay_visibility,
                     follow_camera,
                     update_overlay_look,
                     update_wires,
@@ -205,7 +216,6 @@ struct OverlayTile(Handle<Image>);
 
 fn spawn_overlay(
     mut commands: Commands,
-    layer: Res<ActiveLayer>,
     settings: Res<Settings>,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -229,8 +239,8 @@ fn spawn_overlay(
     commands
         .spawn((
             Overlay,
-            WiresLayer,
-            layer.visibility(),
+            // `overlay_visibility` l'affiche.
+            Visibility::Hidden,
             DespawnOnExit(AppState::InGame),
             Transform::from_xyz(0.0, 0.0, WIRES_OVERLAY_Z),
         ))
@@ -349,12 +359,30 @@ fn click_interactions(
     }
 }
 
-fn apply_visibility(layer: Res<ActiveLayer>, mut query: Query<&mut Visibility, With<WiresLayer>>) {
-    if !layer.is_changed() {
+fn update_wires_shown(
+    input: PlayerInput,
+    layer: Res<ActiveLayer>,
+    placement: Res<PlacementState>,
+    editor: Res<Editor>,
+    sim: Res<Sim>,
+    mut shown: ResMut<WiresShown>,
+) {
+    // Dès Ctrl+Alt, avant le clic : on voit ce qu'on va sélectionner.
+    let can_start = placement.selected.is_none()
+        && editor.blueprint.is_none()
+        && input.pressed(Action::MassSelectStart);
+    let selecting_all =
+        input.pressed(Action::MassSelectAllLayers) && (editor.is_selecting() || can_start);
+    let wanted = layer.0 == Layer::Wires || selecting_all || editor.holds_wires(&sim);
+    shown.set_if_neq(WiresShown(wanted));
+}
+
+fn apply_visibility(shown: Res<WiresShown>, mut query: Query<&mut Visibility, With<WiresLayer>>) {
+    if !shown.is_changed() {
         return;
     }
     for mut visibility in &mut query {
-        *visibility = layer.visibility();
+        *visibility = shown.visibility();
     }
 }
 
@@ -366,10 +394,10 @@ fn overlay_visibility(
     exporting: Option<Res<Exporting>>,
     mut overlay: Single<&mut Visibility, With<Overlay>>,
 ) {
-    let wanted = if is_overview(&zoom, exporting.as_deref()) {
-        Visibility::Hidden
+    let wanted = if layer.0 == Layer::Wires && !is_overview(&zoom, exporting.as_deref()) {
+        Visibility::Inherited
     } else {
-        layer.visibility()
+        Visibility::Hidden
     };
     overlay.set_if_neq(wanted);
 }
@@ -394,12 +422,12 @@ fn follow_camera(
 /// (`getSpriteSetAndOpacityForWire`).
 fn update_wires(
     mut commands: Commands,
-    layer: Res<ActiveLayer>,
+    shown: Res<WiresShown>,
     sim: Res<Sim>,
     assets: Res<AssetServer>,
     mut wires: Query<(Entity, &BuildingView, &mut Sprite, Option<&WireLook>), With<WiresLayer>>,
 ) {
-    if layer.0 != Layer::Wires {
+    if !shown.0 {
         return;
     }
     for (entity, view, mut sprite, look) in &mut wires {
@@ -568,6 +596,43 @@ mod tests {
         assert!(materials.contains(ids.1), "matériau du conflit libéré");
         assert!(!materials.contains(ids.2), "matériau ordinaire gardé");
         assert_eq!(app.world().resource::<KeptSpriteMaterials>().0.len(), 2);
+    }
+
+    /// Sur la couche normale, les câbles apparaissent avec Ctrl+Alt, sauf bâtiment en
+    /// main (Ctrl et Alt y ont un autre rôle).
+    #[test]
+    fn wires_show_while_selecting_on_all_layers() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ActiveLayer>()
+            .init_resource::<WiresShown>()
+            .init_resource::<PlacementState>()
+            .init_resource::<Editor>()
+            .insert_resource(Sim::default())
+            .add_systems(Update, (update_wires_shown, apply_visibility).chain());
+        let wire = app.world_mut().spawn((WiresLayer, Visibility::Hidden)).id();
+        let shown = |app: &mut App, keys: &[KeyCode]| {
+            let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            input.reset_all();
+            for &key in keys {
+                input.press(key);
+            }
+            app.update();
+            app.world().get::<Visibility>(wire) == Some(&Visibility::Inherited)
+        };
+        let both = [KeyCode::ControlLeft, KeyCode::AltLeft];
+        assert!(!shown(&mut app, &[]));
+        assert!(!shown(&mut app, &[KeyCode::ControlLeft]));
+        assert!(!shown(&mut app, &[KeyCode::AltLeft]));
+        assert!(shown(&mut app, &both));
+        assert!(!shown(&mut app, &[]));
+        app.world_mut().resource_mut::<PlacementState>().selected = Some(BuildingKind::Belt);
+        assert!(!shown(&mut app, &both));
+        app.world_mut().resource_mut::<ActiveLayer>().0 = Layer::Wires;
+        assert!(shown(&mut app, &[]));
     }
 
     fn rgb(color: Color) -> [u8; 3] {

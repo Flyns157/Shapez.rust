@@ -246,6 +246,7 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 | Action | Raccourci |
 |---|---|
 | Sélectionner une zone | Ctrl + glisser (ajouter Maj pour étendre la sélection) |
+| Sélectionner sur les deux calques à la fois (bâtiments et câbles), pour les copier, couper ou supprimer ensemble | Ctrl + Alt + glisser |
 | Supprimer la sélection | Suppr ou X |
 | Vider les items de la sélection | B |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
@@ -269,7 +270,7 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
 rotation, variante, améliorations, statistiques, couche, repère, export, compteur
-d'images, vider et supprimer la sélection, navigation, HUD, pause, vitesse) se changent
+d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
 ### 6. Lancer les tests

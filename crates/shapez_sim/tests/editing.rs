@@ -3,7 +3,7 @@
 use shapez_core::{Rotation, TilePos};
 use shapez_sim::{
     SimWorld,
-    building::{BuildingKind, Layer, Variant},
+    building::{BuildingKind, Layer, Variant, wire_type},
     editing::{BLUEPRINT_SHAPE, Blueprint, History, blueprint_cost, blueprint_shape},
     placement::{CommandError, Placement, SimCommand},
 };
@@ -168,4 +168,68 @@ fn merged_steps_undo_as_one_action() {
 #[test]
 fn blueprint_shape_matches_its_key() {
     assert_eq!(blueprint_shape().short_key(), BLUEPRINT_SHAPE);
+}
+
+/// Un plan pris sur les deux couches se colle, tourne, se coupe et s'annule d'un bloc.
+#[test]
+fn a_blueprint_spans_both_layers() {
+    let mut world = SimWorld::new_game(1);
+    let mut history = History::default();
+    // Une ligne de convoyeurs sous des câbles en angle, reliés à un levier.
+    line(&mut world, &mut history);
+    world.apply_all([
+        placement(BuildingKind::Wire, 6, 5, Rotation::R0),
+        placement(BuildingKind::Wire, 7, 5, Rotation::R0),
+        placement(BuildingKind::Wire, 7, 6, Rotation::R0),
+        placement(BuildingKind::Lever, 7, 7, Rotation::R0),
+    ]);
+    let before = layout(&world);
+    let (a, b) = (TilePos::new(5, 5), TilePos::new(9, 7));
+    let mut ids = world.buildings_in_rect(a, b, Layer::Regular);
+    assert_eq!(ids.len(), 6);
+    let regular = Blueprint::from_buildings(&world, &ids).unwrap();
+    assert!(!regular.has_layer(Layer::Wires));
+    ids.extend(world.buildings_in_rect(a, b, Layer::Wires));
+    let mut blueprint = Blueprint::from_buildings(&world, &ids).unwrap();
+    assert!(blueprint.has_layer(Layer::Regular) && blueprint.has_layer(Layer::Wires));
+    // Chaque bâtiment compte dans le coût, câbles compris.
+    assert_eq!(blueprint.cost(), blueprint_cost(9));
+
+    let shape = world.registry.intern(blueprint_shape());
+    world.hub.add_stored(shape, 1000);
+    for turn in 0..4 {
+        let tile = TilePos::new(30 + 20 * turn, 30);
+        let tx = world.place_blueprint(&blueprint, tile).unwrap();
+        assert_eq!(tx.placed.len(), 9);
+        // La copie a la forme du plan : l'orientation automatique n'y change rien.
+        for p in blueprint.placements_at(tile) {
+            let (_, copy) = world
+                .buildings
+                .building_at_layer(p.origin, p.kind.layer())
+                .unwrap();
+            assert_eq!(
+                (copy.kind, copy.rotation_variant),
+                (p.kind, p.rotation_variant),
+                "tour {turn}"
+            );
+            // Un câble droit est le même à un demi-tour près.
+            let straight_wire =
+                p.kind == BuildingKind::Wire && p.rotation_variant == wire_type::FORWARD;
+            assert!(
+                copy.rotation == p.rotation
+                    || (straight_wire && copy.rotation == p.rotation.then(Rotation::R180)),
+                "tour {turn} : {copy:?}"
+            );
+        }
+        history.record(tx);
+        assert!(history.undo(&mut world));
+        assert_eq!(layout(&world), before);
+        blueprint.rotate_cw();
+    }
+
+    let tx = world.remove_all(&ids);
+    assert_eq!(tx.removed.len(), 9);
+    history.record(tx);
+    assert!(history.undo(&mut world));
+    assert_eq!(layout(&world), before);
 }

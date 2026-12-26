@@ -101,6 +101,9 @@ pub enum Action {
     DestroyUnderCursor,
     MassSelectStart,
     MassSelectSelectMultiple,
+    /// Portage : étendre la sélection aux deux calques (mod « Multi Layer
+    /// Copy/Blueprint »).
+    MassSelectAllLayers,
     MassSelectCopy,
     MassSelectCut,
     MassSelectClear,
@@ -188,6 +191,7 @@ impl Action {
             A::DestroyUnderCursor,
             A::MassSelectStart,
             A::MassSelectSelectMultiple,
+            A::MassSelectAllLayers,
             A::MassSelectCopy,
             A::MassSelectCut,
             A::MassSelectClear,
@@ -238,6 +242,7 @@ impl Action {
             Self::DestroyUnderCursor => "destroyUnderCursor",
             Self::MassSelectStart => "massSelectStart",
             Self::MassSelectSelectMultiple => "massSelectSelectMultiple",
+            Self::MassSelectAllLayers => "massSelectAllLayers",
             Self::MassSelectCopy => "massSelectCopy",
             Self::MassSelectCut => "massSelectCut",
             Self::MassSelectClear => "massSelectClear",
@@ -292,6 +297,7 @@ impl Action {
             | Self::DestroyUnderCursor => Category::Placement,
             Self::MassSelectStart
             | Self::MassSelectSelectMultiple
+            | Self::MassSelectAllLayers
             | Self::MassSelectCopy
             | Self::MassSelectCut
             | Self::MassSelectClear
@@ -315,6 +321,7 @@ impl Action {
                 | Self::TogglePause
                 | Self::CycleGameSpeed
                 | Self::DestroyUnderCursor
+                | Self::MassSelectAllLayers
                 | Self::Undo
                 | Self::Redo
         )
@@ -394,7 +401,7 @@ impl Action {
             Self::CycleBuildings => C::Tab,
             Self::CopyWireValue => C::KeyZ,
             Self::PlacementDisableAutoOrientation => C::ControlLeft,
-            Self::PlaceInverse => C::AltLeft,
+            Self::PlaceInverse | Self::MassSelectAllLayers => C::AltLeft,
             Self::DestroyUnderCursor | Self::MassSelectCut => C::KeyX,
             Self::MassSelectStart => C::ControlLeft,
             Self::MassSelectCopy => C::KeyC,
@@ -798,7 +805,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 19 + 23 + 25);
+        assert_eq!(seen.len(), 19 + 23 + 26);
     }
 
     #[test]

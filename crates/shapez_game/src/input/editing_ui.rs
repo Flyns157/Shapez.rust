@@ -1,5 +1,5 @@
 //! Édition de masse : annuler et rétablir (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z), sélection au
-//! Ctrl+glisser (Maj pour ajouter), suppression (Suppr ou X), vidage des items (B),
+//! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), suppression (Suppr ou X), vidage des items (B),
 //! copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
 //! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
@@ -14,6 +14,7 @@
 use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_core::TilePos;
 use shapez_sim::{
+    building::Layer,
     editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprints_unlocked},
     placement::{BuildingId, CommandError},
 };
@@ -22,6 +23,7 @@ use crate::{
     AppState,
     audio::{PlaySfx, Sfx},
     hud::shop::OpenPanel,
+    hud::wires_ui::ActiveLayer,
     i18n::{t, tf},
     input::camera::{CameraSet, TILE_SIZE, tile_to_world},
     input::keybindings::Action,
@@ -67,6 +69,23 @@ impl Editor {
     /// Une sélection ou un plan est actif : clics et Échap lui reviennent.
     pub fn is_busy(&self) -> bool {
         !self.selection.is_empty() || self.blueprint.is_some() || self.select_start.is_some()
+    }
+
+    /// Un rectangle de sélection est en cours de tracé.
+    pub fn is_selecting(&self) -> bool {
+        self.select_start.is_some()
+    }
+
+    /// La sélection ou le plan en main contient des bâtiments de la couche wires.
+    pub fn holds_wires(&self, sim: &Sim) -> bool {
+        self.blueprint
+            .as_ref()
+            .is_some_and(|bp| bp.has_layer(Layer::Wires))
+            || self
+                .selection
+                .iter()
+                .filter_map(|&id| sim.buildings.get(id))
+                .any(|b| b.kind.layer() == Layer::Wires)
     }
 
     /// Un plan a déjà été copié : Ctrl+V peut le recoller.
@@ -171,7 +190,7 @@ fn mass_select(
     panel: Res<OpenPanel>,
     placement: Res<PlacementState>,
     sim: Res<Sim>,
-    layer: Res<crate::hud::wires_ui::ActiveLayer>,
+    layer: Res<ActiveLayer>,
     mut editor: ResMut<Editor>,
 ) {
     let Some(tile) = placement.cursor_tile else {
@@ -198,7 +217,15 @@ fn mass_select(
     }
     // Relâché : la sélection remplace l'ancienne, ou s'y ajoute avec Maj.
     editor.select_start = None;
-    let found = sim.buildings_in_rect(start, tile, layer.0);
+    // Comme Maj, Alt compte au relâchement : les deux couches au lieu de l'affichée.
+    let layers: &[Layer] = if input.pressed(Action::MassSelectAllLayers) {
+        &[Layer::Regular, Layer::Wires]
+    } else {
+        &[layer.0]
+    };
+    let found = layers
+        .iter()
+        .flat_map(|&layer| sim.buildings_in_rect(start, tile, layer));
     if !input.pressed(Action::MassSelectSelectMultiple) {
         editor.selection.clear();
     }
@@ -549,7 +576,12 @@ fn draw_blueprint(
     let affordable = bp.can_afford(&sim);
     for p in bp.placements_at(tile) {
         let building = p.building();
-        let (mut sprite, transform) = building_sprite(&building, &assets, SELECTION_Z + 1.0);
+        // Les câbles passent au-dessus des bâtiments du même plan, comme sur la carte.
+        let z = match building.kind.layer() {
+            Layer::Regular => SELECTION_Z + 1.0,
+            Layer::Wires => SELECTION_Z + 2.0,
+        };
+        let (mut sprite, transform) = building_sprite(&building, &assets, z);
         sprite.color = if affordable && sim.buildings.can_place(&p).is_ok() {
             Color::WHITE.with_alpha(0.7)
         } else {
@@ -656,6 +688,72 @@ mod tests {
             let mut modals = app.world_mut().query_filtered::<(), With<Modal>>();
             assert_eq!(modals.iter(app.world()).count(), 0);
         }
+    }
+
+    /// Trace un rectangle de sélection de `from` à `to`, `keys` maintenues.
+    fn drag_select(app: &mut App, keys: &[KeyCode], from: TilePos, to: TilePos) {
+        let world = app.world_mut();
+        for &key in keys {
+            world.resource_mut::<ButtonInput<KeyCode>>().press(key);
+        }
+        world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        world.resource_mut::<PlacementState>().cursor_tile = Some(from);
+        app.update();
+        let world = app.world_mut();
+        let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+        mouse.clear();
+        mouse.release(MouseButton::Left);
+        world.resource_mut::<PlacementState>().cursor_tile = Some(to);
+        app.update();
+        let world = app.world_mut();
+        world.resource_mut::<ButtonInput<MouseButton>>().reset_all();
+        world.resource_mut::<ButtonInput<KeyCode>>().reset_all();
+    }
+
+    #[test]
+    fn alt_selects_and_deletes_on_both_layers() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            placement::{Placement, SimCommand},
+        };
+        // Trois convoyeurs, et un câble au-dessus du deuxième.
+        let mut app = app_with_selection(3, false);
+        app.init_resource::<ActiveLayer>()
+            .init_resource::<OpenPanel>()
+            .add_systems(Update, mass_select.before(selection_actions));
+        let wire = Placement::new(BuildingKind::Wire, TilePos::new(1, 20), Rotation::R0);
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .apply_all([SimCommand::Place(wire)]);
+        let (from, to) = (TilePos::new(0, 20), TilePos::new(2, 20));
+        let selected = |app: &App| {
+            let editor = app.world().resource::<Editor>();
+            let wires = editor.holds_wires(app.world().resource::<Sim>());
+            (editor.selection.len(), wires)
+        };
+
+        // Sans Alt : la couche affichée seulement.
+        drag_select(&mut app, &[KeyCode::ControlLeft], from, to);
+        assert_eq!(selected(&app), (3, false));
+        app.world_mut().resource_mut::<ActiveLayer>().0 = Layer::Wires;
+        drag_select(&mut app, &[KeyCode::ControlLeft], from, to);
+        assert_eq!(selected(&app), (1, true));
+        // Avec Alt : les deux, quelle que soit la couche affichée.
+        for layer in [Layer::Wires, Layer::Regular] {
+            app.world_mut().resource_mut::<ActiveLayer>().0 = layer;
+            drag_select(
+                &mut app,
+                &[KeyCode::ControlLeft, KeyCode::AltLeft],
+                from,
+                to,
+            );
+            assert_eq!(selected(&app), (4, true));
+        }
+        press_delete(&mut app);
+        assert_eq!(belts(&app), 0);
     }
 
     #[test]

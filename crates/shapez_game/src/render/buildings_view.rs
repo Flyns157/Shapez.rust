@@ -21,7 +21,7 @@ use shapez_sim::{
 
 use crate::{
     AppState,
-    hud::wires_ui::{ActiveLayer, WiresLayer},
+    hud::wires_ui::{WiresLayer, WiresShown},
     input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world},
     render::belt_animation::AnimatedBelt,
     render::map_render::visible_range,
@@ -254,7 +254,7 @@ fn sprite_extrude(kind: BuildingKind) -> f32 {
 fn spawn_building(
     commands: &mut Commands,
     assets: &AssetServer,
-    layer: &ActiveLayer,
+    wires: &WiresShown,
     id: BuildingId,
     building: &Building,
 ) -> Entity {
@@ -273,7 +273,7 @@ fn spawn_building(
         });
     }
     if building.kind.layer() == Layer::Wires {
-        entity.insert((WiresLayer, layer.visibility()));
+        entity.insert((WiresLayer, wires.visibility()));
     }
     if renders_pins(building.kind) {
         let (w, h) = dimensions(building.kind, building.variant);
@@ -290,7 +290,7 @@ fn spawn_building(
                 };
                 parent.spawn((
                     WiresLayer,
-                    layer.visibility(),
+                    wires.visibility(),
                     Sprite {
                         image: assets.load(image),
                         custom_size: Some(Vec2::splat(TILE_SIZE + 2.0)),
@@ -311,7 +311,7 @@ fn sync_buildings(
     mut events: MessageReader<SimEventMsg>,
     mut entities: ResMut<BuildingEntities>,
     loaded: Res<LoadedChunks>,
-    layer: Res<ActiveLayer>,
+    wires: Res<WiresShown>,
     assets: Res<AssetServer>,
 ) {
     for SimEventMsg(event) in events.read() {
@@ -322,7 +322,7 @@ fn sync_buildings(
                     commands.entity(old).despawn();
                 }
                 if loaded.0.contains(&chunk_of(building)) {
-                    let entity = spawn_building(&mut commands, &assets, &layer, *id, building);
+                    let entity = spawn_building(&mut commands, &assets, &wires, *id, building);
                     entities.0.insert(*id, entity);
                 }
             }
@@ -342,7 +342,7 @@ fn stream_chunks(
     mut entities: ResMut<BuildingEntities>,
     mut loaded: ResMut<LoadedChunks>,
     sim: Res<Sim>,
-    layer: Res<ActiveLayer>,
+    wires: Res<WiresShown>,
     assets: Res<AssetServer>,
     zoom: Res<Zoom>,
     window: Single<&Window>,
@@ -396,7 +396,7 @@ fn stream_chunks(
                     if building.bounds().0 != tile || entities.0.contains_key(&id) {
                         continue;
                     }
-                    let entity = spawn_building(&mut commands, &assets, &layer, id, building);
+                    let entity = spawn_building(&mut commands, &assets, &wires, id, building);
                     entities.0.insert(id, entity);
                 }
             }
