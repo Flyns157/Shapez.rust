@@ -4,18 +4,20 @@
 //! lien vers l'historique.
 //!
 //! Écarts assumés avec l'original :
-//! - le fond est uni (`#bbc2cf`, comme le CSS sous la vidéo) avec la vignette forte de
-//!   l'original ; l'usine floutée animée n'est pas reprise ;
-//! - pas de liens sociaux ni de bannières (shapez 2, puzzlez, DLC), ni de logo tobspr ;
+//! - la vidéo de fond est une suite d'images déjà floutées (voir `background`) ;
+//! - les liens mènent au GitHub du portage, au Discord et au Reddit de shapez ; pas de
+//!   Patreon, ni de bannières (shapez 2, puzzlez, DLC), ni de logo tobspr ;
 //! - IMPORTER accepte aussi les `.shapezsave` du portage, et exporter propose les deux
 //!   formats (voir [`crate::persistence::save_files`]) ;
 //! - le nom d'une sauvegarde est son nom de fichier : renommer renomme le fichier ;
 //! - la galerie des formes du portage a un lien en bas à gauche, à côté de l'historique.
 
+mod background;
 mod dialogs;
 mod layout;
 mod loading;
 mod save_list;
+mod social;
 
 use bevy::{input_focus::InputFocus, prelude::*, text::EditableText, ui_widgets::Activate};
 use shapez_save::{decode, legacy::SaveFormat, storage::SaveDir};
@@ -24,6 +26,7 @@ use shapez_sim::SimWorld;
 use crate::{
     AppState,
     i18n::{LANGUAGES, current_language, language_by_id, t, tf},
+    links::open_link,
     persistence::save_files::{self, FileTask},
     persistence::saves::Saves,
     persistence::settings::{LaunchLanguage, Settings},
@@ -38,7 +41,7 @@ use self::{
         spawn_language_dialog, spawn_rename_dialog,
     },
     layout::spawn_menu,
-    save_list::{refresh_saves, saves_level, scroll_saves},
+    save_list::{refresh_saves, saves_level, scroll_saves, space_big_label},
 };
 
 /// Fond du menu (`#state_MainMenuState { background: #bbc2cf }`).
@@ -58,8 +61,8 @@ const RESUME_BG_DARK: Color = Color::srgb_u8(0x5e, 0x63, 0x73);
 /// Fond du drapeau de langue (`#222428`).
 const FLAG_BG: Color = Color::srgb_u8(0x22, 0x24, 0x28);
 
-/// Logo du portage, embarqué (`branding/logo.png`, hors du dossier des assets).
-const LOGO_PNG: &[u8] = include_bytes!("../../../../../branding/logo.png");
+/// Logo et nom du portage, embarqués (`branding/`, hors du dossier des assets).
+const LOGO_PNG: &[u8] = include_bytes!("../../../../../branding/menu-logo.png");
 
 /// Défilement de la liste des sauvegardes, par cran de molette.
 const LINE_PIXELS: f32 = 24.0;
@@ -84,10 +87,13 @@ impl Plugin for MainMenuPlugin {
                     finish_file_dialog,
                     scroll_saves,
                     refresh_flag,
+                    space_big_label,
                 )
                     .run_if(in_state(AppState::MainMenu)),
             );
+        background::build(app);
         loading::build(app);
+        social::build(app);
     }
 }
 
@@ -124,6 +130,8 @@ enum MenuButton {
     Quit,
     Changelog,
     Gallery,
+    /// Badge vers une page web.
+    Link(&'static str),
     Resume(String),
     Rename(String),
     Export(String),
@@ -230,6 +238,7 @@ fn on_activate(
         MenuButton::Settings => next.set(AppState::Settings),
         MenuButton::Changelog => next.set(AppState::Changelog),
         MenuButton::Gallery => next.set(AppState::ShapeGallery),
+        MenuButton::Link(url) => open_link(url),
         MenuButton::Quit => {
             exit.write(AppExit::Success);
         }

@@ -70,8 +70,8 @@ Le rapport sépare le fonctionnement (zones, clics, survols, thème, tailles) de
 
 ## Limites
 
-- Les écarts voulus du menu (`MENU_GAPS` dans `checks.mjs` : bannières, liens, vidéo de
-  fond, logo) sont retirés de la comparaison et montrés à part.
+- Les écarts voulus du menu (`MENU_GAPS` dans `checks.mjs` : bannières, lien Patreon,
+  logo) sont retirés de la comparaison et montrés à part.
 - Les animations de l'interface sont comparées une fois finies.
 - Le rendu logiciel d'une machine sans carte graphique peut différer un peu du vôtre.
 - Le son, le web et les réglages de simplification ne sont pas couverts.

@@ -1,5 +1,5 @@
-//! Construction de l'écran : fond, vignette, boutons du coin, logo, panneau central
-//! et pied de page.
+//! Construction de l'écran : fond, vignette, badges et boutons des coins, logo, panneau
+//! central et pied de page.
 
 use bevy::{
     picking::hover::Hovered,
@@ -16,8 +16,9 @@ use crate::{
 };
 
 use super::{
-    FLAG_BG, LanguageFlag, MENU_BG, MENU_BG_DARK, MainPanel, MenuButton, MenuLogo, flag_path,
-    is_dark, shown_language,
+    FLAG_BG, LanguageFlag, MENU_BG, MENU_BG_DARK, MainPanel, MenuButton, MenuLogo,
+    background::{BackgroundVideo, BrowserBlend},
+    flag_path, is_dark, shown_language, social,
 };
 
 /// Bouton rond blanc du coin supérieur droit (`.settingsButton`, `.exitAppButton`).
@@ -57,7 +58,12 @@ pub(super) fn round_button(action: MenuButton, icon: Handle<Image>, icon_size: f
 
 /// Lien texte du pied de page (`.footerGrow > a`).
 pub(super) fn footer_link(action: MenuButton, label: String, dark: bool) -> impl Bundle {
-    let color = if dark { Color::WHITE } else { Color::BLACK };
+    // `opacity: 0.6` en clair : mélangée en linéaire, elle paraîtrait plus pâle.
+    let color = if dark {
+        Color::WHITE.with_alpha(0.6)
+    } else {
+        Color::BLACK.with_alpha(0.86)
+    };
     (
         action,
         Button,
@@ -65,7 +71,7 @@ pub(super) fn footer_link(action: MenuButton, label: String, dark: bool) -> impl
         Hovered::default(),
         Node::default(),
         ScaledNode::new(|n, s| n.padding = UiRect::all(s.px(2.0))),
-        children![text(label, font::SMALL * 1.2, color.with_alpha(0.6))],
+        children![text(label, font::SMALL, color)],
     )
 }
 
@@ -74,8 +80,10 @@ pub(super) fn spawn_menu(
     assets: Res<AssetServer>,
     settings: Res<Settings>,
     logo: Option<Res<MenuLogo>>,
+    mut video: BackgroundVideo,
 ) {
     let dark = is_dark(&settings);
+    let background = if dark { MENU_BG_DARK } else { MENU_BG };
     let root = commands
         .spawn((
             DespawnOnExit(AppState::MainMenu),
@@ -87,18 +95,24 @@ pub(super) fn spawn_menu(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(if dark { MENU_BG_DARK } else { MENU_BG }),
+            BackgroundColor(background),
         ))
         .id();
-    spawn_vignette(&mut commands, &assets, root);
+    video.spawn(
+        &mut commands,
+        root,
+        if dark { MENU_BG_DARK } else { MENU_BG },
+    );
+    spawn_vignette(&mut commands, &assets, background, root);
+    social::spawn_corner(&mut commands, &assets, dark, root);
     spawn_corner_buttons(&mut commands, &assets, &settings, root);
     spawn_logo(&mut commands, logo.as_deref(), root);
     spawn_center(&mut commands, root);
-    spawn_footer(&mut commands, dark, root);
+    spawn_footer(&mut commands, &assets, dark, root);
 }
 
 /// Vignette forte, rognée à la taille de l'écran.
-fn spawn_vignette(commands: &mut Commands, assets: &AssetServer, root: Entity) {
+fn spawn_vignette(commands: &mut Commands, assets: &AssetServer, background: Color, root: Entity) {
     // Vignette (`&::after` : `vignette-strong.lossless.png`, `center center / cover`) :
     // rognée plutôt que dessinée à ses proportions au milieu d'un écran plus large.
     commands.spawn((
@@ -112,6 +126,7 @@ fn spawn_vignette(commands: &mut Commands, assets: &AssetServer, root: Entity) {
         },
         ChildOf(root),
         children![(
+            BrowserBlend(background),
             ImageNode::new(assets.load("ui/vignette-strong.png"))
                 .with_mode(bevy::ui::widget::NodeImageMode::Stretch),
             Pickable::IGNORE,
@@ -197,44 +212,45 @@ fn spawn_corner_buttons(
     }
 }
 
+/// Taille du logo, en pixels CSS : celui de l'original fait 180 / 3 de haut.
+const LOGO_SIZE: Vec2 = Vec2::new(2134.0 / 6.0, 360.0 / 6.0);
+
+/// Place des badges et des boutons des coins, que le logo n'empiète pas.
+const CORNER_WIDTH: f32 = 160.0;
+
 /// Logo et nom du jeu, en haut au centre.
 fn spawn_logo(commands: &mut Commands, logo: Option<&MenuLogo>, root: Entity) {
-    // Logo (`grid-template-rows: 95px 1fr 100px`).
-    let logo_row = commands
-        .spawn((
+    let Some(logo) = logo else {
+        return;
+    };
+    // `grid-template-rows: 95px 1fr 100px`, et `left: -8px`.
+    commands.spawn((
+        Pickable::IGNORE,
+        Node {
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            ..default()
+        },
+        ScaledNode::new(|n, s| {
+            n.height = s.px(95.0);
+            n.padding = UiRect::horizontal(s.px(CORNER_WIDTH));
+            n.left = s.px(-8.0);
+        }),
+        ZIndex(20),
+        ChildOf(root),
+        children![(
+            ImageNode::new(logo.0.clone()),
+            Pickable::IGNORE,
             Node {
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                flex_shrink: 0.0,
+                // Plus long que « shapez » : rétréci si la fenêtre est étroite.
+                max_width: percent(100),
+                aspect_ratio: Some(LOGO_SIZE.x / LOGO_SIZE.y),
                 ..default()
             },
-            ScaledNode::new(|n, s| {
-                n.height = s.px(95.0);
-                n.column_gap = s.px(8.0);
-                n.padding = UiRect::top(s.px(10.0));
-            }),
-            ZIndex(20),
-            ChildOf(root),
-        ))
-        .id();
-    if let Some(logo) = logo {
-        commands.spawn((
-            ImageNode::new(logo.0.clone()),
-            Node::default(),
-            ScaledNode::new(|n, s| {
-                n.width = s.px(56.0);
-                n.height = s.px(56.0);
-            }),
-            ChildOf(logo_row),
-        ));
-    }
-    commands.spawn((
-        text("Shapez.rust", 46.0, Color::WHITE),
-        TextShadow {
-            offset: Vec2::new(0.0, 2.0),
-            color: Color::srgba(0.0, 0.0, 0.0, 0.25),
-        },
-        ChildOf(logo_row),
+            ScaledNode::new(|n, s| n.width = s.px(LOGO_SIZE.x)),
+        )],
     ));
 }
 
@@ -252,7 +268,12 @@ fn spawn_center(commands: &mut Commands, root: Entity) {
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
-            ScaledNode::new(|n, s| n.row_gap = s.px(10.0)),
+            ScaledNode::new(|n, s| {
+                n.row_gap = s.px(10.0);
+                // Rangée du pied de page (100px) et `margin-top` de `.mainWrapper`.
+                n.margin.top = s.px(15.0);
+                n.margin.bottom = s.px(100.0);
+            }),
             ZIndex(10),
             ChildOf(root),
         ))
@@ -270,22 +291,33 @@ fn spawn_center(commands: &mut Commands, root: Entity) {
     commands.spawn((MainPanel, Node::default(), ChildOf(middle)));
 }
 
-/// Pied de page : historique et galerie à gauche, mention non officielle à droite.
-fn spawn_footer(commands: &mut Commands, dark: bool, root: Entity) {
-    // Pied de page : historique et galerie des formes.
+/// Pied de page : badges (fenêtre étroite), historique et galerie à gauche, mention non officielle à droite.
+fn spawn_footer(commands: &mut Commands, assets: &AssetServer, dark: bool, root: Entity) {
+    let left = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.left = s.px(20.0);
+                n.bottom = s.px(15.0);
+                n.column_gap = s.px(30.0);
+            }),
+            ZIndex(20),
+            ChildOf(root),
+        ))
+        .id();
+    social::spawn_footer(commands, assets, left);
+    // Historique et galerie des formes.
     commands.spawn((
         Node {
-            position_type: PositionType::Absolute,
             align_items: AlignItems::Center,
             ..default()
         },
-        ScaledNode::new(|n, s| {
-            n.left = s.px(20.0);
-            n.bottom = s.px(15.0);
-            n.column_gap = s.px(15.0);
-        }),
-        ZIndex(20),
-        ChildOf(root),
+        ScaledNode::new(|n, s| n.column_gap = s.px(15.0)),
+        ChildOf(left),
         children![
             footer_link(MenuButton::Changelog, t("mainMenu.changelog"), dark),
             footer_link(MenuButton::Gallery, t("port.menu.shapes"), dark),

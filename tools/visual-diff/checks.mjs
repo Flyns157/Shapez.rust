@@ -57,12 +57,11 @@ async function click(game, [x, y]) {
  */
 const MENU_GAPS = {
     texts: [
-        "le fond est uni, sans la vidéo floutée d'une usine",
         "pas de bannières shapez 2, puzzlez et DLC, ni de connexion Steam : le panneau est donc centré",
-        "pas de liens Patreon, GitHub, Discord et Reddit, ni de logo tobspr",
+        "pas de lien Patreon ni de logo tobspr, et le lien GitHub mène à ce projet",
         "logo et nom propres au projet, mention « non officiel » et galerie « Formes »",
     ],
-    hide: ".fullscreenBackgroundVideo, .sideContainer, .steamSso, .socialLinks, .footer .author",
+    hide: ".sideContainer, .steamSso, .patreonLink, .footer .author",
     keepWidth: ".mainContainer",
     mask: ".logo",
 };
