@@ -3,7 +3,9 @@
 //! débit d'un lecteur et témoins « non relié » / « désactivé » des filtres et du
 //! peintre quadruple (`systems/item_processor_overlays.js`), objectif du hub
 //! (`systems/hub.js`), et, avec le réglage `machineUtilization` (repris d'un mod),
-//! pourcentage d'utilisation des machines.
+//! pourcentage d'utilisation des machines. Avec le réglage `displaysOnWiresLayer`
+//! (repris du mod « Displays on Wire Layer »), la valeur des afficheurs passe au-dessus
+//! du voile de la couche wires quand cette couche est affichée.
 
 use std::collections::HashMap;
 
@@ -15,7 +17,7 @@ use bevy::{
 };
 use shapez_core::{Color as ShapeColor, Item};
 use shapez_sim::{
-    building::{Building, BuildingKind, Variant},
+    building::{Building, BuildingKind, Layer, Variant},
     placement::BuildingId,
     units::SECOND,
     wires::is_truthy,
@@ -23,16 +25,22 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud::wires_ui::ActiveLayer,
     i18n::{decimal, format_big_number, reward_name, t, tf},
     input::camera::{TILE_SIZE, Zoom, tile_to_world},
     input::placement_ui::PlacementSet,
     persistence::settings::Settings,
+    render::buildings_view::WIRES_OVERLAY_Z,
     render::shape_textures::ShapeTextures,
     sim::Sim,
 };
 
 /// Au-dessus des bâtiments, sous le voile de la couche wires.
 const OVERLAY_Z: f32 = 8.0;
+
+/// Valeur d'un afficheur sur la couche wires (réglage `displaysOnWiresLayer`) : au-dessus
+/// du voile et de son motif, sous les câbles, qui restent visibles.
+const DISPLAY_ON_WIRES_Z: f32 = WIRES_OVERLAY_Z + 1.0;
 
 /// Ce qu'affiche un élément ; il est recréé quand cela change.
 #[derive(Debug, Clone, PartialEq)]
@@ -206,8 +214,15 @@ fn miner_group_parts(sim: &mut Sim, out: &mut HashMap<(BuildingId, u8), Part>) {
 }
 
 /// Éléments voulus pour chaque bâtiment.
-fn wanted_parts(sim: &Sim, utilization: bool) -> HashMap<(BuildingId, u8), Part> {
+///
+/// `layer` est la couche affichée : elle décide de la profondeur des afficheurs.
+fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(BuildingId, u8), Part> {
     let mut out = HashMap::new();
+    let display_z = if settings.displays_on_wires_layer && layer == Layer::Wires {
+        DISPLAY_ON_WIRES_Z
+    } else {
+        OVERLAY_Z
+    };
     let part = |look, pos, z| Part {
         look,
         pos,
@@ -215,7 +230,9 @@ fn wanted_parts(sim: &Sim, utilization: bool) -> HashMap<(BuildingId, u8), Part>
         pulse: false,
     };
     for (id, building) in sim.buildings.iter() {
-        if utilization && let Some(u) = sim.factory.utilization(id) {
+        if settings.machine_utilization
+            && let Some(u) = sim.factory.utilization(id)
+        {
             utilization_parts(id, utilization_pos(building), u.percent(), &mut out);
         }
         let origin = tile_to_world(
@@ -232,7 +249,7 @@ fn wanted_parts(sim: &Sim, utilization: bool) -> HashMap<(BuildingId, u8), Part>
                     other => other,
                 };
                 if let Some(item) = shown {
-                    out.insert((id, 0), part(Look::Item(item), origin, OVERLAY_Z));
+                    out.insert((id, 0), part(Look::Item(item), origin, display_z));
                 }
             }
             BuildingKind::Storage => {
@@ -461,11 +478,12 @@ fn sync_overlays(
     mut images: ResMut<Assets<Image>>,
     zoom: Res<Zoom>,
     settings: Res<Settings>,
+    layer: Res<ActiveLayer>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
     mut pill: Local<Option<Handle<Image>>>,
     alive: Query<(), With<OverlayPart>>,
 ) {
-    let mut wanted = wanted_parts(&sim, settings.machine_utilization);
+    let mut wanted = wanted_parts(&sim, &settings, layer.0);
     if settings.machine_utilization {
         miner_group_parts(&mut sim, &mut wanted);
     }
@@ -642,5 +660,52 @@ fn animate_pulses(sim: Res<Sim>, mut query: Query<&mut Sprite, With<Pulse>>) {
     for mut sprite in &mut query {
         sprite.color = Color::WHITE.with_alpha(0.6 + 0.4 * pulse);
         sprite.custom_size = Some(Vec2::splat(TILE_SIZE * (0.7 + 0.2 * pulse)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shapez_core::{Rotation, TilePos};
+    use shapez_sim::placement::{Placement, SimCommand};
+
+    use super::*;
+    use crate::render::buildings_view::WIRES_Z;
+
+    /// La valeur d'un afficheur ne passe au-dessus du voile, sous les câbles, qu'avec le
+    /// réglage et sur la couche wires. Les autres overlays ne bougent pas.
+    #[test]
+    fn display_values_rise_above_the_wires_overlay_only_with_the_setting() {
+        let mut sim = Sim::default();
+        let mut place = |kind, y, config| {
+            let placement = Placement::new(kind, TilePos::new(10, y), Rotation::R0);
+            sim.apply(SimCommand::Place(placement.with_config(config)))
+                .expect("pose possible")
+                .expect("bâtiment posé")
+        };
+        // L'émetteur, sous l'afficheur, envoie sa valeur vers le haut.
+        let display = place(BuildingKind::Display, 10, None);
+        let red = Item::Color(ShapeColor::Red);
+        place(BuildingKind::ConstantSignal, 11, Some(red));
+        let filter = place(BuildingKind::Filter, 20, None);
+        sim.advance(2);
+
+        let depths = |enabled, layer| {
+            let settings = Settings {
+                displays_on_wires_layer: enabled,
+                ..Settings::default()
+            };
+            let parts = wanted_parts(&sim, &settings, layer);
+            assert_eq!(parts[&(display, 0)].look, Look::Item(red));
+            (parts[&(display, 0)].z, parts[&(filter, 0)].z)
+        };
+        let normal = depths(false, Layer::Regular);
+        assert!(normal.0 < WIRES_OVERLAY_Z && normal.1 < WIRES_OVERLAY_Z);
+        assert_eq!(depths(false, Layer::Wires), normal);
+        assert_eq!(depths(true, Layer::Regular), normal);
+
+        let (display_z, filter_z) = depths(true, Layer::Wires);
+        // Le motif du voile est à 0,5 au-dessus de sa teinte.
+        assert!(display_z > WIRES_OVERLAY_Z + 0.5 && display_z < WIRES_Z);
+        assert_eq!(filter_z, normal.1);
     }
 }

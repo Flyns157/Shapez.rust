@@ -320,6 +320,11 @@ static SETTINGS: &[Def] = {
             toggle!(machine_utilization),
         ),
         def(
+            "displaysOnWiresLayer",
+            UserInterface,
+            toggle!(displays_on_wires_layer),
+        ),
+        def(
             "disableCutDeleteWarnings",
             Advanced,
             toggle!(disable_cut_delete_warnings),
@@ -364,6 +369,7 @@ const PORT_SETTINGS: &[&str] = &[
     "mapViewZoom",
     "waypointShapes",
     "machineUtilization",
+    "displaysOnWiresLayer",
     "autoTunnels",
     "vsync",
 ];
@@ -927,7 +933,8 @@ mod tests {
                 "vignette",
                 "compactBuildingInfo",
                 "waypointShapes",
-                "machineUtilization"
+                "machineUtilization",
+                "displaysOnWiresLayer"
             ]
         );
         assert_eq!(

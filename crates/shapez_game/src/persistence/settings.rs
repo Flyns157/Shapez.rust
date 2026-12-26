@@ -52,6 +52,9 @@ pub struct Settings {
     /// Pourcentage d'utilisation sous chaque machine, repris d'un mod ; absent du jeu
     /// d'origine.
     pub machine_utilization: bool,
+    /// Valeur des afficheurs redessinée au-dessus du voile de la couche wires, option
+    /// reprise du mod « Displays on Wire Layer » ; absente du jeu d'origine.
+    pub displays_on_wires_layer: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -101,6 +104,7 @@ impl Default for Settings {
             compact_building_info: false,
             waypoint_shapes: false,
             machine_utilization: false,
+            displays_on_wires_layer: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
