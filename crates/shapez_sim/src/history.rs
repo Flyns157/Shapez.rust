@@ -1,7 +1,7 @@
 //! Retour en arrière du mode créatif, jusqu'à [`MAX_REWIND`] ticks.
 //!
 //! Garder le monde entier à chaque tick coûterait cher. On n'en garde que quelques
-//! copies, les images clés : une tous les [`KEYFRAME_INTERVAL`] ticks, plus une après
+//! copies, les images clés : une tous les `KEYFRAME_INTERVAL` ticks, plus une après
 //! chaque action du joueur. La simulation est déterministe : revenir au tick `t`
 //! revient à repartir de la dernière image clé avant `t` et à rejouer les ticks qui
 //! manquent.
