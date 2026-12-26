@@ -534,6 +534,10 @@ par défaut) montre la valeur des afficheurs par-dessus le voile vert, les
 câbles et les connecteurs de ce calque. L'option reprend le mod
 [« Displays on Wire Layer »](https://mod.io/g/shapez/m/displays-on-wire-layer) de nabbydude.
 
+« Chiffres du niveau des améliorations » (catégorie « Interface utilisateur ») écrit ce
+niveau en chiffres romains (I, II, III), comme le jeu d'origine et par défaut, ou en
+chiffres arabes (1, 2, 3).
+
 « Pipette et suppression sur le calque de câblage » (catégorie « Avancé », désactivé par
 défaut) permet de reprendre et de supprimer, depuis ce calque, les lecteurs de débit,
 interrupteurs, filtres et afficheurs. Un câble posé au même endroit passe d'abord : il faut

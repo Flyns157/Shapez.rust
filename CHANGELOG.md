@@ -22,6 +22,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   retour jusqu'à 60 ticks en arrière, désactivable dans les paramètres ; chaque action a sa
   touche, réglable (#125).
 - Informations de débogage (F4) : nombre de ticks écoulés (#125).
+- Option « Chiffres du niveau des améliorations » : romains (I, II, III) ou arabes (1, 2, 3)
+  (#129).
 
 ### Modifications
 
@@ -50,6 +52,7 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   to 60 ticks, which can be turned off in the settings; each action has its own rebindable
   key (#125).
 - Debug information (F4): number of elapsed ticks (#125).
+- "Upgrade tier numerals" option: Roman (I, II, III) or Arabic (1, 2, 3) (#129).
 
 ### Changed
 

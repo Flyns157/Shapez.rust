@@ -2,12 +2,12 @@
 //! et ouverture des panneaux de la partie (améliorations, statistiques).
 //!
 //! Le dialogue est un [`ui_kit`](crate::ui_kit) modal : une carte par famille
-//! d'améliorations, avec le palier en chiffres romains, le gain de vitesse, chaque
+//! d'améliorations, avec le palier en chiffres romains ou arabes, le gain de vitesse, chaque
 //! forme requise (épingle, bouton « i » vers le dialogue des couches, barre de
 //! progression) et le bouton AMÉLIORER. La carte n'est reconstruite que lorsque sa
-//! structure change (palier, épingles, achat possible) ; les compteurs et les barres
-//! suivent le stock à chaque image. En mode créatif, des boutons - et + changent le palier
-//! d'une famille, ou de toutes à la fois.
+//! structure change (palier et ses chiffres, épingles, achat possible) ; les compteurs et
+//! les barres suivent le stock à chaque image. En mode créatif, des boutons - et + changent
+//! le palier d'une famille, ou de toutes à la fois.
 
 use bevy::{
     picking::hover::Hovered,
@@ -24,7 +24,7 @@ use crate::{
     i18n::{format_big_number, t, tf, upgrade_name},
     input::camera::CameraSet,
     input::keybindings::{Action, just_pressed},
-    persistence::settings::Settings,
+    persistence::settings::{Settings, TierNumerals},
     render::shape_textures::ShapeTextures,
     sim::Sim,
     state::MenuOverlay,
@@ -91,7 +91,7 @@ impl Plugin for ShopPlugin {
 }
 
 /// Chiffres romains des paliers (`getRomanNumber`).
-pub fn roman(mut n: usize) -> String {
+fn roman(mut n: usize) -> String {
     const TABLE: [(usize, &str); 13] = [
         (1000, "M"),
         (900, "CM"),
@@ -115,6 +115,17 @@ pub fn roman(mut n: usize) -> String {
         }
     }
     s
+}
+
+/// Palier affiché au joueur (« Niveau II » ou « Niveau 2 ») pour `level` améliorations
+/// achetées : le premier palier est 1.
+pub fn tier_label(level: usize, numerals: TierNumerals) -> String {
+    let tier = level + 1;
+    let number = match numerals {
+        TierNumerals::Roman => roman(tier),
+        TierNumerals::Arabic => tier.to_string(),
+    };
+    tf("ingame.shop.tier", &[("x", &number)])
 }
 
 /// Multiplicateur de vitesse à deux décimales (`toFixed(2)` du JS, sans séparateur
@@ -275,6 +286,7 @@ struct CardModel {
     affordable: bool,
     /// Boutons du mode créatif.
     creative: bool,
+    numerals: TierNumerals,
     theme: ThemeId,
 }
 
@@ -352,7 +364,7 @@ struct ProgressFill {
     required: u64,
 }
 
-fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
+fn card_model(sim: &Sim, kind: UpgradeKind, settings: &Settings) -> CardModel {
     let hub = &sim.hub;
     let goal = sim.registry.get(hub.goal().shape).short_key();
     let requirements = hub
@@ -376,7 +388,8 @@ fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
         requirements,
         affordable: hub.can_unlock_upgrade(kind, &sim.registry),
         creative: sim.mode().is_creative(),
-        theme,
+        numerals: settings.upgrade_tier_numerals,
+        theme: settings.theme,
     }
 }
 
@@ -429,10 +442,9 @@ fn sync_shop(
     if *open != OpenPanel::Shop {
         return;
     }
-    let theme = settings.theme;
     for (entity, mut card) in &mut cards {
         let Some(kind) = card.kind else { continue };
-        let model = card_model(&sim, kind, theme);
+        let model = card_model(&sim, kind, &settings);
         if card.shown.as_ref() == Some(&model) {
             continue;
         }
@@ -533,7 +545,7 @@ fn build_card(
         }),
         BackgroundColor(tier_color(model.level)),
         children![text(
-            upper(tf("ingame.shop.tier", &[("x", &roman(model.level + 1))])),
+            upper(tier_label(model.level, model.numerals)),
             font::PLAIN,
             Color::WHITE,
         )],
@@ -840,6 +852,25 @@ mod tests {
         assert_eq!(roman(4), "IV");
         assert_eq!(roman(14), "XIV");
         assert_eq!(roman(999), "CMXCIX");
+    }
+
+    #[test]
+    fn tier_numerals_follow_the_setting_and_rebuild_the_card() {
+        crate::i18n::tests::use_test_translations();
+        assert_eq!(tier_label(3, TierNumerals::Roman), "Tier IV");
+        assert_eq!(tier_label(3, TierNumerals::Arabic), "Tier 4");
+        assert_eq!(tier_label(0, TierNumerals::Arabic), "Tier 1");
+
+        // Changer le réglage change le modèle, donc la carte ouverte se reconstruit.
+        let sim = Sim::default();
+        let model = |upgrade_tier_numerals| {
+            let settings = Settings {
+                upgrade_tier_numerals,
+                ..Settings::default()
+            };
+            card_model(&sim, UpgradeKind::ALL[0], &settings)
+        };
+        assert_ne!(model(TierNumerals::Roman), model(TierNumerals::Arabic));
     }
 
     #[test]
