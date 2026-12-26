@@ -46,7 +46,8 @@ jobs:
             - name: Jeu d'origine (assets et traductions seulement)
               uses: actions/checkout@v7
               with:
-                  repository: Flyns157/shapez.io
+                  repository: tobspr-games/shapez.io
+                  ref: 8a79de5255fb6756f3a1d26579b1e9bc36e0c811
                   path: shapez.io
                   sparse-checkout: |
                       res

@@ -156,7 +156,7 @@ Le plus simple est de cloner les deux dépôts côte à côte, dans un même dos
 ```sh
 mkdir shapez && cd shapez
 git clone https://github.com/Flyns157/Shapez.rust.git
-git clone https://github.com/Flyns157/shapez.io.git
+git clone https://github.com/tobspr-games/shapez.io.git
 cd Shapez.rust
 ```
 

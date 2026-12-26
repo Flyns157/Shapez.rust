@@ -120,7 +120,7 @@ fn original_repo(workspace: &Path) -> io::Result<PathBuf> {
         Err(io::Error::new(
             io::ErrorKind::NotFound,
             format!(
-                "jeu d'origine introuvable dans {} : clonez https://github.com/Flyns157/shapez.io \
+                "jeu d'origine introuvable dans {} : clonez https://github.com/tobspr-games/shapez.io \
                  à côté de ce dépôt, ou définissez SHAPEZ_JS_ROOT",
                 repo.display()
             ),
