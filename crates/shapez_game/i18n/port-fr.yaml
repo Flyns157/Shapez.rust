@@ -102,6 +102,7 @@ port:
             togglePause: Pause / reprendre
             cycleGameSpeed: Changer la vitesse du jeu
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
+            massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
             undo: Annuler
             redo: Rétablir
 

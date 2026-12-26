@@ -104,6 +104,7 @@ port:
             togglePause: Pause / Resume
             cycleGameSpeed: Change game speed
             destroyUnderCursor: Delete under cursor (hold)
+            massSelectAllLayers: Select on all layers (hold)
             undo: Undo
             redo: Redo
 

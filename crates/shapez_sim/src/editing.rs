@@ -271,6 +271,11 @@ impl Blueprint {
         self.entries.is_empty()
     }
 
+    /// Le plan contient-il un bâtiment de cette couche ?
+    pub fn has_layer(&self, layer: Layer) -> bool {
+        self.entries.iter().any(|p| p.kind.layer() == layer)
+    }
+
     /// Bâtiments du plan posé avec son ancrage en `tile`.
     pub fn placements_at(&self, tile: TilePos) -> impl Iterator<Item = Placement> + '_ {
         self.entries.iter().map(move |p| Placement {
