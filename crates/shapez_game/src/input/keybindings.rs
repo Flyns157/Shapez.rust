@@ -80,6 +80,20 @@ pub enum Action {
     StepTickBack,
     /// Portage : avancer d'un tick (mode créatif).
     StepTickForward,
+    /// Portage : reculer de dix ticks (mode créatif).
+    StepTenTicksBack,
+    /// Portage : avancer de dix ticks (mode créatif).
+    StepTenTicksForward,
+    /// Portage : vitesse x0,1 (mode créatif).
+    SpeedTenth,
+    /// Portage : vitesse x0,5 (mode créatif).
+    SpeedHalf,
+    /// Portage : vitesse normale (mode créatif).
+    SpeedNormal,
+    /// Portage : vitesse x2 (mode créatif).
+    SpeedDouble,
+    /// Portage : vitesse x4 (mode créatif).
+    SpeedQuadruple,
     MapMoveUp,
     MapMoveRight,
     MapMoveDown,
@@ -171,6 +185,13 @@ impl Action {
             A::CycleGameSpeed,
             A::StepTickBack,
             A::StepTickForward,
+            A::StepTenTicksBack,
+            A::StepTenTicksForward,
+            A::SpeedTenth,
+            A::SpeedHalf,
+            A::SpeedNormal,
+            A::SpeedDouble,
+            A::SpeedQuadruple,
             A::MapMoveUp,
             A::MapMoveRight,
             A::MapMoveDown,
@@ -227,6 +248,13 @@ impl Action {
             Self::CycleGameSpeed => "cycleGameSpeed",
             Self::StepTickBack => "stepTickBack",
             Self::StepTickForward => "stepTickForward",
+            Self::StepTenTicksBack => "stepTenTicksBack",
+            Self::StepTenTicksForward => "stepTenTicksForward",
+            Self::SpeedTenth => "speedTenth",
+            Self::SpeedHalf => "speedHalf",
+            Self::SpeedNormal => "speedNormal",
+            Self::SpeedDouble => "speedDouble",
+            Self::SpeedQuadruple => "speedQuadruple",
             Self::MapMoveUp => "mapMoveUp",
             Self::MapMoveRight => "mapMoveRight",
             Self::MapMoveDown => "mapMoveDown",
@@ -283,7 +311,14 @@ impl Action {
             | Self::TogglePause
             | Self::CycleGameSpeed
             | Self::StepTickBack
-            | Self::StepTickForward => Category::Ingame,
+            | Self::StepTickForward
+            | Self::StepTenTicksBack
+            | Self::StepTenTicksForward
+            | Self::SpeedTenth
+            | Self::SpeedHalf
+            | Self::SpeedNormal
+            | Self::SpeedDouble
+            | Self::SpeedQuadruple => Category::Ingame,
             Self::MapMoveUp
             | Self::MapMoveRight
             | Self::MapMoveDown
@@ -333,6 +368,13 @@ impl Action {
                 | Self::CycleGameSpeed
                 | Self::StepTickBack
                 | Self::StepTickForward
+                | Self::StepTenTicksBack
+                | Self::StepTenTicksForward
+                | Self::SpeedTenth
+                | Self::SpeedHalf
+                | Self::SpeedNormal
+                | Self::SpeedDouble
+                | Self::SpeedQuadruple
                 | Self::DestroyUnderCursor
                 | Self::MassSelectAllLayers
                 | Self::Undo
@@ -373,6 +415,13 @@ impl Action {
             Self::CycleGameSpeed => C::KeyH,
             Self::StepTickBack => C::Comma,
             Self::StepTickForward => C::Period,
+            Self::StepTenTicksBack => C::BracketLeft,
+            Self::StepTenTicksForward => C::BracketRight,
+            Self::SpeedTenth => C::F6,
+            Self::SpeedHalf => C::F7,
+            Self::SpeedNormal => C::F8,
+            Self::SpeedDouble => C::F9,
+            Self::SpeedQuadruple => C::F10,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
             Self::MapMoveDown => C::KeyS,
@@ -821,7 +870,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 21 + 24 + 26);
+        assert_eq!(seen.len(), 28 + 24 + 26);
     }
 
     #[test]

@@ -312,8 +312,25 @@ fn notify_new_upgrades(
     }
 }
 
-/// Ticks d'un pas avec Maj, au clavier comme sur la barre du mode créatif.
+/// Ticks d'un grand pas, au clavier comme sur la barre du mode créatif.
 pub const LONG_STEP: i32 = 10;
+
+/// Touches du pas à pas, en ticks.
+const STEP_KEYS: [(Action, i32); 4] = [
+    (Action::StepTickBack, -1),
+    (Action::StepTickForward, 1),
+    (Action::StepTenTicksBack, -LONG_STEP),
+    (Action::StepTenTicksForward, LONG_STEP),
+];
+
+/// Touches qui choisissent une vitesse, dans l'ordre de [`GameSpeed::CHOICES`].
+const SPEED_KEYS: [Action; GameSpeed::CHOICES.len()] = [
+    Action::SpeedTenth,
+    Action::SpeedHalf,
+    Action::SpeedNormal,
+    Action::SpeedDouble,
+    Action::SpeedQuadruple,
+];
 
 fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
@@ -344,15 +361,15 @@ fn game_keys(
         if just_pressed(&keys, Action::CycleGameSpeed) {
             speed.cycle();
         }
-        let count = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
-            LONG_STEP
-        } else {
-            1
-        };
-        if just_pressed(&keys, Action::StepTickBack) {
-            steps.write(StepTicks(-count));
-        } else if just_pressed(&keys, Action::StepTickForward) {
-            steps.write(StepTicks(count));
+        for (action, tenths) in SPEED_KEYS.into_iter().zip(GameSpeed::CHOICES) {
+            if just_pressed(&keys, action) {
+                speed.set(tenths);
+            }
+        }
+        for (action, ticks) in STEP_KEYS {
+            if just_pressed(&keys, action) {
+                steps.write(StepTicks(ticks));
+            }
         }
     }
     // Echap ferme d'abord le panneau ouvert, puis désélectionne le bâtiment en cours ;
@@ -457,5 +474,53 @@ mod tests {
         app.update();
         app.update();
         assert!(toasts(&mut app).is_empty());
+    }
+
+    /// Chaque action du temps a sa touche ; aucune ne répond en survie, sauf la pause.
+    #[test]
+    fn time_keys_belong_to_creative_mode() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<PlacementState>()
+            .init_resource::<OpenPanel>()
+            .init_resource::<crate::input::editing_ui::Editor>()
+            .init_resource::<GameSpeed>()
+            .init_resource::<MenuOverlay>()
+            .add_message::<StepTicks>()
+            .add_systems(Update, game_keys);
+        app.update();
+        let press = |app: &mut App, action: Action| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(action.default_key());
+            app.update();
+            let steps: Vec<i32> = app
+                .world_mut()
+                .resource_mut::<Messages<StepTicks>>()
+                .drain()
+                .map(|s| s.0)
+                .collect();
+            (app.world().resource::<GameSpeed>().tenths, steps)
+        };
+
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
+        for (action, tenths) in SPEED_KEYS.into_iter().zip(GameSpeed::CHOICES) {
+            assert_eq!(press(&mut app, action), (tenths, vec![]), "{action:?}");
+        }
+        for (action, ticks) in STEP_KEYS {
+            assert_eq!(press(&mut app, action).1, [ticks], "{action:?}");
+        }
+
+        app.insert_resource(Sim(SimWorld::new_game(1)))
+            .insert_resource(GameSpeed::default());
+        for action in SPEED_KEYS {
+            assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
+        }
+        for (action, _) in STEP_KEYS {
+            assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
+        }
+        press(&mut app, Action::TogglePause);
+        assert!(app.world().resource::<GameSpeed>().paused);
     }
 }

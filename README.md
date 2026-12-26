@@ -250,6 +250,8 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
 
 - **Survie** : le jeu normal, à vitesse normale.
 - **Créatif** : un bac à sable, sans tutoriel.
+  - Tous les bâtiments, la couche des câbles et le copier-coller sont disponibles dès le
+    début. Coller un plan est gratuit.
   - Les boutons - et + du hub retirent ou ajoutent un niveau ; ceux du menu des
     améliorations changent le palier d'une famille, ou de toutes à la fois.
   - Le **producteur de formes** sort sans fin l'item du signal reçu par son connecteur,
@@ -286,14 +288,16 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
 | Exporter la base en image | F3 |
-| Afficher ou cacher les informations de débogage (fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
+| Afficher ou cacher les informations de débogage (nombre de ticks écoulés, fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
 | Masquer ou afficher le HUD | F2 |
 | Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
 | Recentrer la carte sur le hub | Espace |
 | Zoomer, dézoomer | = (+), - |
 | Pause, reprendre | K |
-| Vitesse x0,1, x0,5, x1, x2, x4 (créatif) | H |
-| Reculer, avancer d'un tick (créatif) | , et . (ajouter Maj pour 10 ticks) |
+| Vitesse suivante (créatif) | H |
+| Vitesse x0,1, x0,5, x1, x2, x4 (créatif) | F6, F7, F8, F9, F10 |
+| Reculer, avancer d'un tick (créatif) | , et . |
+| Reculer, avancer de 10 ticks (créatif) | [ et ] |
 | Producteur de formes (créatif) | L |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,

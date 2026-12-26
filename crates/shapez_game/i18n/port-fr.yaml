@@ -7,15 +7,18 @@ port:
         freeplayLevel: Mode libre, niveau <level>
         wiresLayer: "[Couche câbles]"
         blueprint: "Plan : <count> bâtiments, coût <cost> formes de plan (en stock : <stock>) - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
+        blueprintFree: "Plan : <count> bâtiments - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
         selection: "Sélection : <count> bâtiments - <confirmMassDelete>/<destroyUnderCursor> = supprimer, <massSelectClear> = vider, <massSelectCopy> = copier, <massSelectCut> = couper, Échap = annuler"
         placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variante, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer)
         wiresHelp: <switchLayers> = couche normale, clic sur un signal constant = changer sa valeur, clic sur un levier = basculer, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer
         help: <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer, <massSelectStart>+glisser = sélectionner, <undo>/<redo> = annuler/rétablir, <pasteLastBlueprint> = coller, <createMarker> = repère, <menuOpenShop> = améliorations, <menuOpenStats> = statistiques, <exportScreenshot> = exporter la base
         helpWires: ", <switchLayers> = couche câbles"
+        tickCount: "Ticks écoulés : <ticks>"
         tickRate: "Fréquence des ticks : <rate>"
         tickDuration: "Tick : <ms> ms"
         fps: "IPS : <fps> (<ms> ms)"
         paused: En pause
+        speed: Vitesse <speed>
     notify:
         screenshotStarted: "Export de la base en cours…"
         screenshotSaved: "Base exportée : <path>"
@@ -114,7 +117,6 @@ port:
         noResources: Sans gisements, il n’y a rien à extraire et une partie de survie ne peut pas avancer.
         start: Commencer
     creative:
-        tick: "Tick <tick> (retour possible : <past>)"
         fillStorage: Remplir
         clearStorage: Vider
         allUpgrades: Toutes les catégories
@@ -125,9 +127,16 @@ port:
         mappings:
             toggleFullscreen: Plein écran / fenêtré
             togglePause: Pause / reprendre
-            cycleGameSpeed: Changer la vitesse du jeu
-            stepTickBack: "Reculer d’un tick (Maj : 10, créatif)"
-            stepTickForward: "Avancer d’un tick (Maj : 10, créatif)"
+            cycleGameSpeed: Vitesse suivante (créatif)
+            stepTickBack: "Reculer d’un tick (créatif)"
+            stepTickForward: "Avancer d’un tick (créatif)"
+            stepTenTicksBack: "Reculer de 10 ticks (créatif)"
+            stepTenTicksForward: "Avancer de 10 ticks (créatif)"
+            speedTenth: "Vitesse x0,1 (créatif)"
+            speedHalf: "Vitesse x0,5 (créatif)"
+            speedNormal: "Vitesse x1 (créatif)"
+            speedDouble: "Vitesse x2 (créatif)"
+            speedQuadruple: "Vitesse x4 (créatif)"
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
             massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
             undo: Annuler

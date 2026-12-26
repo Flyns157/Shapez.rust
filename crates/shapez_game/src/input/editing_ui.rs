@@ -15,8 +15,9 @@ use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_core::TilePos;
 use shapez_sim::{
     building::Layer,
-    editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprints_unlocked},
+    editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction},
     placement::{BuildingId, CommandError},
+    unlocks::blueprints_unlocked,
 };
 
 use crate::{
@@ -492,7 +493,10 @@ fn place_blueprint(
         Ok(tx) => editor.record(tx),
         Err(CommandError::CannotAfford) => editor.say(tf(
             "port.editing.cannotAfford",
-            &[("cost", &bp.cost().to_string()), ("shape", BLUEPRINT_SHAPE)],
+            &[
+                ("cost", &bp.cost(&sim).to_string()),
+                ("shape", BLUEPRINT_SHAPE),
+            ],
         )),
         Err(_) => editor.say(t("port.editing.cannotPlace")),
     }

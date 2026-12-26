@@ -1,7 +1,7 @@
 //! Informations de débogage en bas à droite, affichées ou cachées avec F4 (par défaut,
-//! réassignable) : `hud/parts/debug_info.js` et `debug_info.scss`. Quatre lignes en
-//! texte blanc gras ombré, sans fond : fréquence des ticks, durée moyenne d'un tick,
-//! images par seconde et version (`version @ environnement @ commit`). Caché au
+//! réassignable) : `hud/parts/debug_info.js` et `debug_info.scss`. Des lignes en
+//! texte blanc gras ombré, sans fond : nombre de ticks écoulés (absent du JS), fréquence des
+//! ticks, durée moyenne d'un tick, images par seconde et version (`version @ environnement @ commit`). Caché au
 //! lancement, comme dans le jeu d'origine ; son état reste le même d'une partie à
 //! l'autre tant que le jeu est ouvert.
 
@@ -17,7 +17,7 @@ use crate::{
     i18n::tf,
     input::keybindings::{Action, just_pressed},
     persistence::settings::Settings,
-    sim::{TickDuration, fixed_hz},
+    sim::{Sim, TickDuration, fixed_hz},
 };
 
 /// Intervalle de mise à jour du texte (`UPDATE_INTERVAL_SECONDS` du JS).
@@ -61,6 +61,7 @@ struct FpsCounter {
 /// Ligne du compteur mise à jour périodiquement ; la version ne change pas.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Line {
+    TickCount,
     TickRate,
     TickDuration,
     Fps,
@@ -124,6 +125,7 @@ fn spawn_counter(mut commands: Commands, shown: Res<FpsCounterShown>) {
         GlobalZIndex(10),
         Pickable::IGNORE,
         children![
+            (Line::TickCount, line(String::new())),
             (Line::TickRate, line(String::new())),
             (Line::TickDuration, line(String::new())),
             (Line::Fps, line(String::new())),
@@ -160,6 +162,7 @@ fn update_counter(
     diagnostics: Res<DiagnosticsStore>,
     settings: Option<Res<Settings>>,
     tick: Option<Res<TickDuration>>,
+    sim: Option<Res<Sim>>,
     mut counter: Query<&mut FpsCounter>,
     mut lines: Query<(&mut Text, &Line)>,
 ) {
@@ -181,9 +184,11 @@ fn update_counter(
         .get(&FrameTimeDiagnosticsPlugin::FPS)
         .and_then(|d| d.smoothed());
     let rate = fixed_hz(settings.map(|s| s.refresh_rate).unwrap_or_default());
+    let ticks = sim.map_or(0, |sim| sim.tick_count());
     let tick_ms = tick.map_or(0.0, |t| t.average_ms);
     for (mut text, line) in &mut lines {
         text.0 = match line {
+            Line::TickCount => tf("port.hud.tickCount", &[("ticks", &ticks.to_string())]),
             Line::TickRate => tf("port.hud.tickRate", &[("rate", &rate.to_string())]),
             Line::TickDuration => tf("port.hud.tickDuration", &[("ms", &round(tick_ms, 3))]),
             Line::Fps => fps_label(fps),

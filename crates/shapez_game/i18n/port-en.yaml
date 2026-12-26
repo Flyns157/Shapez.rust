@@ -9,15 +9,18 @@ port:
         freeplayLevel: Free play, level <level>
         wiresLayer: "[Wires layer]"
         blueprint: "Blueprint: <count> buildings, costs <cost> blueprint shapes (stored: <stock>) - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
+        blueprintFree: "Blueprint: <count> buildings - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
         selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
         placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variant, <pipette> = pipette, <destroyUnderCursor>/right click = delete)
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
+        tickCount: "Elapsed ticks: <ticks>"
         tickRate: "Tickrate: <rate>"
         tickDuration: "Tick: <ms>ms"
         fps: "FPS: <fps> (<ms> ms)"
         paused: Paused
+        speed: Speed <speed>
     notify:
         screenshotStarted: "Exporting the base…"
         screenshotSaved: "Base exported: <path>"
@@ -116,7 +119,6 @@ port:
         noResources: Without patches there is nothing to extract, so a survival game cannot progress.
         start: Start
     creative:
-        tick: "Tick <tick> (rewind: <past>)"
         fillStorage: Fill
         clearStorage: Empty
         allUpgrades: All categories
@@ -127,9 +129,16 @@ port:
         mappings:
             toggleFullscreen: Toggle fullscreen
             togglePause: Pause / Resume
-            cycleGameSpeed: Change game speed
-            stepTickBack: "Step back one tick (Shift: 10, creative)"
-            stepTickForward: "Step forward one tick (Shift: 10, creative)"
+            cycleGameSpeed: Next game speed (creative)
+            stepTickBack: "Step back one tick (creative)"
+            stepTickForward: "Step forward one tick (creative)"
+            stepTenTicksBack: "Step back 10 ticks (creative)"
+            stepTenTicksForward: "Step forward 10 ticks (creative)"
+            speedTenth: "Speed x0.1 (creative)"
+            speedHalf: "Speed x0.5 (creative)"
+            speedNormal: "Speed x1 (creative)"
+            speedDouble: "Speed x2 (creative)"
+            speedQuadruple: "Speed x4 (creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
             undo: Undo

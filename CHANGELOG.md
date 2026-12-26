@@ -12,12 +12,16 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Modes de jeu « Survie » et « Créatif », choisis à la création d'une partie et gardés dans
   sa sauvegarde (#125).
 - Création d'une partie : seed au choix et carte avec ou sans gisements (#125).
+- Créatif : tous les bâtiments, la couche des câbles et le copier-coller disponibles dès le
+  début ; les plans sont gratuits (#125).
 - Créatif : boutons - et + pour le niveau du hub et pour les paliers d'amélioration, un par
   un ou tous à la fois (#125).
 - Créatif : pas de tutoriel ni d'astuces de début de partie (#125).
 - Créatif : producteur de formes, et boutons pour remplir ou vider un stockage (#125).
 - Créatif : barre du temps avec les vitesses x0,1 et x0,5 en plus, avance tick par tick et
-  retour jusqu'à 60 ticks en arrière, désactivable dans les paramètres (#125).
+  retour jusqu'à 60 ticks en arrière, désactivable dans les paramètres ; chaque action a sa
+  touche, réglable (#125).
+- Informations de débogage (F4) : nombre de ticks écoulés (#125).
 
 ### Modifications
 
@@ -36,12 +40,16 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - "Survival" and "Creative" game modes, chosen when creating a game and kept in its save
   (#125).
 - Game creation: pick the seed, and a map with or without resource patches (#125).
+- Creative: every building, the wires layer and copy-paste are available from the start;
+  blueprints are free (#125).
 - Creative: - and + buttons for the hub level and for the upgrade tiers, one by one or all at
   once (#125).
 - Creative: no tutorial and no early game hints (#125).
 - Creative: item producer, and buttons to fill or empty a storage (#125).
 - Creative: time bar with extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up
-  to 60 ticks, which can be turned off in the settings (#125).
+  to 60 ticks, which can be turned off in the settings; each action has its own rebindable
+  key (#125).
+- Debug information (F4): number of elapsed ticks (#125).
 
 ### Changed
 

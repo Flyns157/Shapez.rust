@@ -252,7 +252,7 @@ fn next_in_toolbar(
 
 /// Variante sélectionnée parmi celles déverrouillées.
 fn current_variant(kind: BuildingKind, index: usize, sim: &Sim) -> Variant {
-    let variants = available_variants(kind, &sim.hub);
+    let variants = available_variants(kind, sim);
     variants[index % variants.len()]
 }
 
@@ -623,7 +623,7 @@ fn selection_keys(
         && let Some(kind) = state.selected
     {
         // Variante précédente avec Maj, comme dans `cycleVariants`.
-        let len = available_variants(kind, &sim.hub).len();
+        let len = available_variants(kind, &sim).len();
         let step = if inverse { len - 1 } else { 1 };
         state.variant_index = (state.variant_index % len + step) % len;
     }
@@ -646,7 +646,7 @@ fn selection_keys(
         match picked {
             Some(b) => {
                 state.select(Some(b.kind), by_building);
-                state.variant_index = available_variants(b.kind, &sim.hub)
+                state.variant_index = available_variants(b.kind, &sim)
                     .iter()
                     .position(|v| *v == b.variant)
                     .unwrap_or(0);
@@ -1151,7 +1151,7 @@ fn auto_tunnel_plan(
     (settings.auto_tunnels
         && state.selected == Some(BuildingKind::Belt)
         && is_unlocked(tunnel, sim))
-    .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, &sim.hub)))
+    .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, sim)))
 }
 
 /// Aperçu du planificateur (`drawDirectionLock`) : une pastille au curseur, puis une
@@ -1406,12 +1406,17 @@ fn update_toolbar(
         let stock = sim
             .hub
             .stored_by_key(shapez_sim::editing::BLUEPRINT_SHAPE, &sim.registry);
+        let key = if sim.mode().is_creative() {
+            "port.hud.blueprintFree"
+        } else {
+            "port.hud.blueprint"
+        };
         s.push('\n');
         s.push_str(&tk_with(
-            "port.hud.blueprint",
+            key,
             &[
                 ("count", &bp.len().to_string()),
-                ("cost", &bp.cost().to_string()),
+                ("cost", &bp.cost(&sim).to_string()),
                 ("stock", &stock.to_string()),
             ],
         ));
@@ -1422,7 +1427,7 @@ fn update_toolbar(
             &[("count", &editor.selection.len().to_string())],
         ));
     } else if let Some(kind) = state.selected
-        && available_variants(kind, &sim.hub).len() > 1
+        && available_variants(kind, &sim).len() > 1
     {
         // Seulement pour dire comment changer de variante : le reste est dans l'aide des
         // touches et le panneau du bâtiment. Le JS montre là la liste des variantes.

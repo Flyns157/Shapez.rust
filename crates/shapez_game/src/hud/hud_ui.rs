@@ -7,15 +7,16 @@ use bevy::{
     prelude::*,
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
-use shapez_sim::{hub_goals::Reward, upgrades::UpgradeKind};
+use shapez_sim::{unlocks::wires_unlocked, upgrades::UpgradeKind};
 
 use crate::{
     AppState,
     hud::click_through::ClickThrough,
+    hud::creative::speed_text,
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::notifications::{NotificationKind, Notify, notification_bg},
     hud::shop::OpenPanel,
-    i18n::t,
+    i18n::{t, tf},
     input::camera::Zoom,
     input::editing_ui::Editor,
     input::keybindings::{Action, base_label},
@@ -46,7 +47,7 @@ impl Plugin for HudUiPlugin {
                 update_game_menu,
                 update_menu_visibility,
                 update_upgrade_badge,
-                update_pause_badge,
+                update_speed_badge,
             )
                 .run_if(in_state(AppState::InGame)),
         );
@@ -362,7 +363,7 @@ fn update_key_hints(
             When::NotOverview => !overview && editor.blueprint.is_none(),
             When::Selection => selection,
             When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),
-            When::Wires => sim.hub.is_reward_unlocked(Reward::WiresPainterAndLevers),
+            When::Wires => wires_unlocked(&sim),
         };
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
@@ -446,10 +447,10 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
             }),
         ))
         .with_children(|root| {
-            // Pause, à gauche des boutons : absente du JS. En mode créatif, la barre du
-            // temps la montre déjà.
+            // Vitesse de jeu, à gauche des boutons : absente du JS (pas d'accélération
+            // dans le jeu d'origine), masquée à x1.
             root.spawn((
-                PauseBadge,
+                SpeedBadge,
                 Pickable::IGNORE,
                 Node {
                     display: Display::None,
@@ -467,7 +468,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 BackgroundColor(notification_bg(ThemeId::Light)),
             ))
             .with_child((
-                Text::new(t("port.hud.paused")),
+                Text::default(),
                 TextFont {
                     weight: FontWeight::BOLD,
                     ..default()
@@ -530,24 +531,43 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
 
 /// Pastille affichée quand la partie est en pause.
 #[derive(Component, Debug)]
-struct PauseBadge;
+struct SpeedBadge;
 
-fn update_pause_badge(
-    sim: Res<Sim>,
+/// Texte de la pastille ; `None` à vitesse normale, où rien ne s'affiche.
+fn speed_label(speed: GameSpeed) -> Option<String> {
+    if speed.paused {
+        Some(t("port.hud.paused"))
+    } else if speed.tenths == GameSpeed::NORMAL {
+        None
+    } else {
+        let speed = speed_text(speed.tenths);
+        Some(tf("port.hud.speed", &[("speed", &speed)]))
+    }
+}
+
+fn update_speed_badge(
     speed: Res<GameSpeed>,
     settings: Res<Settings>,
-    mut badges: Query<(&mut Node, &mut BackgroundColor), With<PauseBadge>>,
+    mut badges: Query<(&mut Node, &mut BackgroundColor, &Children), With<SpeedBadge>>,
+    mut texts: Query<&mut Text>,
 ) {
-    let display = if speed.paused && !sim.mode().is_creative() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    for (mut node, mut background) in &mut badges {
+    let label = speed_label(*speed);
+    for (mut node, mut background, children) in &mut badges {
+        let display = if label.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
         if node.display != display {
             node.display = display;
         }
         background.set_if_neq(BackgroundColor(notification_bg(settings.theme)));
+        if let (Some(label), Some(&child)) = (&label, children.first())
+            && let Ok(mut text) = texts.get_mut(child)
+            && text.0 != *label
+        {
+            text.0.clone_from(label);
+        }
     }
 }
 
@@ -725,31 +745,14 @@ mod tests {
         assert!(menu_buttons_unlocked(&settings, &sim));
     }
 
-    /// La pastille annonce la pause en survie ; le créatif a sa barre du temps.
     #[test]
-    fn the_pause_badge_belongs_to_survival() {
-        use shapez_sim::{SimWorld, mode::GameOptions};
-        for (options, expected) in [
-            (GameOptions::new(1), Display::Flex),
-            (GameOptions::creative(1), Display::None),
-        ] {
-            let mut app = App::new();
-            app.insert_resource(Sim(SimWorld::new_game_with(options)))
-                .init_resource::<GameSpeed>()
-                .init_resource::<Settings>()
-                .add_systems(Update, update_pause_badge);
-            let badge = app
-                .world_mut()
-                .spawn((PauseBadge, Node::default(), BackgroundColor::default()))
-                .id();
-            let shown = |app: &mut App, paused| {
-                app.world_mut().resource_mut::<GameSpeed>().paused = paused;
-                app.update();
-                app.world().get::<Node>(badge).map(|n| n.display)
-            };
-            assert_eq!(shown(&mut app, false), Some(Display::None));
-            assert_eq!(shown(&mut app, true), Some(expected));
-        }
+    fn speed_badge_is_hidden_at_normal_speed() {
+        crate::i18n::tests::use_test_translations();
+        let label = |tenths, paused| speed_label(GameSpeed { tenths, paused });
+        assert_eq!(label(10, false), None);
+        assert!(label(10, true).is_some());
+        assert!(label(20, false).unwrap().contains("x2"));
+        assert!(label(1, false).unwrap().contains('1'));
     }
 
     #[test]

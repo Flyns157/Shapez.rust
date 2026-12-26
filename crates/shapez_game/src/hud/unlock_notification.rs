@@ -202,13 +202,15 @@ pub fn strong_runs(key: &str) -> Vec<(String, bool)> {
     runs
 }
 
-/// Ouvre la fenêtre pour chaque niveau de l'histoire terminé (`showForLevel`).
+/// Ouvre la fenêtre pour chaque niveau de l'histoire terminé (`showForLevel`). Le mode
+/// créatif a déjà tout : il n'y a rien à y annoncer.
 fn show_for_level(
     mut commands: Commands,
     mut events: MessageReader<SimEventMsg>,
     windows: Query<Entity, With<UnlockWindow>>,
     settings: Res<Settings>,
     assets: Res<AssetServer>,
+    sim: Option<Res<Sim>>,
 ) {
     let Some(done) = events
         .read()
@@ -221,6 +223,9 @@ fn show_for_level(
     else {
         return;
     };
+    if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        return;
+    }
     for window in &windows {
         commands.entity(window).despawn();
     }
@@ -372,16 +377,13 @@ fn unlock_button(
 }
 
 /// « NIVEAU SUIVANT » ferme la fenêtre (`requestClose`), puis propose les astuces des
-/// niveaux 3 (améliorations) et 5 (contrôles), ou la vidéo du niveau. Le mode créatif, sans
-/// tutoriel, ne propose rien.
+/// niveaux 3 (améliorations) et 5 (contrôles), ou la vidéo du niveau.
 fn on_next_level(
     activate: On<Activate>,
     buttons: Query<(&NextLevelButton, &ChildOf)>,
     parents: Query<&ChildOf>,
     windows: Query<&UnlockWindow>,
     settings: Res<Settings>,
-    // Absent hors partie.
-    sim: Option<Res<Sim>>,
     ui: UiPalette,
     mut commands: Commands,
 ) {
@@ -399,9 +401,6 @@ fn on_next_level(
     };
     let next_level = window.level + 1;
     commands.entity(root).despawn();
-    if sim.is_some_and(|sim| sim.mode().is_creative()) {
-        return;
-    }
     if settings.offer_hints {
         spawn_hint(&mut commands, ui.get(), next_level);
     }
@@ -792,20 +791,14 @@ mod tests {
     }
 
     #[test]
-    fn creative_games_offer_neither_hint_nor_video() {
+    fn creative_levels_do_not_open_the_window() {
         use shapez_sim::{SimWorld, mode::GameOptions};
-        let mut app = app_in_game(false);
+        let mut app = app_in_game(true);
         app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
         complete(&mut app, 20, Reward::WiresPainterAndLevers);
-        let button = app
-            .world_mut()
-            .query_filtered::<Entity, With<NextLevelButton>>()
-            .single(app.world())
-            .unwrap();
-        app.world_mut().trigger(Activate { entity: button });
-        app.update();
-        let mut offers = app.world_mut().query::<&HintButton>();
-        assert_eq!(offers.iter(app.world()).count(), 0);
+        let mut windows = app.world_mut().query::<&UnlockWindow>();
+        assert_eq!(windows.iter(app.world()).count(), 0);
+        assert!(!pauses_game(&mut app));
     }
 
     #[test]

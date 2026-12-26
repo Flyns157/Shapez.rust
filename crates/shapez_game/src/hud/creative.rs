@@ -2,7 +2,8 @@
 //!
 //! - la barre du temps, en haut au centre : pas à pas en avant et en arrière, pause,
 //!   vitesses (repris de l'idée du mod « Pause ») ;
-//! - les boutons - et + dessinés sur le hub, qui changent le niveau de la partie ;
+//! - les boutons - et + dessinés sur le hub à la place de la récompense, qui changent le
+//!   niveau de la partie ;
 //! - les boutons « Remplir » et « Vider » du stockage sur lequel on a cliqué (idée du mod
 //!   « Fill Storages »).
 //!
@@ -26,7 +27,7 @@ use crate::{
     hud::hud_scale::{HudScale, ScaledNode},
     hud::notifications::LONG_STEP,
     hud::signal_edit::SignalEdit,
-    i18n::{decimal, t, tf},
+    i18n::{decimal, t},
     input::camera::{CameraSet, CameraView, MainCamera, TILE_SIZE, Zoom, tile_to_world},
     persistence::settings::Settings,
     sim::{GameSpeed, Rewind, Sim, StepTicks, keeps_history},
@@ -67,10 +68,6 @@ enum Tool {
 #[derive(Component, Debug)]
 struct TimeBar;
 
-/// Numéro du tick, dans la barre du temps.
-#[derive(Component, Debug)]
-struct TickLabel;
-
 /// Morceau de l'icône pause / reprendre, affiché en pause ou pendant le jeu.
 #[derive(Component, Debug)]
 struct PauseIcon {
@@ -89,7 +86,7 @@ struct HubButton {
 struct StoragePanel;
 
 /// Côté d'un bouton du hub, en unités monde.
-const HUB_BUTTON: f32 = 17.0;
+const HUB_BUTTON: f32 = 24.0;
 /// Hauteur des boutons de la barre du temps.
 const BAR_BUTTON: f32 = 22.0;
 /// Largeur réservée au panneau du stockage, dans laquelle ses boutons sont centrés.
@@ -123,7 +120,7 @@ impl Plugin for CreativePlugin {
 }
 
 /// Texte d'une vitesse donnée en dixièmes : « x0,1 », « x2 ».
-fn speed_text(tenths: u32) -> String {
+pub fn speed_text(tenths: u32) -> String {
     let digits = usize::from(!tenths.is_multiple_of(GameSpeed::NORMAL));
     let value = f64::from(tenths) / f64::from(GameSpeed::NORMAL);
     format!("x{}", decimal(value, digits))
@@ -135,12 +132,12 @@ fn spawn_tools(mut commands: Commands, sim: Option<Res<Sim>>, assets: Res<AssetS
         return;
     }
     spawn_time_bar(&mut commands, &assets);
-    for (label, step, x) in [("-", -1, 2.9), ("+", 1, 3.5)] {
+    for (label, step, x) in [("-", -1, 1.55), ("+", 1, 2.45)] {
         commands
             .spawn((
                 DespawnOnExit(AppState::InGame),
                 HubButton {
-                    center: Vec2::new(x, 0.7),
+                    center: Vec2::new(x, 3.1),
                 },
                 Tool::Level(step),
                 Button,
@@ -156,7 +153,7 @@ fn spawn_tools(mut commands: Commands, sim: Option<Res<Sim>>, assets: Res<AssetS
                 },
                 // Sous le reste du HUD, comme ce qui est dessiné sur la carte.
                 GlobalZIndex(-1),
-                BackgroundColor(colors::RED),
+                BackgroundColor(if step > 0 { colors::GREEN } else { colors::RED }),
             ))
             .with_child((
                 Text::new(label),
@@ -310,7 +307,6 @@ fn spawn_time_bar(commands: &mut Commands, assets: &AssetServer) {
                         }
                     });
                 });
-                bar.spawn((TickLabel, text("", font::SMALL, Color::WHITE)));
             });
         });
 }
@@ -324,8 +320,8 @@ fn spawn_step(parent: &mut ChildSpawnerCommands, ticks: i32) {
     ));
 }
 
-/// Vitesse choisie, icône de pause, numéro du tick, et boutons de recul grisés quand il
-/// n'y a plus rien à remonter.
+/// Vitesse choisie, icône de pause, et boutons de recul grisés quand il n'y a plus rien à
+/// remonter.
 fn update_time_bar(
     mut commands: Commands,
     sim: Res<Sim>,
@@ -340,7 +336,6 @@ fn update_time_bar(
         Has<InteractionDisabled>,
     )>,
     mut icons: Query<(&PauseIcon, &mut Node)>,
-    mut labels: Query<&mut Text, With<TickLabel>>,
 ) {
     let past = if keeps_history(&sim, Some(&settings)) {
         rewind.available(&sim)
@@ -379,18 +374,6 @@ fn update_time_bar(
         };
         if node.display != display {
             node.display = display;
-        }
-    }
-    let tick = tf(
-        "port.creative.tick",
-        &[
-            ("tick", &sim.tick_count().to_string()),
-            ("past", &past.to_string()),
-        ],
-    );
-    for mut label in &mut labels {
-        if label.0 != tick {
-            label.0.clone_from(&tick);
         }
     }
 }

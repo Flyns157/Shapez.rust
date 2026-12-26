@@ -18,8 +18,8 @@ use bevy::{
 use shapez_core::Item;
 use shapez_sim::{
     building::{BuildingKind, Layer},
-    hub_goals::Reward,
     placement::{BuildingId, SimCommand},
+    unlocks::wires_unlocked,
     wires::{WireState, is_truthy},
 };
 
@@ -303,10 +303,7 @@ fn switch_layer(
     mut layer: ResMut<ActiveLayer>,
     mut placement: ResMut<PlacementState>,
 ) {
-    if !just_pressed(&keys, Action::SwitchLayers)
-        || panel.is_open()
-        || !sim.hub.is_reward_unlocked(Reward::WiresPainterAndLevers)
-    {
+    if !just_pressed(&keys, Action::SwitchLayers) || panel.is_open() || !wires_unlocked(&sim) {
         return;
     }
     layer.0 = match layer.0 {
@@ -580,7 +577,8 @@ mod tests {
         ];
         for (enabled, kind, kept) in cases {
             let mut sim = Sim::default();
-            sim.hub.grant_reward(Reward::WiresPainterAndLevers);
+            sim.hub
+                .grant_reward(shapez_sim::hub_goals::Reward::WiresPainterAndLevers);
             let mut keys = ButtonInput::<KeyCode>::default();
             keys.press(KeyCode::KeyE);
             let mut placement = PlacementState::default();

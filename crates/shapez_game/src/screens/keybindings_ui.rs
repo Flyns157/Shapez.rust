@@ -816,7 +816,14 @@ mod tests {
                 "togglePause",
                 "cycleGameSpeed",
                 "stepTickBack",
-                "stepTickForward"
+                "stepTickForward",
+                "stepTenTicksBack",
+                "stepTenTicksForward",
+                "speedTenth",
+                "speedHalf",
+                "speedNormal",
+                "speedDouble",
+                "speedQuadruple",
             ]
         );
         assert_eq!(
