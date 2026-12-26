@@ -397,6 +397,58 @@ fn smartplace_removals(buildings: &Buildings, receiver: &Building) -> Vec<TilePo
     tiles
 }
 
+/// Bâtiments de la couche normale que la pipette et la suppression atteignent depuis la
+/// couche wires, avec le réglage `wiresLayerPickAndDelete` : les mêmes que dans le mod
+/// d'origine, qui laisse le stockage de côté.
+pub(crate) fn is_reachable_from_wires(kind: BuildingKind) -> bool {
+    matches!(
+        kind,
+        BuildingKind::Reader | BuildingKind::Lever | BuildingKind::Filter | BuildingKind::Display
+    )
+}
+
+/// Bâtiment visé sur cette tuile par la pipette et la suppression : celui de la couche
+/// active, sinon, avec `through_wires`, celui de la couche normale qu'on peut atteindre
+/// depuis la couche wires.
+fn building_under_cursor(
+    buildings: &Buildings,
+    tile: TilePos,
+    layer: Layer,
+    through_wires: bool,
+) -> Option<&Building> {
+    let on_layer = buildings.building_at_layer(tile, layer).map(|(_, b)| b);
+    on_layer.or_else(|| {
+        (through_wires && layer == Layer::Wires)
+            .then(|| buildings.building_at(tile))
+            .flatten()
+            .map(|(_, b)| b)
+            .filter(|b| is_reachable_from_wires(b.kind))
+    })
+}
+
+/// Suppressions d'une image du geste, de la dernière tuile traitée (`last`) à celle du
+/// curseur. La tuile déjà traitée ne traverse plus la couche wires : sinon, garder la
+/// touche enfoncée sur un câble supprimerait aussi le bâtiment qui est dessous.
+fn swept_removals(
+    buildings: &Buildings,
+    last: Option<TilePos>,
+    tile: TilePos,
+    layer: Layer,
+    through_wires: bool,
+) -> Vec<SimCommand> {
+    tile_line(last.unwrap_or(tile), tile)
+        .into_iter()
+        .filter_map(|t| {
+            let through = through_wires && last != Some(t);
+            let building = building_under_cursor(buildings, t, layer, through)?;
+            Some(SimCommand::Remove {
+                tile: t,
+                layer: building.kind.layer(),
+            })
+        })
+        .collect()
+}
+
 /// Bâtiment pris par la pipette sur une case sans bâtiment : l'extracteur s'il y a une
 /// ressource dessous (`pickMinerOnPatch`, couche normale seulement).
 fn pipette_on_empty_tile(
@@ -561,8 +613,11 @@ fn selection_keys(
     if just_pressed(&keys, Action::Pipette) {
         let picked = state
             .cursor_tile
-            .and_then(|t| sim.buildings.building_at_layer(t, layer.0))
-            .map(|(_, b)| *b)
+            .and_then(|t| {
+                let through = settings.wires_layer_pick_and_delete;
+                building_under_cursor(&sim.buildings, t, layer.0, through)
+            })
+            .copied()
             .filter(|b| b.kind.is_rotatable() && is_unlocked(b.kind, &sim.hub));
         let on_empty = state
             .cursor_tile
@@ -776,7 +831,8 @@ fn place_and_remove(
     // `just_pressed` compte aussi (voir `held`) : un clic très bref peut commencer et
     // finir dans la même image, auquel cas `pressed` est déjà faux.
     if input.mouse.just_pressed(MouseButton::Right) {
-        let on_building = sim.buildings.at_layer(tile, layer.0).is_some();
+        let through = settings.wires_layer_pick_and_delete;
+        let on_building = building_under_cursor(&sim.buildings, tile, layer.0, through).is_some();
         *right = if state.selected.is_some() {
             if settings.clear_cursor_on_delete_while_placing || !on_building {
                 // Avec un bâtiment en main, le clic droit le repose
@@ -803,18 +859,15 @@ fn place_and_remove(
     if held(MouseButton::Right) || delete_key {
         if deleting {
             // Tout ce que le curseur a survolé depuis l'image précédente, même vite.
-            let from = state.drag_last.unwrap_or(tile);
-            for t in tile_line(from, tile) {
-                if sim.buildings.at_layer(t, layer.0).is_some() {
-                    apply_command(
-                        &mut sim,
-                        &mut editor,
-                        SimCommand::Remove {
-                            tile: t,
-                            layer: layer.0,
-                        },
-                    );
-                }
+            let removals = swept_removals(
+                &sim.buildings,
+                state.drag_last,
+                tile,
+                layer.0,
+                settings.wires_layer_pick_and_delete,
+            );
+            for command in removals {
+                apply_command(&mut sim, &mut editor, command);
             }
             state.drag_last = Some(tile);
         } else {
@@ -1537,6 +1590,133 @@ mod tests {
         let mut p = Placement::new(kind, tile, Rotation::R0);
         p.rotation_variant = rotation_variant;
         b.place(p, &mut Vec::new()).unwrap();
+    }
+
+    #[test]
+    fn wires_layer_reaches_the_pinned_buildings_with_the_setting() {
+        let mut b = Buildings::default();
+        let reachable = [
+            BuildingKind::Reader,
+            BuildingKind::Lever,
+            BuildingKind::Filter,
+            BuildingKind::Display,
+        ];
+        // Une ligne par bâtiment : les filtres font deux tuiles de large.
+        for (y, kind) in (0..).zip(reachable) {
+            let tile = TilePos::new(0, y);
+            put(&mut b, kind, tile, 0);
+            let kind_at = |layer, through| {
+                building_under_cursor(&b, tile, layer, through).map(|found| found.kind)
+            };
+            assert_eq!(kind_at(Layer::Wires, true), Some(kind));
+            assert_eq!(kind_at(Layer::Wires, false), None);
+            assert_eq!(kind_at(Layer::Regular, false), Some(kind));
+        }
+        for (y, kind) in (10..).step_by(4).zip([
+            BuildingKind::Belt,
+            BuildingKind::Cutter,
+            BuildingKind::Storage,
+        ]) {
+            let tile = TilePos::new(0, y);
+            put(&mut b, kind, tile, 0);
+            assert!(building_under_cursor(&b, tile, Layer::Wires, true).is_none());
+        }
+    }
+
+    /// Partie en couche wires, tout débloqué, un filtre (tourné) sous le curseur.
+    fn wires_layer_app(enabled: bool) -> App {
+        let tile = TilePos::new(5, 5);
+        let mut sim = Sim::default();
+        for def in shapez_sim::hub_goals::LEVELS {
+            sim.hub.grant_reward(def.reward);
+        }
+        sim.apply_all([SimCommand::Place(Placement::new(
+            BuildingKind::Filter,
+            tile,
+            Rotation::R90,
+        ))]);
+        assert!(sim.buildings.building_at(tile).is_some());
+        let mut app = App::new();
+        app.insert_resource(sim)
+            .insert_resource(ActiveLayer(Layer::Wires))
+            .insert_resource(Settings {
+                wires_layer_pick_and_delete: enabled,
+                ..default()
+            })
+            .insert_resource(PlacementState {
+                cursor_tile: Some(tile),
+                ..default()
+            })
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<Zoom>()
+            .init_resource::<OpenPanel>()
+            .init_resource::<Editor>()
+            .init_resource::<RightDrag>()
+            .add_systems(Update, (selection_keys, place_and_remove).chain());
+        app
+    }
+
+    #[test]
+    fn pipette_and_deletion_work_from_the_wires_layer_with_the_setting() {
+        for enabled in [true, false] {
+            // Pipette : le bâtiment et sa rotation.
+            let mut app = wires_layer_app(enabled);
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyQ);
+            app.update();
+            let state = app.world().resource::<PlacementState>();
+            assert_eq!(state.selected, enabled.then_some(BuildingKind::Filter));
+            if enabled {
+                assert_eq!(state.rotation, Rotation::R90);
+            }
+
+            // Suppression, à la touche puis au clic droit.
+            let mut app = wires_layer_app(enabled);
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyX);
+            app.update();
+            assert_eq!(app.world().resource::<Sim>().buildings.is_empty(), enabled);
+
+            let mut app = wires_layer_app(enabled);
+            app.world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>()
+                .press(MouseButton::Right);
+            app.update();
+            assert_eq!(app.world().resource::<Sim>().buildings.is_empty(), enabled);
+        }
+    }
+
+    #[test]
+    fn deleting_a_wire_spares_the_building_below_until_the_next_press() {
+        let mut b = Buildings::default();
+        let (tile, next) = (TilePos::new(0, 0), TilePos::new(1, 0));
+        put(&mut b, BuildingKind::Reader, tile, 0);
+        put(&mut b, BuildingKind::Wire, tile, 0);
+        put(&mut b, BuildingKind::Lever, next, 0);
+        let remove = |tile, layer| SimCommand::Remove { tile, layer };
+
+        // Premier appui : le câble, pas le lecteur.
+        assert_eq!(
+            swept_removals(&b, None, tile, Layer::Wires, true),
+            vec![remove(tile, Layer::Wires)]
+        );
+        b.remove_at(tile, Layer::Wires, &mut Vec::new()).unwrap();
+        // Touche toujours enfoncée : le lecteur reste, l'interrupteur voisin part.
+        assert!(swept_removals(&b, Some(tile), tile, Layer::Wires, true).is_empty());
+        assert_eq!(
+            swept_removals(&b, Some(tile), next, Layer::Wires, true),
+            vec![remove(next, Layer::Regular)]
+        );
+        // Nouvel appui : le lecteur part à son tour, avec le réglage seulement.
+        assert_eq!(
+            swept_removals(&b, None, tile, Layer::Wires, true),
+            vec![remove(tile, Layer::Regular)]
+        );
+        assert!(swept_removals(&b, None, tile, Layer::Wires, false).is_empty());
     }
 
     #[test]
