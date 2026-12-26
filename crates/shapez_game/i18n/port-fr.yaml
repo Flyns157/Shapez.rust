@@ -72,7 +72,7 @@ port:
                 description: "Affiche sous chaque machine (extracteur, équilibreur, découpeur, pivoteur, empileur, mélangeur, peintre) la part du temps qu'elle passe à travailler sur les 2 dernières secondes, du rouge (0 %) au vert (100 %). Une machine qui attend ses entrées ou dont la sortie est bloquée ne travaille pas."
             displaysOnWiresLayer:
                 title: Afficheurs sur le calque de câblage
-                description: "Sur le calque de câblage, montre la valeur de chaque afficheur par-dessus le voile vert, pour la lire aussi bien que sur le calque normal. Repris du mod « Displays on Wire Layer »."
+                description: "Sur le calque de câblage, montre la valeur de chaque afficheur par-dessus le voile vert et les connecteurs, pour la lire aussi bien que sur le calque normal. Repris du mod « Displays on Wire Layer »."
             autoTunnels:
                 title: Tunnels automatiques
                 description: "Quand vous tracez des convoyeurs en maintenant Maj, un tunnel passe sous chaque bâtiment, et sous chaque convoyeur orienté autrement, qui barre le chemin. Les tunnels de niveau 2 servent aussi une fois débloqués, quand ceux de niveau 1 ne vont pas assez loin. Repris du mod « Auto Tunnels »."

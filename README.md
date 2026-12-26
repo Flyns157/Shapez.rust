@@ -492,8 +492,8 @@ sous le curseur (item d'un convoyeur, item en sortie d'un bâtiment, ou gisement
 entoure la tuile, comme dans le jeu d'origine.
 
 « Afficheurs sur le calque de câblage » (catégorie « Interface utilisateur », désactivé
-par défaut) montre la valeur des afficheurs par-dessus le voile vert de ce calque, sous
-les câbles. L'option reprend le mod
+par défaut) montre la valeur des afficheurs par-dessus le voile vert, les
+câbles et les connecteurs de ce calque. L'option reprend le mod
 [« Displays on Wire Layer »](https://mod.io/g/shapez/m/displays-on-wire-layer) de nabbydude.
 
 En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : l'image couvre

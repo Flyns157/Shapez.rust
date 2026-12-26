@@ -30,7 +30,7 @@ use crate::{
     input::camera::{TILE_SIZE, Zoom, tile_to_world},
     input::placement_ui::PlacementSet,
     persistence::settings::Settings,
-    render::buildings_view::WIRES_OVERLAY_Z,
+    render::buildings_view::WIRES_Z,
     render::shape_textures::ShapeTextures,
     sim::Sim,
 };
@@ -39,8 +39,9 @@ use crate::{
 const OVERLAY_Z: f32 = 8.0;
 
 /// Valeur d'un afficheur sur la couche wires (réglage `displaysOnWiresLayer`) : au-dessus
-/// du voile et de son motif, sous les câbles, qui restent visibles.
-const DISPLAY_ON_WIRES_Z: f32 = WIRES_OVERLAY_Z + 1.0;
+/// du voile, des câbles et du connecteur de l'afficheur (moins de `WIRES_Z + 1,3`), sous
+/// les marqueurs de valeur des pins (`WIRES_Z + 3`).
+const DISPLAY_ON_WIRES_Z: f32 = WIRES_Z + 2.0;
 
 /// Ce qu'affiche un élément ; il est recréé quand cela change.
 #[derive(Debug, Clone, PartialEq)]
@@ -669,9 +670,9 @@ mod tests {
     use shapez_sim::placement::{Placement, SimCommand};
 
     use super::*;
-    use crate::render::buildings_view::WIRES_Z;
+    use crate::render::buildings_view::{PIN_Z, WIRES_OVERLAY_Z};
 
-    /// La valeur d'un afficheur ne passe au-dessus du voile, sous les câbles, qu'avec le
+    /// La valeur d'un afficheur ne passe au-dessus du voile et du connecteur qu'avec le
     /// réglage et sur la couche wires. Les autres overlays ne bougent pas.
     #[test]
     fn display_values_rise_above_the_wires_overlay_only_with_the_setting() {
@@ -704,8 +705,8 @@ mod tests {
         assert_eq!(depths(true, Layer::Regular), normal);
 
         let (display_z, filter_z) = depths(true, Layer::Wires);
-        // Le motif du voile est à 0,5 au-dessus de sa teinte.
-        assert!(display_z > WIRES_OVERLAY_Z + 0.5 && display_z < WIRES_Z);
+        // `depth_bias` ajoute moins de 0,8 à la profondeur du connecteur.
+        assert!(display_z > WIRES_Z + PIN_Z + 0.8);
         assert_eq!(filter_z, normal.1);
     }
 }
