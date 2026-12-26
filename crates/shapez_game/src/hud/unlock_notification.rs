@@ -21,7 +21,7 @@ use crate::{
     i18n::{self, t, tf},
     links::open_link,
     persistence::settings::Settings,
-    sim::{SimEventMsg, SimEventsSet},
+    sim::{Sim, SimEventMsg, SimEventsSet},
     state::{MenuOverlay, PausesGame, Screen},
     ui_kit::{
         ButtonStyle, DialogButtons, DialogKey, DialogSpec, InGameDialog, Modal, RADIUS, UiPalette,
@@ -372,13 +372,16 @@ fn unlock_button(
 }
 
 /// « NIVEAU SUIVANT » ferme la fenêtre (`requestClose`), puis propose les astuces des
-/// niveaux 3 (améliorations) et 5 (contrôles), ou la vidéo du niveau.
+/// niveaux 3 (améliorations) et 5 (contrôles), ou la vidéo du niveau. Le mode créatif, sans
+/// tutoriel, ne propose rien.
 fn on_next_level(
     activate: On<Activate>,
     buttons: Query<(&NextLevelButton, &ChildOf)>,
     parents: Query<&ChildOf>,
     windows: Query<&UnlockWindow>,
     settings: Res<Settings>,
+    // Absent hors partie.
+    sim: Option<Res<Sim>>,
     ui: UiPalette,
     mut commands: Commands,
 ) {
@@ -396,6 +399,9 @@ fn on_next_level(
     };
     let next_level = window.level + 1;
     commands.entity(root).despawn();
+    if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        return;
+    }
     if settings.offer_hints {
         spawn_hint(&mut commands, ui.get(), next_level);
     }
@@ -783,6 +789,23 @@ mod tests {
                 |b| matches!(b, HintButton::WatchVideo(url) if Some(*url) == tutorial_video(21))
             )
         );
+    }
+
+    #[test]
+    fn creative_games_offer_neither_hint_nor_video() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = app_in_game(false);
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
+        complete(&mut app, 20, Reward::WiresPainterAndLevers);
+        let button = app
+            .world_mut()
+            .query_filtered::<Entity, With<NextLevelButton>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().trigger(Activate { entity: button });
+        app.update();
+        let mut offers = app.world_mut().query::<&HintButton>();
+        assert_eq!(offers.iter(app.world()).count(), 0);
     }
 
     #[test]

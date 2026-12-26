@@ -249,7 +249,7 @@ hasard) et si la carte a des gisements. Ces choix sont enregistrés avec la part
 changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
 
 - **Survie** : le jeu normal, à vitesse normale.
-- **Créatif** : un bac à sable.
+- **Créatif** : un bac à sable, sans tutoriel.
   - Les boutons - et + du hub retirent ou ajoutent un niveau ; ceux du menu des
     améliorations changent le palier d'une famille, ou de toutes à la fois.
   - Le **producteur de formes** sort sans fin l'item du signal reçu par son connecteur,
