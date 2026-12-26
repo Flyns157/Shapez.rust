@@ -19,7 +19,6 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-#[cfg(feature = "capture")]
 pub use self::gif::FreezeGifs;
 use self::gif::GifPlayer;
 pub use self::steps::TutorialStep;

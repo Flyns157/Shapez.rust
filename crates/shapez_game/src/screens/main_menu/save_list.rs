@@ -5,12 +5,13 @@ use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
     picking::hover::Hovered,
     prelude::*,
+    text::{LetterSpacing, LineHeight},
     ui_widgets::{ActivateOnPress, Button},
 };
 use shapez_save::storage::{SaveDir, SaveEntry};
 
 use crate::{
-    hud::hud_scale::ScaledNode,
+    hud::hud_scale::{HudScale, ScaledNode},
     i18n::{t, tf},
     persistence::saves::Saves,
     persistence::settings::Settings,
@@ -55,6 +56,9 @@ pub(super) struct PanelColors {
     resume: Color,
     card: Color,
     text: Color,
+    /// `text` à 50 % d'opacité, comme le navigateur la mélange : en sRGB, et non en
+    /// linéaire comme Bevy.
+    dim: Color,
 }
 
 pub(super) fn panel_colors(dark: bool) -> PanelColors {
@@ -64,6 +68,7 @@ pub(super) fn panel_colors(dark: bool) -> PanelColors {
             resume: RESUME_BG_DARK,
             card: DARK_CARD,
             text: Color::WHITE,
+            dim: Color::WHITE.with_alpha(0.32),
         }
     } else {
         PanelColors {
@@ -71,6 +76,7 @@ pub(super) fn panel_colors(dark: bool) -> PanelColors {
             resume: RESUME_BG,
             card: Color::srgb_u8(0xee, 0xee, 0xee),
             text: Color::srgb_u8(0x33, 0x33, 0x33),
+            dim: Color::srgb_u8(0x33, 0x33, 0x33).with_alpha(0.7),
         }
     }
 }
@@ -179,7 +185,6 @@ pub(super) fn spawn_card(
             ChildOf(list),
         ))
         .id();
-    let dim = colors.text.with_alpha(0.5);
     // Nom et crayon.
     commands.spawn((
         Node {
@@ -203,7 +208,7 @@ pub(super) fn spawn_card(
             ),
         ],
     ));
-    spawn_card_details(commands, entry, now, dim, card);
+    spawn_card_details(commands, entry, now, colors.dim, card);
     spawn_card_buttons(commands, assets, colors, entry, card);
 }
 
@@ -239,6 +244,33 @@ pub(super) fn saves_level(dir: Option<&SaveDir>, name: &str) -> String {
         .map_or_else(|| "?".to_owned(), |m| m.level.to_string())
 }
 
+/// Gros bouton du panneau, à la taille de police donnée : ses lettres sont espacées.
+#[derive(Component, Debug)]
+pub(super) struct BigLabel(f32);
+
+/// `letter-spacing: 0.1em` du gros bouton, à l'échelle de l'interface, et hauteur de ligne
+/// de sa police.
+pub(super) fn space_big_label(
+    scale: Res<HudScale>,
+    buttons: Query<(&BigLabel, &Children)>,
+    mut labels: Query<(&mut LetterSpacing, &mut LineHeight)>,
+) {
+    for (BigLabel(size), children) in &buttons {
+        for &child in children {
+            if let Ok((mut spacing, mut line)) = labels.get_mut(child) {
+                spacing.set_if_neq(LetterSpacing::Px(0.1 * size * scale.0));
+                // `$superHeadingLineHeight` et `$headingLineHeight`.
+                let height = if *size == font::SUPER_HEADING {
+                    24.0
+                } else {
+                    21.0
+                };
+                line.set_if_neq(LineHeight::RelativeToFont(height / size));
+            }
+        }
+    }
+}
+
 /// Gros bouton CONTINUER (ou JOUER) et colonne IMPORTER / NOUVELLE PARTIE / MODS.
 fn spawn_play_buttons(commands: &mut Commands, latest: Option<&SaveEntry>, container: Entity) {
     // Gros bouton vert et colonne de boutons.
@@ -246,7 +278,8 @@ fn spawn_play_buttons(commands: &mut Commands, latest: Option<&SaveEntry>, conta
         .spawn((
             Node {
                 display: Display::Grid,
-                grid_template_columns: vec![GridTrack::flex(1.0), GridTrack::auto()],
+                // La place restante se partage également (`auto auto`).
+                grid_template_columns: vec![GridTrack::auto(), GridTrack::auto()],
                 ..default()
             },
             ScaledNode::new(|n, s| {
@@ -257,17 +290,19 @@ fn spawn_play_buttons(commands: &mut Commands, latest: Option<&SaveEntry>, conta
             ChildOf(container),
         ))
         .id();
-    let (big_action, big_label) = match latest {
+    let (big_action, big_label, big_font) = match latest {
         Some(latest) => (
             MenuButton::Continue(latest.name.clone()),
             t("mainMenu.continue"),
+            font::HEADING,
         ),
-        None => (MenuButton::NewGame, t("mainMenu.play")),
+        None => (MenuButton::NewGame, t("mainMenu.play"), font::SUPER_HEADING),
     };
     commands
         .spawn((
             big_action,
-            styled_button(ButtonStyle::Green, big_label, font::HEADING),
+            styled_button(ButtonStyle::Green, big_label, big_font),
+            BigLabel(big_font),
             ChildOf(buttons),
         ))
         .insert(ScaledNode::new(|n, s| {
@@ -278,7 +313,6 @@ fn spawn_play_buttons(commands: &mut Commands, latest: Option<&SaveEntry>, conta
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
                 ..default()
             },
             ScaledNode::new(|n, s| n.row_gap = s.px(5.0)),
@@ -310,6 +344,9 @@ fn spawn_play_buttons(commands: &mut Commands, latest: Option<&SaveEntry>, conta
             ))
             .insert(ScaledNode::new(|n, s| {
                 n.padding = UiRect::axes(s.px(6.0), s.px(3.0));
+                // Les boutons se partagent la hauteur du gros (`1fr 1fr 1fr`).
+                n.flex_grow = 1.0;
+                n.min_height = s.px(24.0);
                 n.border_radius = BorderRadius::all(s.px(0.8 * ui_kit::RADIUS));
             }));
     }
@@ -348,11 +385,7 @@ fn spawn_save_entries(
             },
             ScaledNode::new(|n, s| n.padding = UiRect::axes(s.px(20.0), s.px(0.0))),
             children![(
-                text(
-                    t("mainMenu.noActiveSavegames"),
-                    font::PLAIN,
-                    colors.text.with_alpha(0.5),
-                ),
+                text(t("mainMenu.noActiveSavegames"), font::PLAIN, colors.dim,),
                 TextLayout::justify(Justify::Center),
             )],
             ChildOf(mount),

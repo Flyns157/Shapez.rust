@@ -548,8 +548,8 @@ sont écrites en Rust dans `shapez_sim` (`building.rs`, `hub_goals.rs`, `upgrade
 
 Les benchmarks de la simulation sont dans `crates/shapez_sim/benches`, les scripts de
 l'[oracle JS](#oracle-js) dans `tools/js-oracle`, la
-[comparaison visuelle](tools/visual-diff/README.md) dans `tools/visual-diff`, le logo dans
-`branding/` et la page de la version web dans `web/`.
+[comparaison visuelle](tools/visual-diff/README.md) dans `tools/visual-diff`, les logos et
+la préparation du fond du menu dans `branding/` et la page de la version web dans `web/`.
 
 ### Modules de `shapez_game`
 

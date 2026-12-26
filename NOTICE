@@ -19,7 +19,10 @@ est téléchargé avec elles (LICENSE-NotoSans.txt, LICENSE-NotoSansCJK.txt).
 Le logo de Shapez.rust (branding/) est dérivé de l'icône du jeu d'origine
 (electron/favicon.png du dépôt d'origine, même licence) : son gris y est remplacé par
 l'orange « Rust Orange » (#D34516) de la charte de la Rust Foundation. Ce projet n'est ni
-affilié ni approuvé par la Rust Foundation.
+affilié ni approuvé par la Rust Foundation. Le nom du logo du menu est dessiné avec la police
+Quicksand (Copyright 2011 The Quicksand Project Authors, SIL Open Font License 1.1).
+Le fond du menu (crates/shapez_game/media/menu-background.jpg) est tiré de
+res/bg_render.webm du dépôt d'origine, même licence.
 
 « shapez » et son logo sont des marques de tobspr Games. Ce projet n'est ni affilié ni
 approuvé par tobspr Games.

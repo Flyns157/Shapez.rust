@@ -19,7 +19,7 @@ shapez_save = { path = "crates/shapez_save" }
 shapez_assets = { path = "crates/shapez_assets" }
 slotmap = { version = "1.0", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
-bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "audio", "png", "wav", "mp3"] }
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "audio", "png", "jpeg", "wav", "mp3"] }
 serde_json = "1"
 directories = "6"
 # `SystemTime::now()` de std panique dans le navigateur ; identique à std ailleurs.
