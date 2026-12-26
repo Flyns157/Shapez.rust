@@ -63,3 +63,36 @@ chaque commit, `cargo xtask lint` avant chaque push. Pour passer outre une fois 
   import-assets"]` et échoue si ces fichiers manquent, plutôt que de passer sans rien
   vérifier. La CI les lance après import : `cargo test --workspace --lib --bins --tests
   -- --ignored`.
+
+## Historique des versions
+
+`CHANGELOG.md` est la seule source de l'historique. Il est intégré au jeu à la
+compilation et affiché dans l'écran « Historique » : aucun code n'est à modifier.
+
+- Une pull request qui change le comportement du jeu ajoute une ligne sous
+  `## Non publié`, **en français puis en anglais** :
+
+  ```markdown
+  ## Non publié
+
+  ### Corrections
+
+  - Correction visible par le joueur (#123).
+
+  <details>
+  <summary>English</summary>
+
+  ### Fixed
+
+  - Fix the player can see (#123).
+
+  </details>
+  ```
+
+- À la sortie d'une version, ces lignes passent sous `## 0.7.0 – 2027-01-31` (numéro
+  SemVer de `Cargo.toml`, tiret demi-cadratin, date de publication).
+- Le jeu n'affiche ni les numéros de pull request entre parenthèses ni une section
+  « Non publié » vide.
+
+Des tests vérifient que la version du jeu est la première de la liste et que les deux
+langues ont les mêmes groupes et autant de changements.
