@@ -481,10 +481,14 @@ cargo run --release -p shapez_save --example convert -- --bin partie.shapezsave 
 ## Paramètres
 
 Le bouton « Paramètres » du menu principal règle la langue, le volume des effets, celui
-de la musique, le plein écran, le thème (sombre ou clair) et l'aide daltonien. Tout
-s'applique tout de suite, sauf la langue, qui s'applique au prochain lancement. Les
-effets sonores viennent de `cargo xtask import-assets` ; la musique n'est jouée que si
-elle a été importée avec `--music`.
+de la musique, le plein écran, le thème (sombre, clair ou celui du système) et l'aide
+daltonien. Tout s'applique tout de suite, sauf la langue, qui s'applique au prochain
+lancement. Les effets sonores viennent de `cargo xtask import-assets` ; la musique n'est
+jouée que si elle a été importée avec `--music`.
+
+Avec « Thème du système », le jeu passe en clair ou en sombre avec le système, même en
+cours de partie. Sous Linux, il lit la préférence du bureau par le portail XDG, avec
+`dbus-send` ; si le système n'indique rien, le dernier thème utilisé reste en place.
 
 Le thème change les couleurs de la carte en partie (fond, grille, gisements) et du texte
 posé dessus ; les menus restent sombres. L'aide daltonien affiche le nom de la couleur

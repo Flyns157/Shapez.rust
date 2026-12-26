@@ -33,7 +33,11 @@ pub struct Settings {
     /// Volume de la musique, de 0 à 1.
     pub music_volume: f32,
     pub fullscreen: bool,
+    /// Thème affiché. Avec `follow_system_theme`, `system_theme.rs` y écrit celui du
+    /// système.
     pub theme: ThemeId,
+    /// Choix « Thème du système » ; absent du jeu d'origine.
+    pub follow_system_theme: bool,
     /// `enableColorBlindHelper`.
     pub color_blind: bool,
     /// `keybindingOverrides` : identifiant JS de l'action → touche (`KeyW`…). Seules
@@ -93,6 +97,7 @@ impl Default for Settings {
             music_volume: 1.0,
             fullscreen: false,
             theme: ThemeId::Light,
+            follow_system_theme: false,
             color_blind: false,
             keybindings: BTreeMap::new(),
             ui_scale: UiScale::Regular,
@@ -457,6 +462,7 @@ mod tests {
             music_volume: 0.0,
             fullscreen: true,
             theme: ThemeId::Light,
+            follow_system_theme: true,
             color_blind: true,
             keybindings: BTreeMap::from([("pipette".into(), "KeyH".into())]),
             ui_scale: UiScale::Huge,
@@ -479,6 +485,7 @@ mod tests {
         assert_eq!(partial.language, None);
         assert_eq!(partial.autosave_interval, AutosaveInterval::TwoMinutes);
         assert!(partial.vignette);
+        assert!(!partial.follow_system_theme);
         assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
 
         std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();

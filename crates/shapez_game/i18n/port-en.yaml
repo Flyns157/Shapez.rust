@@ -59,6 +59,7 @@ port:
         empty: "Nothing yet: rates cover the last 10 seconds."
     settings:
         systemLanguage: System language
+        systemTheme: System theme
         "on": "On"
         "off": "Off"
         hertz: "<amount> Hz"
