@@ -22,8 +22,8 @@ use crate::{
     persistence::{
         config_files::ConfigKind,
         settings::{
-            AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
-            ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
+            AutosaveInterval, EnumChoice, LaunchLanguage, MAX_REWIND_TICKS, MovementSpeed,
+            RefreshRate, ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
         },
     },
     screens::config_transfer::spawn_transfer_buttons,
@@ -46,7 +46,7 @@ impl Plugin for SettingsUiPlugin {
             .add_systems(Update, sync_screen)
             .add_systems(
                 Update,
-                (back_on_escape, rebuild, update_percentages, update_toggles)
+                (back_on_escape, rebuild, update_slider_texts, update_toggles)
                     .chain()
                     .after(sync_screen)
                     .run_if(Screen::Settings.shown()),
@@ -221,8 +221,9 @@ impl ChoiceField for ThemeField {
     }
 }
 
-/// Contrôle d'une ligne : interrupteur (`BoolSetting`), curseur (`RangeSetting`) ou
-/// liste de choix (`EnumSetting`).
+/// Contrôle d'une ligne : interrupteur (`BoolSetting`), curseur en pourcentage
+/// (`RangeSetting`), curseur de nombres entiers (propre au portage) ou liste de choix
+/// (`EnumSetting`).
 #[derive(Clone, Copy)]
 enum Kind {
     Toggle {
@@ -233,7 +234,28 @@ enum Kind {
         get: fn(&Settings) -> f32,
         field: fn(&mut Settings) -> &mut f32,
     },
+    Count {
+        min: u32,
+        max: u32,
+        /// Clé de traduction de la valeur affichée, avec `<amount>`.
+        unit: &'static str,
+        get: fn(&Settings) -> u32,
+        field: fn(&mut Settings) -> &mut u32,
+    },
     Choice(&'static dyn ChoiceField),
+}
+
+impl Kind {
+    /// Texte affiché à gauche d'un curseur ; `None` pour les autres contrôles.
+    fn slider_label(self, settings: &Settings) -> Option<String> {
+        match self {
+            Self::Range { get, .. } => Some(percent_label(get(settings))),
+            Self::Count { unit, get, .. } => {
+                Some(tf(unit, &[("amount", &get(settings).to_string())]))
+            }
+            Self::Toggle { .. } | Self::Choice(_) => None,
+        }
+    }
 }
 
 /// Un réglage de l'écran : identifiant du JS (clés `settings.labels.<id>`), catégorie et
@@ -387,6 +409,17 @@ static SETTINGS: &[Def] = {
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
         // Réglages du portage, après ceux du jeu d'origine.
         def("tickRewind", Performance, toggle!(tick_rewind)),
+        def(
+            "tickRewindLimit",
+            Performance,
+            Kind::Count {
+                min: 1,
+                max: MAX_REWIND_TICKS,
+                unit: "port.settings.ticks",
+                get: |s| s.tick_rewind_limit,
+                field: |s| &mut s.tick_rewind_limit,
+            },
+        ),
         def("vsync", Performance, choice!(Vsync, vsync)),
     ]
 };
@@ -402,6 +435,7 @@ const PORT_SETTINGS: &[&str] = &[
     "autoTunnels",
     "wiresLayerPickAndDelete",
     "tickRewind",
+    "tickRewindLimit",
     "vsync",
 ];
 
@@ -479,9 +513,9 @@ enum Action {
 #[derive(Component, Debug, Clone, Copy)]
 struct Widget(usize);
 
-/// Pourcentage affiché à gauche du curseur `SETTINGS[i]`.
+/// Valeur affichée à gauche du curseur `SETTINGS[i]`.
 #[derive(Component, Debug, Clone, Copy)]
-struct PercentText(usize);
+struct SliderText(usize);
 
 /// Crée ou retire l'écran selon l'état et l'overlay.
 fn sync_screen(
@@ -736,15 +770,27 @@ fn spawn_row(
                 ChildOf(control),
             ));
         }
-        Kind::Range { get, .. } => {
-            let value = get(settings);
+        Kind::Range { .. } | Kind::Count { .. } => {
             commands.spawn((
-                PercentText(index),
-                ui_kit::text(percent_label(value), font::PLAIN, palette.text),
+                SliderText(index),
+                ui_kit::text(
+                    def.kind.slider_label(settings).unwrap_or_default(),
+                    font::PLAIN,
+                    palette.text,
+                ),
                 ScaledNode::new(|n, s| n.margin = UiRect::right(s.px(2.0))),
                 ChildOf(control),
             ));
-            commands.spawn((Widget(index), ui_kit::slider(value), ChildOf(control)));
+            let mut slider = commands.spawn((Widget(index), ChildOf(control)));
+            match def.kind {
+                Kind::Range { get, .. } => {
+                    slider.insert(ui_kit::slider(get(settings)));
+                }
+                Kind::Count { min, max, get, .. } => {
+                    slider.insert(ui_kit::count_slider(get(settings), min, max));
+                }
+                Kind::Toggle { .. } | Kind::Choice(_) => {}
+            }
         }
         Kind::Choice(field) => {
             let labels = field.labels();
@@ -764,16 +810,15 @@ fn spawn_row(
 // ---------------------------------------------------------------------------
 // Réactions
 
-fn update_percentages(settings: Res<Settings>, mut texts: Query<(&PercentText, &mut Text)>) {
+fn update_slider_texts(settings: Res<Settings>, mut texts: Query<(&SliderText, &mut Text)>) {
     if !settings.is_changed() {
         return;
     }
-    for (&PercentText(index), mut text) in &mut texts {
-        if let Kind::Range { get, .. } = SETTINGS[index].kind {
-            let label = percent_label(get(&settings));
-            if text.0 != label {
-                text.0 = label;
-            }
+    for (&SliderText(index), mut text) in &mut texts {
+        if let Some(label) = SETTINGS[index].kind.slider_label(&settings)
+            && text.0 != label
+        {
+            text.0 = label;
         }
     }
 }
@@ -822,12 +867,27 @@ fn on_slide(
     let (Ok(&Widget(index)), Some(mut settings)) = (widgets.get(change.source), settings) else {
         return;
     };
-    if let Kind::Range { field, .. } = SETTINGS[index].kind {
-        let value = change.value.clamp(0.0, 1.0);
-        let slot = field(&mut settings);
-        if *slot != value {
-            *slot = value;
+    // `settings` n'est modifié que si la valeur change, pour ne pas l'enregistrer sans fin.
+    match SETTINGS[index].kind {
+        Kind::Range { get, field } => {
+            let value = change.value.clamp(0.0, 1.0);
+            if get(&settings) != value {
+                *field(&mut settings) = value;
+            }
         }
+        Kind::Count {
+            min,
+            max,
+            get,
+            field,
+            ..
+        } => {
+            let value = (change.value.round() as u32).clamp(min, max);
+            if get(&settings) != value {
+                *field(&mut settings) = value;
+            }
+        }
+        Kind::Toggle { .. } | Kind::Choice(_) => {}
     }
 }
 
@@ -964,6 +1024,7 @@ mod tests {
                 "lowQualityTextures",
                 "simplifiedBelts",
                 "tickRewind",
+                "tickRewindLimit",
                 "vsync"
             ]
         );
@@ -992,6 +1053,18 @@ mod tests {
                 Kind::Range { get, field } => {
                     *field(&mut settings) = 0.25;
                     assert_eq!(get(&settings), 0.25, "{}", def.id);
+                }
+                Kind::Count {
+                    min,
+                    max,
+                    get,
+                    field,
+                    ..
+                } => {
+                    assert!((min..=max).contains(&get(&settings)), "{}", def.id);
+                    *field(&mut settings) = min;
+                    assert_eq!(get(&settings), min, "{}", def.id);
+                    assert_ne!(settings, Settings::default(), "{}", def.id);
                 }
                 Kind::Choice(choice) => {
                     let labels = choice.labels();
@@ -1031,6 +1104,30 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(MAP_VIEW_ZOOMS[MapViewZoomField.index(&odd)], 0.4);
+    }
+
+    /// Le curseur des ticks arrondit à l'entier et reste entre ses bornes.
+    #[test]
+    fn the_rewind_slider_stores_whole_ticks() {
+        crate::i18n::tests::use_test_translations();
+        let index = SETTINGS
+            .iter()
+            .position(|d| d.id == "tickRewindLimit")
+            .unwrap();
+        let mut app = App::new();
+        app.init_resource::<Settings>().add_observer(on_slide);
+        let source = app.world_mut().spawn(Widget(index)).id();
+        for (slid, expected) in [(12.4, 12), (0.0, 1), (99.0, 60)] {
+            app.world_mut().trigger(ValueChange {
+                source,
+                value: slid,
+                is_final: true,
+            });
+            let settings = app.world().resource::<Settings>();
+            assert_eq!(settings.tick_rewind_limit, expected);
+            let label = SETTINGS[index].kind.slider_label(settings).unwrap();
+            assert!(label.starts_with(&expected.to_string()), "{label}");
+        }
     }
 
     #[test]

@@ -14,6 +14,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   cache tout (#162).
 - La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
   confirmation comme dans le jeu d'origine (#160).
+- Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
+  de 1 à 60. Moins de ticks prennent moins de mémoire dans une grande usine (#164).
 
 ### Corrections
 
@@ -29,6 +31,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   one the tick computation time graph, and a fourth one hides everything (#162).
 - The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
   confirmation like the original game (#160).
+- Creative: a slider in the performance settings sets how many ticks you can step back, from
+  1 to 60. Fewer ticks use less memory in a large factory (#164).
 
 ### Fixed
 

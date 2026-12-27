@@ -74,6 +74,7 @@ port:
         "on": "On"
         "off": "Off"
         hertz: "<amount> Hz"
+        ticks: "<amount> ticks"
         labels:
             mapViewZoom:
                 title: Map view threshold
@@ -104,7 +105,10 @@ port:
                 description: "On the wires layer, the pipette and deletion also reach belt readers, switches, filters and displays. A wire on the same tile goes first. These buildings also stay in hand when you switch layers. Taken from the 'Pipette and Delete on Wires Layer' mod."
             tickRewind:
                 title: Rewind in creative mode
-                description: "Keeps the last 60 ticks of a creative game so that you can step back in time. Turn it off if a large factory stutters: stepping forward still works."
+                description: "Keeps the last ticks of a creative game so that you can step back in time. Turn it off if a large factory stutters: stepping forward still works."
+            tickRewindLimit:
+                title: Ticks to keep
+                description: "How many ticks you can step back in creative mode, from 1 to 60 (one second of game time). A low value saves a lot of memory when you build in a large factory while it is running. Stutters only go away by turning the rewind off."
             vsync:
                 title: Vertical sync
                 description: "Enabled: one frame per screen refresh, without tearing. With a FreeSync or G-Sync screen, the screen follows the game as long as it stays below its maximum refresh rate. Adaptive: never more frames than the screen's refresh rate, but a late frame is shown at once instead of waiting for the next refresh. Disabled: frames are shown as soon as they are ready, for the lowest latency, at the cost of some tearing on a fixed-rate screen."

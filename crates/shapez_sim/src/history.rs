@@ -10,25 +10,59 @@ use std::collections::VecDeque;
 
 use crate::SimWorld;
 
-/// Nombre de ticks que l'on peut remonter.
+/// Nombre de ticks que l'on peut remonter, au plus et par défaut
+/// ([`TickHistory::set_limit`]).
 pub const MAX_REWIND: u64 = 60;
 /// Écart maximal entre deux images clés, donc nombre maximal de ticks à rejouer.
 const KEYFRAME_INTERVAL: u64 = 30;
 
 /// Derniers instants de la partie.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct TickHistory {
     /// Images clés, de la plus ancienne à la plus récente.
     keyframes: VecDeque<SimWorld>,
-    /// Tick le plus avancé atteint : la limite de [`MAX_REWIND`] se compte depuis lui, et
+    /// Tick le plus avancé atteint : la limite se compte depuis lui, et
     /// pas depuis le tick où l'on est déjà revenu.
     head: u64,
+    /// Nombre de ticks que l'on peut remonter, de 1 à [`MAX_REWIND`].
+    limit: u64,
+}
+
+impl Default for TickHistory {
+    fn default() -> Self {
+        Self {
+            keyframes: VecDeque::new(),
+            head: 0,
+            limit: MAX_REWIND,
+        }
+    }
 }
 
 impl TickHistory {
-    /// Oublie tout (nouvelle partie, historique désactivé).
+    /// Oublie tout (nouvelle partie, historique désactivé), sauf la limite.
     pub fn clear(&mut self) {
-        *self = Self::default();
+        self.keyframes.clear();
+        self.head = 0;
+    }
+
+    /// Règle le nombre de ticks que l'on peut remonter, ramené entre 1 et [`MAX_REWIND`],
+    /// et libère aussitôt les images clés devenues inutiles. L'augmenter ne rend pas les
+    /// ticks déjà oubliés.
+    pub fn set_limit(&mut self, limit: u64) {
+        self.limit = limit.clamp(1, MAX_REWIND);
+        self.forget_before(self.head.saturating_sub(self.limit));
+    }
+
+    /// Retire les images clés qui ne servent plus à revenir au tick `oldest` ou après : la
+    /// plus ancienne utile est la dernière qui ne le dépasse pas.
+    fn forget_before(&mut self, oldest: u64) {
+        while self
+            .keyframes
+            .get(1)
+            .is_some_and(|k| k.tick_count() <= oldest)
+        {
+            self.keyframes.pop_front();
+        }
     }
 
     /// Fait avancer le monde de `n` ticks en gardant de quoi revenir en arrière.
@@ -36,8 +70,9 @@ impl TickHistory {
         for _ in 0..n {
             self.record(world);
             world.tick();
+            self.head = self.head.max(world.tick_count());
+            self.forget_before(self.head.saturating_sub(self.limit));
         }
-        self.head = self.head.max(world.tick_count());
     }
 
     /// Prend une image clé avant un tick, s'il le faut.
@@ -58,15 +93,6 @@ impl TickHistory {
             self.keyframes.pop_back();
         }
         self.keyframes.push_back(world.keyframe());
-        // La plus ancienne image utile est la dernière qui précède la limite.
-        let limit = self.head.max(tick).saturating_sub(MAX_REWIND);
-        while self
-            .keyframes
-            .get(1)
-            .is_some_and(|k| k.tick_count() <= limit)
-        {
-            self.keyframes.pop_front();
-        }
     }
 
     /// Nombre de ticks que l'on peut remonter depuis l'état actuel de `world`.
@@ -74,7 +100,7 @@ impl TickHistory {
         let Some(first) = self.keyframes.front() else {
             return 0;
         };
-        let oldest = first.tick_count().max(self.head.saturating_sub(MAX_REWIND));
+        let oldest = first.tick_count().max(self.head.saturating_sub(self.limit));
         world.tick_count().saturating_sub(oldest)
     }
 
@@ -198,6 +224,56 @@ mod tests {
             e,
             SimEvent::BuildingPlaced { building, .. } if building.origin == trash
         )));
+    }
+
+    /// Une limite plus basse arrête le retour plus tôt et garde moins d'images clés.
+    #[test]
+    fn the_limit_bounds_the_rewind_and_the_copies() {
+        for limit in [1, 7, 30, 59] {
+            let mut world = factory();
+            let mut history = TickHistory::default();
+            history.set_limit(limit);
+            let mut states = Vec::new();
+            for i in 0..100 {
+                // Une action par tick : le pire cas, une image clé par tick.
+                world
+                    .apply(place(BuildingKind::Belt, i, 40, Rotation::R0))
+                    .unwrap();
+                states.push(state(&world));
+                history.advance(&mut world, 1);
+            }
+            assert_eq!(history.keyframes.len() as u64, limit);
+            assert_eq!(history.available(&world), limit);
+            assert_eq!(history.rewind(&mut world, 60), limit);
+            assert_eq!(state(&world), states[100 - limit as usize]);
+            assert_eq!(history.rewind(&mut world, 1), 0);
+        }
+    }
+
+    #[test]
+    fn lowering_the_limit_frees_copies_at_once() {
+        let mut world = factory();
+        let mut history = TickHistory::default();
+        for i in 0..100 {
+            world
+                .apply(place(BuildingKind::Belt, i, 40, Rotation::R0))
+                .unwrap();
+            history.advance(&mut world, 1);
+        }
+        assert_eq!(history.keyframes.len(), 60);
+        history.set_limit(10);
+        assert_eq!(history.keyframes.len(), 10);
+        assert_eq!(history.available(&world), 10);
+        // Les ticks oubliés ne reviennent pas ; les suivants comptent.
+        history.set_limit(1000);
+        assert_eq!(history.available(&world), 10);
+        history.advance(&mut world, 5);
+        assert_eq!(history.available(&world), 15);
+        history.set_limit(0);
+        assert_eq!(history.available(&world), 1);
+        history.clear();
+        history.advance(&mut world, 5);
+        assert_eq!(history.available(&world), 1, "la limite reste");
     }
 
     #[test]

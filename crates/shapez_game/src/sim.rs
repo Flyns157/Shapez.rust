@@ -383,6 +383,13 @@ pub fn keeps_history(sim: &SimWorld, settings: Option<&Settings>) -> bool {
     sim.mode().is_creative() && settings.is_none_or(|s| s.tick_rewind)
 }
 
+/// Donne à l'historique la limite choisie dans les paramètres (`tickRewindLimit`).
+fn apply_rewind_limit(rewind: &mut Rewind, settings: Option<&Settings>) {
+    if let Some(settings) = settings {
+        rewind.set_limit(u64::from(settings.tick_rewind_limit));
+    }
+}
+
 /// Pas à pas du mode créatif ([`StepTicks`]) : la partie passe en pause, puis avance ou
 /// recule du nombre de ticks demandé.
 fn step_by_hand(
@@ -400,6 +407,7 @@ fn step_by_hand(
         speed.paused = true;
         *budget = TickBudget::default();
         let history = keeps_history(&sim, settings.as_deref());
+        apply_rewind_limit(&mut rewind, settings.as_deref());
         let count = ticks.unsigned_abs();
         match (ticks < 0, history) {
             (true, true) => {
@@ -435,6 +443,8 @@ fn step_sim(
     if !steps.try_step(rate) {
         return;
     }
+    // Même en pause, pour libérer la mémoire dès que la limite baisse.
+    apply_rewind_limit(&mut rewind, settings.as_deref());
     let ticks = budget.step(rate, speed.current());
     if ticks > 0 {
         let start = web_time::Instant::now();
@@ -617,6 +627,20 @@ mod tests {
 
         app.insert_resource(Sim(SimWorld::new_game(1)));
         assert_eq!(step(&mut app, 10), 0, "refusé en survie");
+    }
+
+    #[test]
+    fn rewinding_stops_at_the_chosen_limit() {
+        let mut app = creative_app(Settings {
+            tick_rewind_limit: 5,
+            ..Settings::default()
+        });
+        assert_eq!(step(&mut app, 20), 20);
+        assert_eq!(step(&mut app, -10), 15);
+        assert_eq!(step(&mut app, -1), 15, "limite atteinte");
+        app.world_mut().resource_mut::<Settings>().tick_rewind_limit = 8;
+        assert_eq!(step(&mut app, 10), 25);
+        assert_eq!(step(&mut app, -10), 17);
     }
 
     /// Les ticks joués sans historique le rendent périmé : on ne revient pas au-delà.
