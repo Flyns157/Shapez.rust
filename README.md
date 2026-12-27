@@ -259,8 +259,8 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
   - Un clic sur un stockage propose de le vider ou de le remplir, comme le mod
     [« Fill Storages »](https://mod.io/g/shapez/m/fill-storages). S'il est vide, le jeu
     demande avec quoi le remplir.
-  - La barre du temps règle la vitesse (x0,1 à x4), met en pause et avance ou recule de 1
-    ou 10 ticks, jusqu'à 60 ticks en arrière, dans l'esprit du mod
+  - La vitesse va de x0,1 à x4, au clavier. La barre du temps met en pause et avance ou
+    recule de 1 ou 10 ticks, jusqu'à 60 ticks en arrière, dans l'esprit du mod
     [« Pause »](https://mod.io/g/shapez/m/pause). Reculer annule aussi les actions faites
     pendant ces ticks.
 

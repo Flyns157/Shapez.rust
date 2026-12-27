@@ -1,7 +1,7 @@
 //! Outils du mode créatif, absents du jeu d'origine et masqués en survie :
 //!
-//! - la barre du temps, en haut au centre : pas à pas en avant et en arrière, pause,
-//!   vitesses (repris de l'idée du mod « Pause ») ;
+//! - la barre du temps, en haut au centre : pas à pas en avant et en arrière et pause
+//!   (repris de l'idée du mod « Pause ») ;
 //! - les boutons - et + dessinés sur le hub à la place de la récompense, qui changent le
 //!   niveau de la partie ;
 //! - les boutons « Remplir » et « Vider » du stockage sur lequel on a cliqué (idée du mod
@@ -56,8 +56,6 @@ enum Tool {
     /// Avance ou recule de quelques ticks.
     Step(i32),
     Pause,
-    /// Vitesse, en dixièmes.
-    Speed(u32),
     /// Ajoute (ou retire) des niveaux.
     Level(i32),
     FillStorage,
@@ -226,15 +224,6 @@ fn bar_button(tool: Tool) -> impl Bundle {
 }
 
 fn spawn_time_bar(commands: &mut Commands, assets: &AssetServer) {
-    let row = |gap: f32| {
-        (
-            Node {
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            ScaledNode::new(move |n, s| n.column_gap = s.px(gap)),
-        )
-    };
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
@@ -252,61 +241,49 @@ fn spawn_time_bar(commands: &mut Commands, assets: &AssetServer) {
             root.spawn((
                 TimeBar,
                 Node {
-                    flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     ..default()
                 },
                 ScaledNode::new(|n, s| {
                     n.padding = UiRect::all(s.px(5.0));
-                    n.row_gap = s.px(3.0);
+                    n.column_gap = s.px(3.0);
                     n.border_radius = BorderRadius::all(s.px(RADIUS));
                 }),
                 BackgroundColor(colors::INGAME_HUD_BG),
             ))
             .with_children(|bar| {
-                bar.spawn(row(10.0)).with_children(|line| {
-                    line.spawn(row(3.0)).with_children(|steps| {
-                        for ticks in [-LONG_STEP, -1] {
-                            spawn_step(steps, ticks);
-                        }
-                        steps.spawn(bar_button(Tool::Pause)).with_children(|icon| {
-                            for _ in 0..2 {
-                                icon.spawn((
-                                    PauseIcon {
-                                        shown_when_paused: false,
-                                    },
-                                    Node::default(),
-                                    ScaledNode::new(|n, s| {
-                                        n.width = s.px(3.0);
-                                        n.height = s.px(10.0);
-                                    }),
-                                    BackgroundColor(Color::WHITE),
-                                ));
-                            }
-                            icon.spawn((
-                                PauseIcon {
-                                    shown_when_paused: true,
-                                },
-                                ImageNode::new(assets.load("ui/icons/play.png")),
-                                Node::default(),
-                                ScaledNode::new(|n, s| {
-                                    n.width = s.px(10.0);
-                                    n.height = s.px(10.0);
-                                }),
-                            ));
-                        });
-                        for ticks in [1, LONG_STEP] {
-                            spawn_step(steps, ticks);
-                        }
-                    });
-                    line.spawn(row(3.0)).with_children(|speeds| {
-                        for tenths in GameSpeed::CHOICES {
-                            speeds
-                                .spawn(bar_button(Tool::Speed(tenths)))
-                                .with_child(text(speed_text(tenths), font::PLAIN, Color::WHITE));
-                        }
-                    });
+                for ticks in [-LONG_STEP, -1] {
+                    spawn_step(bar, ticks);
+                }
+                bar.spawn(bar_button(Tool::Pause)).with_children(|icon| {
+                    for _ in 0..2 {
+                        icon.spawn((
+                            PauseIcon {
+                                shown_when_paused: false,
+                            },
+                            Node::default(),
+                            ScaledNode::new(|n, s| {
+                                n.width = s.px(3.0);
+                                n.height = s.px(10.0);
+                            }),
+                            BackgroundColor(Color::WHITE),
+                        ));
+                    }
+                    icon.spawn((
+                        PauseIcon {
+                            shown_when_paused: true,
+                        },
+                        ImageNode::new(assets.load("ui/icons/play.png")),
+                        Node::default(),
+                        ScaledNode::new(|n, s| {
+                            n.width = s.px(10.0);
+                            n.height = s.px(10.0);
+                        }),
+                    ));
                 });
+                for ticks in [1, LONG_STEP] {
+                    spawn_step(bar, ticks);
+                }
             });
         });
 }
@@ -320,7 +297,7 @@ fn spawn_step(parent: &mut ChildSpawnerCommands, ticks: i32) {
     ));
 }
 
-/// Vitesse choisie, icône de pause, et boutons de recul grisés quand il n'y a plus rien à
+/// Icône de pause, et boutons de recul grisés quand il n'y a plus rien à
 /// remonter.
 fn update_time_bar(
     mut commands: Commands,
@@ -347,8 +324,6 @@ fn update_time_bar(
             Tool::Step(ticks) => (colors::THEME, ticks > 0 || past > 0),
             Tool::Pause if speed.paused => (colors::BLUE, true),
             Tool::Pause => (colors::THEME, true),
-            Tool::Speed(tenths) if tenths == speed.tenths => (colors::BLUE, true),
-            Tool::Speed(_) => (colors::THEME, true),
             Tool::Level(_) | Tool::FillStorage | Tool::ClearStorage => continue,
         };
         let alpha = match (enabled, hovered.get()) {
@@ -481,7 +456,6 @@ fn on_activate(
             steps.write(StepTicks(ticks));
         }
         Tool::Pause => speed.paused = !speed.paused,
-        Tool::Speed(tenths) => speed.set(tenths),
         Tool::Level(step) => {
             let level = sim.hub.level.saturating_add_signed(step).max(1);
             let _ = sim.apply(SimCommand::SetLevel(level));

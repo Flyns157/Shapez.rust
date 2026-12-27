@@ -18,9 +18,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   un ou tous à la fois (#125).
 - Créatif : pas de tutoriel ni d'astuces de début de partie (#125).
 - Créatif : producteur de formes, et boutons pour remplir ou vider un stockage (#125).
-- Créatif : barre du temps avec les vitesses x0,1 et x0,5 en plus, avance tick par tick et
-  retour jusqu'à 60 ticks en arrière, désactivable dans les paramètres ; chaque action a sa
-  touche, réglable (#125).
+- Créatif : vitesses x0,1 et x0,5 en plus, avance tick par tick et retour jusqu'à 60 ticks
+  en arrière, désactivable dans les paramètres ; chaque action a sa touche, réglable (#125).
 - Informations de débogage (F4) : nombre de ticks écoulés (#125).
 - Option « Chiffres du niveau des améliorations » : romains (I, II, III) ou arabes (1, 2, 3)
   (#129).
@@ -48,9 +47,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   once (#125).
 - Creative: no tutorial and no early game hints (#125).
 - Creative: item producer, and buttons to fill or empty a storage (#125).
-- Creative: time bar with extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up
-  to 60 ticks, which can be turned off in the settings; each action has its own rebindable
-  key (#125).
+- Creative: extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up to 60 ticks,
+  which can be turned off in the settings; each action has its own rebindable key (#125).
 - Debug information (F4): number of elapsed ticks (#125).
 - "Upgrade tier numerals" option: Roman (I, II, III) or Arabic (1, 2, 3) (#129).
 
