@@ -841,7 +841,8 @@ mod tests {
                 "centerMap",
                 "mapZoomIn",
                 "mapZoomOut",
-                "createMarker"
+                "createMarker",
+                "returnFromMarker"
             ]
         );
         assert_eq!(
