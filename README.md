@@ -25,6 +25,7 @@ complet du projet est dans [`docs/plan-rust-bevy.md`](docs/plan-rust-bevy.md).
   - [5. Lancer le jeu](#5-lancer-le-jeu)
     - [Modes de jeu](#modes-de-jeu)
     - [Raccourcis de construction](#raccourcis-de-construction)
+    - [Visualiseur de formes](#visualiseur-de-formes)
   - [6. Lancer les tests](#6-lancer-les-tests)
 - [Distribuer le jeu](#distribuer-le-jeu)
   - [Version web](#version-web)
@@ -306,6 +307,14 @@ rotation, variante, améliorations, statistiques, couche, repère, export, compt
 d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
+#### Visualiseur de formes
+
+La page « Formes » du menu principal affiche une forme à partir de son code court (par
+exemple `CuCuCuCu`), comme [viewer.shapez.io](https://viewer.shapez.io). On peut exporter
+l'image en PNG, copier un lien de partage vers ce site, partir d'un exemple ou tirer une
+forme au hasard. L'onglet « Formes découvertes » montre les formes de toutes vos parties ;
+un clic en affiche une dans le visualiseur.
+
 ### 6. Lancer les tests
 
 ```sh
@@ -525,10 +534,10 @@ Avec « Thème du système », le jeu passe en clair ou en sombre avec le systè
 cours de partie. Sous Linux, il lit la préférence du bureau par le portail XDG, avec
 `dbus-send` ; si le système n'indique rien, le dernier thème utilisé reste en place.
 
-Le thème change les couleurs de la carte en partie (fond, grille, gisements) et du texte
-posé dessus ; les menus restent sombres. L'aide daltonien affiche le nom de la couleur
-sous le curseur (item d'un convoyeur, item en sortie d'un bâtiment, ou gisement) et
-entoure la tuile, comme dans le jeu d'origine.
+Le thème change les couleurs de la carte en partie (fond, grille, gisements), du texte posé
+dessus et des menus. L'aide daltonien affiche le nom de la couleur sous le curseur (item
+d'un convoyeur, item en sortie d'un bâtiment, ou gisement) et entoure la tuile, comme dans
+le jeu d'origine.
 
 « Afficheurs sur le calque de câblage » (catégorie « Interface utilisateur », désactivé
 par défaut) montre la valeur des afficheurs par-dessus le voile vert, les
@@ -576,6 +585,7 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | `crates/shapez_render_shapes` | Rastérisation des formes en RGBA (tiny-skia) | non |
 | `crates/shapez_sim` | Simulation déterministe à 60 ticks/s, en entiers ; génération de carte identique au JS | non |
 | `crates/shapez_save` | Sauvegardes : en-tête, état JSON compressé zstd, CRC32, migrations, dossier | non |
+| `crates/shapez_assets` | Assets importés, intégrés à l'exécutable à la compilation | non |
 | `crates/shapez_game` | Binaire Bevy : rendu, entrées, UI, autosave | oui |
 | `xtask` | Tâches de développement : `import-assets` (assets du jeu d'origine), `dist` (archive du jeu), `web` (version web), `lint` et `install-hooks` (vérifications, voir [`CONTRIBUTING.md`](CONTRIBUTING.md)) | non |
 
@@ -598,10 +608,10 @@ utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
 |---|---|
 | `render/` | Carte par chunk, bâtiments, items, textures des formes, dessins au-dessus et en dessous des bâtiments, silhouettes de la vue d'ensemble, vignette, export de la base en image |
 | `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, visualiseur de formes |
-| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), couche des câbles, compteur d'images |
+| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), mode créatif, tutoriel, couche des câbles, compteur d'images |
 | `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
 | `persistence/` | Sauvegardes (autosave, import et export) et paramètres |
-| racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit.rs`), lecture des assets au démarrage |
+| racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit/`), lecture des assets au démarrage |
 
 ### Nom du projet
 
