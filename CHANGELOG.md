@@ -18,6 +18,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Alt + clic sélectionne un convoyeur entier, ou un câble entier sur la couche des câbles,
   tunnels compris ; avec Maj, il s'ajoute à la sélection. La touche se change dans les
   contrôles (#146).
+- Import et export de la configuration dans un fichier : les paramètres généraux depuis les
+  options, les touches depuis les contrôles, chacun avec son propre fichier (#150).
 - Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
   utilisée ; elle se change dans les contrôles (#147).
 - Créatif : N inverse la couleur des câbles de la sélection ; la touche est réglable (#148).
@@ -35,6 +37,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   pause menu; click it to copy it (#142).
 - Alt + click selects a whole belt, or a whole wire on the wires layer, including tunnels; with
   Shift, it is added to the selection. The key can be changed in the keybindings (#146).
+- Import and export of the configuration as a file: general settings from the settings screen,
+  keybindings from the keybindings screen, each with its own file (#150).
 - Creative: Backspace brings the view back to where it was before the last marker used; the
   key can be changed in the controls (#147).
 - Creative: N inverts the color of the selected wires; the key can be changed (#148).

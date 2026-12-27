@@ -591,6 +591,18 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | macOS | `~/Library/Application Support/shapez-rs/settings.json` |
 | Windows | `%APPDATA%\shapez-rs\config\settings.json` |
 
+Pour garder, partager ou reprendre une configuration sur un autre ordinateur, les boutons
+**Importer** et **Exporter** sont en haut à droite de deux écrans, chacun avec son fichier :
+
+| Écran | Fichier proposé | Contenu |
+|---|---|---|
+| Paramètres | `shapez-rust-settings.json` | tous les paramètres, sauf les touches |
+| Contrôles | `shapez-rust-keybindings.json` | la touche de chaque action |
+
+Un import s'applique tout de suite et ne touche pas à ce que contient l'autre fichier. Une
+entrée absente garde sa valeur actuelle ; une entrée inconnue ou invalide est ignorée et
+signalée. `settings.json`, le fichier du jeu, n'est pas un fichier d'import.
+
 ## Organisation du code
 
 | Crate | Rôle | Dépend de Bevy |
@@ -624,7 +636,7 @@ utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
 | `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, visualiseur de formes |
 | `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), mode créatif, tutoriel, couche des câbles, compteur d'images |
 | `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
-| `persistence/` | Sauvegardes (autosave, import et export) et paramètres |
+| `persistence/` | Sauvegardes (autosave, import et export) et paramètres (import et export compris) |
 | racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit/`), lecture des assets au démarrage |
 
 ### Nom du projet
