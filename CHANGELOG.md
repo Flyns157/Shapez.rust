@@ -35,6 +35,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 ### Corrections
 
 - Menu des améliorations : les cartes gardent leurs marges après un achat (#125).
+- Le premier clic sur un bouton après la fermeture de la fenêtre qu'il avait ouverte n'est
+  plus perdu (#133).
 
 <details>
 <summary>English</summary>
@@ -65,6 +67,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 ### Fixed
 
 - Upgrades menu: cards keep their padding after a purchase (#125).
+- The first click on a button after closing the window it had opened is no longer lost
+  (#133).
 
 </details>
 

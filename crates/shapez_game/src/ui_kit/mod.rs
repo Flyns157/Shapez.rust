@@ -179,6 +179,7 @@ impl Plugin for UiKitPlugin {
                 .run_if(game_input_allowed),
         )
         .add_systems(Update, hover_fade);
+        buttons::build(app);
         controls::build(app);
         dark_invert::build(app);
         dialogs::build(app);
