@@ -21,6 +21,9 @@ use crate::{
     theme::ThemeId,
 };
 
+/// Plus grande valeur de [`Settings::tick_rewind_limit`], celle de l'historique.
+pub const MAX_REWIND_TICKS: u32 = shapez_sim::history::MAX_REWIND as u32;
+
 /// Paramètres enregistrés. Un champ absent du fichier prend sa valeur par défaut.
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -73,9 +76,11 @@ pub struct Settings {
     pub disable_tile_grid: bool,
     pub low_quality_textures: bool,
     pub simplified_belts: bool,
-    /// Garde les 60 derniers ticks d'une partie créative pour y revenir (réglage propre au
+    /// Garde les derniers ticks d'une partie créative pour y revenir (réglage propre au
     /// portage : il coûte de la mémoire et du temps de calcul dans une grande usine).
     pub tick_rewind: bool,
+    /// Nombre de ticks que `tick_rewind` permet de remonter, de 1 à [`MAX_REWIND_TICKS`].
+    pub tick_rewind_limit: u32,
     pub autosave_interval: AutosaveInterval,
     pub scroll_wheel_sensitivity: ScrollWheelSensitivity,
     pub movement_speed: MovementSpeed,
@@ -134,6 +139,7 @@ impl Default for Settings {
             low_quality_textures: false,
             simplified_belts: false,
             tick_rewind: true,
+            tick_rewind_limit: MAX_REWIND_TICKS,
             autosave_interval: AutosaveInterval::TwoMinutes,
             scroll_wheel_sensitivity: ScrollWheelSensitivity::Regular,
             movement_speed: MovementSpeed::Regular,
@@ -193,6 +199,7 @@ impl Settings {
     pub(super) fn clamped(mut self) -> Self {
         self.sound_volume = clamp_volume(self.sound_volume);
         self.music_volume = clamp_volume(self.music_volume);
+        self.tick_rewind_limit = self.tick_rewind_limit.clamp(1, MAX_REWIND_TICKS);
         self.map_resources_scale = if self.map_resources_scale.is_nan() {
             0.5
         } else {
@@ -537,6 +544,7 @@ mod tests {
             vignette: false,
             map_resources_scale: 0.8,
             map_view_zoom: 0.5,
+            tick_rewind_limit: 12,
             min_zoom: 0.05,
             ..Settings::default()
         };
@@ -554,6 +562,12 @@ mod tests {
         assert_eq!(partial.upgrade_tier_numerals, TierNumerals::Roman);
         assert!(!partial.upright_trash);
         assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
+        assert_eq!(partial.tick_rewind_limit, 60);
+
+        for (saved, loaded) in [(0, 1), (30, 30), (500, 60)] {
+            std::fs::write(&path, format!(r#"{{"tickRewindLimit": {saved}}}"#)).unwrap();
+            assert_eq!(Settings::load(&path).tick_rewind_limit, loaded);
+        }
         assert_eq!(partial.min_zoom, MIN_ZOOM);
 
         std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();

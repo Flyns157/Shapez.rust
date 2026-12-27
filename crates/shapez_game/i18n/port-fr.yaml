@@ -72,6 +72,7 @@ port:
         "on": Activé
         "off": Désactivé
         hertz: "<amount> Hz"
+        ticks: "<amount> ticks"
         labels:
             mapViewZoom:
                 title: Seuil de la vue carte
@@ -105,7 +106,10 @@ port:
                 description: "Sur le calque de câblage, la pipette et la suppression atteignent aussi les lecteurs de débit, interrupteurs, filtres et afficheurs. Un câble posé au même endroit passe d'abord. Ces bâtiments restent aussi en main quand vous changez de calque. Repris du mod « Pipette and Delete on Wires Layer »."
             tickRewind:
                 title: Retour en arrière en mode créatif
-                description: "Garde les 60 derniers ticks d’une partie créative pour pouvoir y revenir. À désactiver si une grande usine saccade : avancer tick par tick reste possible."
+                description: "Garde les derniers ticks d’une partie créative pour pouvoir y revenir. À désactiver si une grande usine saccade : avancer tick par tick reste possible."
+            tickRewindLimit:
+                title: Ticks à garder
+                description: "Nombre de ticks que l’on peut remonter en mode créatif, de 1 à 60 (une seconde de jeu). Une valeur basse économise beaucoup de mémoire quand vous construisez dans une grande usine pendant qu’elle tourne. Les saccades, elles, ne disparaissent qu’en désactivant le retour en arrière."
             vsync:
                 title: Synchronisation verticale
                 description: "Activée : une image par rafraîchissement de l’écran, sans déchirement. Avec un écran FreeSync ou G-Sync, l’écran suit le jeu tant qu’il reste sous sa fréquence maximale. Adaptative : jamais plus d’images que la fréquence de l’écran, mais une image en retard s’affiche aussitôt au lieu d’attendre le rafraîchissement suivant. Désactivée : les images s’affichent dès qu’elles sont prêtes, pour la latence la plus basse, au prix d’un peu de déchirement sur un écran à fréquence fixe."

@@ -5,8 +5,8 @@ use bevy::{
     prelude::*,
     ui::Checked,
     ui_widgets::{
-        Checkbox, Slider, SliderRange, SliderThumb, SliderValue, checkbox_self_update,
-        slider_self_update,
+        Checkbox, Slider, SliderPrecision, SliderRange, SliderStep, SliderThumb, SliderValue,
+        checkbox_self_update, slider_self_update,
     },
 };
 
@@ -110,16 +110,31 @@ fn sync_toggles(
 }
 
 /// Curseur des paramètres (`RangeSetting` : rail fin, pastille sombre, valeur en
-/// pourcentage à gauche, gérée par l'appelant). Envoie `ValueChange<f32>` (0 à 1).
+/// pourcentage à gauche, gérée par l'appelant).
 #[derive(Component, Debug)]
 pub struct RangeSlider;
 
+/// Curseur de 0 à 1. Envoie `ValueChange<f32>`.
 pub fn slider(value: f32) -> impl Bundle {
+    slider_between(value, 0.0, 1.0)
+}
+
+/// Curseur de nombres entiers, de `min` à `max`. Envoie `ValueChange<f32>`, arrondi à
+/// l'entier.
+pub fn count_slider(value: u32, min: u32, max: u32) -> impl Bundle {
+    (
+        slider_between(value as f32, min as f32, max as f32),
+        SliderPrecision(0),
+        SliderStep(1.0),
+    )
+}
+
+fn slider_between(value: f32, min: f32, max: f32) -> impl Bundle {
     (
         RangeSlider,
         Slider::default(),
-        SliderValue(value.clamp(0.0, 1.0)),
-        SliderRange::new(0.0, 1.0),
+        SliderValue(value.clamp(min, max)),
+        SliderRange::new(min, max),
         SelfUpdatingSlider,
         Hovered::default(),
         Node {

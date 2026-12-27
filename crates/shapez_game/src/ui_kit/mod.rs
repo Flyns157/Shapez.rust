@@ -37,7 +37,7 @@ use crate::{
 };
 
 pub use self::buttons::{ButtonStyle, icon_button, key_badge, styled_button};
-pub use self::controls::{slider, toggle};
+pub use self::controls::{count_slider, slider, toggle};
 pub use self::copy_text::{CopyText, copy_text};
 pub use self::dark_invert::{DarkThemeInvert, OledLighten};
 pub use self::dialogs::{

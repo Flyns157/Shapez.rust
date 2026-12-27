@@ -262,7 +262,8 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
     [« Fill Storages »](https://mod.io/g/shapez/m/fill-storages). S'il est vide, le jeu
     demande avec quoi le remplir.
   - La vitesse va de x0,1 à x4, au clavier. La barre du temps met en pause et avance ou
-    recule de 1 ou 10 ticks, jusqu'à 60 ticks en arrière, dans l'esprit du mod
+    recule de 1 ou 10 ticks, jusqu'à 60 ticks en arrière (réglable de 1 à 60 dans
+    les paramètres de performance), dans l'esprit du mod
     [« Pause »](https://mod.io/g/shapez/m/pause). Reculer annule aussi les actions faites
     pendant ces ticks.
   - Avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas, comme le
