@@ -126,6 +126,8 @@ port:
         fillStorage: Remplir
         clearStorage: Vider
         allUpgrades: Toutes les catégories
+        maxUpgrades: Tout au maximum
+        resetUpgrades: Tout réinitialiser
     keybindings:
         change: Changer
         reset: Réinitialiser

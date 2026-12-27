@@ -252,8 +252,9 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
 - **Créatif** : un bac à sable, sans tutoriel.
   - Tous les bâtiments, la couche des câbles et le copier-coller sont disponibles dès le
     début. Coller un plan est gratuit.
-  - Les boutons - et + du hub retirent ou ajoutent un niveau ; ceux du menu des
-    améliorations changent le palier d'une famille, ou de toutes à la fois.
+  - Les boutons - et + du hub retirent ou ajoutent un niveau. Dans le menu des
+    améliorations, --, -, + et ++ retirent ou ajoutent 10 ou 1 paliers à une famille, ou à
+    toutes à la fois ; deux autres boutons les mettent toutes au maximum ou à zéro.
   - Le **producteur de formes** sort sans fin l'item du signal reçu par son connecteur,
     comme le mod [« Item Producer »](https://mod.io/g/shapez/m/item-producer).
   - Un clic sur un stockage propose de le vider ou de le remplir, comme le mod

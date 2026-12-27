@@ -128,6 +128,8 @@ port:
         fillStorage: Fill
         clearStorage: Empty
         allUpgrades: All categories
+        maxUpgrades: Max out upgrades
+        resetUpgrades: Reset upgrades
     keybindings:
         change: Change
         reset: Reset

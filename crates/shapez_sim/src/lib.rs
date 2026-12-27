@@ -596,4 +596,20 @@ mod tests {
         world.advance(TICKS_PER_SECOND);
         assert_eq!(world.tick_count(), 60);
     }
+
+    /// Au dernier palier, une usine tourne encore (vitesses bien au-delà d'une tuile par
+    /// tick).
+    #[test]
+    fn factories_run_at_the_highest_upgrades() {
+        let mut world = SimWorld::with_options(GameOptions::creative(1));
+        stress::add_factory(&mut world, TilePos::new(20, 20), 200);
+        for kind in upgrades::UpgradeKind::ALL {
+            let level = upgrades::TIER_COUNT;
+            world
+                .apply(SimCommand::SetUpgradeLevel { kind, level })
+                .expect("mode créatif");
+        }
+        world.advance(600);
+        assert_eq!(world.tick_count(), 600);
+    }
 }
