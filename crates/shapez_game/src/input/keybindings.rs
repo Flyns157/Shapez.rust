@@ -657,6 +657,17 @@ pub fn parse_overrides(map: &BTreeMap<String, String>) -> HashMap<Action, KeyCod
         .collect()
 }
 
+/// Enregistre une touche dans les surcharges ; la touche par défaut retire la surcharge.
+pub fn set_key(settings: &mut Settings, action: Action, key: KeyCode) {
+    if key == action.default_key() {
+        settings.keybindings.remove(action.id());
+    } else {
+        settings
+            .keybindings
+            .insert(action.id().to_owned(), key_name(key));
+    }
+}
+
 fn set_overrides(overrides: HashMap<Action, KeyCode>) {
     global()
         .write()

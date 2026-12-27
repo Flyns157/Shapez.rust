@@ -255,3 +255,30 @@ port:
     # --- Changelog: only this title, everything else comes from CHANGELOG.md
     changelog:
         unreleased: Unreleased
+    # Import and export of the settings and of the keybindings, one file each
+    configFiles:
+        import: Import
+        export: Export
+        filter: Shapez.rust configuration
+        exportedText: "The file was written to:<br><br><path>"
+        exportFailedTitle: Export failed
+        exportFailedText: "The file could not be written:<br><br><error>"
+        importFailedTitle: Import failed
+        notAConfigFile: "This file is not a Shapez.rust configuration file, or it is damaged. Nothing was changed."
+        ignored: "Entries ignored because they are unknown or invalid: <list>"
+        settings:
+            importTitle: Import settings
+            exportTitle: Export settings
+            exportedTitle: Settings exported
+            exportedNote: "Keybindings are not included: export them from the keybindings screen."
+            importedTitle: Settings imported
+            importedText: "The settings of the file are applied. Your keybindings have not changed."
+            wrongFile: "This file contains settings, not keybindings: import it from the settings screen. Nothing was changed."
+        keybindings:
+            importTitle: Import keybindings
+            exportTitle: Export keybindings
+            exportedTitle: Keybindings exported
+            exportedNote: "The other settings are not included: export them from the settings screen."
+            importedTitle: Keybindings imported
+            importedText: "The keybindings of the file are applied. Your other settings have not changed."
+            wrongFile: "This file contains keybindings, not settings: import it from the keybindings screen. Nothing was changed."

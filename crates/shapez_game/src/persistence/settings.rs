@@ -185,7 +185,8 @@ impl Settings {
         shapez_save::disk::write_atomic(path, text.as_bytes())
     }
 
-    fn clamped(mut self) -> Self {
+    /// Ramène les valeurs numériques dans leurs bornes.
+    pub(super) fn clamped(mut self) -> Self {
         self.sound_volume = clamp_volume(self.sound_volume);
         self.music_volume = clamp_volume(self.music_volume);
         self.map_resources_scale = if self.map_resources_scale.is_nan() {
