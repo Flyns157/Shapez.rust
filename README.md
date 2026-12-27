@@ -485,7 +485,8 @@ session du terminal : `$env:SHAPEZ_SEED = "1234"`, puis `cargo run`.
 ## Sauvegardes
 
 Les parties sont sauvegardées automatiquement toutes les 2 minutes et en quittant. Le
-menu principal liste les sauvegardes existantes. Elles sont rangées dans le dossier de
+menu principal liste les sauvegardes existantes, avec leur seed ; le menu pause montre celle
+de la partie en cours. Un clic sur la seed la copie. Les sauvegardes sont rangées dans le dossier de
 données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
 
 | Plateforme | Dossier |

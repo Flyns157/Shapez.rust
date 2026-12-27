@@ -16,7 +16,10 @@ use crate::{
     persistence::saves::Saves,
     persistence::settings::Settings,
     theme::ThemeId,
-    ui_kit::{self, ButtonStyle, DarkThemeInvert, HoverFade, colors, font, styled_button, text},
+    ui_kit::{
+        self, ButtonStyle, CopyText, DarkThemeInvert, HoverFade, colors, copy_text, font,
+        styled_button, text,
+    },
 };
 
 use super::{
@@ -178,7 +181,7 @@ pub(super) fn spawn_card(
                     GridTrack::auto(),
                     GridTrack::auto(),
                 ],
-                grid_template_rows: vec![GridTrack::auto(), GridTrack::auto()],
+                grid_template_rows: vec![GridTrack::auto(); 3],
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -421,7 +424,7 @@ fn spawn_save_entries(
     }
 }
 
-/// Niveau et ancienneté de la sauvegarde, sous son nom.
+/// Niveau et ancienneté de la sauvegarde, sous son nom, puis sa seed (ajout du portage).
 fn spawn_card_details(
     commands: &mut Commands,
     entry: &SaveEntry,
@@ -467,6 +470,21 @@ fn spawn_card_details(
         },
         ChildOf(card),
     ));
+    if let Ok(meta) = &entry.meta {
+        let seed = meta.seed.to_string();
+        let label = tf("port.menu.seed", &[("seed", &seed)]);
+        commands.spawn((
+            copy_text(CopyText::new(label, seed), font::SMALL, dim),
+            Node {
+                grid_column: GridPlacement::start_span(1, 2),
+                grid_row: GridPlacement::start(3),
+                // La zone cliquable s'arrête au texte.
+                justify_self: JustifySelf::Start,
+                ..default()
+            },
+            ChildOf(card),
+        ));
+    }
 }
 
 /// Icônes exporter et supprimer, et bouton de reprise (grisé si illisible).
@@ -502,7 +520,7 @@ fn spawn_card_buttons(
             0.0,
             Node {
                 grid_column: GridPlacement::start(3),
-                grid_row: GridPlacement::start(2),
+                grid_row: GridPlacement::start_span(2, 2),
                 align_self: AlignSelf::End,
                 ..default()
             },
@@ -514,7 +532,7 @@ fn spawn_card_buttons(
         .spawn((
             Node {
                 grid_column: GridPlacement::start(4),
-                grid_row: GridPlacement::start_span(1, 2),
+                grid_row: GridPlacement::start_span(1, 3),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
@@ -549,5 +567,42 @@ fn spawn_card_buttons(
             Hovered::default(),
             HoverFade::default(),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+    use shapez_save::SaveMeta;
+    use shapez_sim::SimWorld;
+
+    use super::*;
+
+    /// Textes affichés sous le nom de `entry`.
+    fn details(entry: SaveEntry) -> Vec<String> {
+        crate::i18n::tests::use_test_translations();
+        let mut world = World::new();
+        world
+            .run_system_once(move |mut commands: Commands| {
+                let card = commands.spawn_empty().id();
+                spawn_card_details(&mut commands, &entry, 0, Color::WHITE, card);
+            })
+            .expect("carte");
+        world
+            .query::<&Text>()
+            .iter(&world)
+            .map(|text| text.0.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_card_shows_the_seed_of_its_save() {
+        let meta = SaveMeta::of(&SimWorld::new_game(98_765));
+        let texts = details(SaveEntry {
+            name: "partie".to_owned(),
+            path: "partie.shapezsave".into(),
+            meta: Ok(meta),
+        });
+        assert!(texts.contains(&tf("port.menu.seed", &[("seed", "98765")])));
     }
 }

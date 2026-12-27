@@ -13,6 +13,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   écran OLED, et textes fixes atténués pour ménager la dalle (#140).
 - Option « Poubelles toujours à l'endroit » : les poubelles s'affichent droites, quelle que
   soit l'orientation choisie à la pose. Reprise du mod « Trash Fixer » (#143).
+- La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
+  cours dans le menu pause ; un clic la copie (#142).
 
 <details>
 <summary>English</summary>
@@ -23,6 +25,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   an OLED screen, and dimmed static text to spare the panel (#140).
 - “Trash always upright” option: trash is shown upright, whichever way it was turned when
   placed. Taken from the “Trash Fixer” mod (#143).
+- The seed of each savegame is shown in the main menu, and the seed of the current game in the
+  pause menu; click it to copy it (#142).
 
 </details>
 
