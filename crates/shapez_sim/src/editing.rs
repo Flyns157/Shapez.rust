@@ -10,7 +10,7 @@ use shapez_core::{Rotation, ShapeDef, TilePos};
 
 use crate::{
     SimWorld,
-    building::{Building, Layer},
+    building::{Building, BuildingKind, Layer, Variant},
     factory::Storage,
     placement::{BuildingId, CommandError, Placement, SimCommand, SimEvent},
     upgrades::{UpgradeKind, find_nice_integer_value},
@@ -252,6 +252,25 @@ impl SimWorld {
             .map(|b| SimCommand::Remove {
                 tile: b.origin,
                 layer: b.kind.layer(),
+            })
+            .collect();
+        self.apply_all(commands)
+    }
+
+    /// Passe chaque câble de `ids` à l'autre couleur ; les autres bâtiments sont ignorés.
+    /// Un câble change de couleur en étant reposé, comme quand le joueur repasse dessus :
+    /// il reçoit un nouvel identifiant et les formes voisines sont recalculées.
+    pub fn invert_wires(&mut self, ids: &[BuildingId]) -> Transaction {
+        let commands: Vec<SimCommand> = ids
+            .iter()
+            .filter_map(|&id| self.buildings.get(id))
+            .filter(|b| b.kind == BuildingKind::Wire)
+            .map(|b| {
+                let variant = match b.variant {
+                    Variant::Second => Variant::Default,
+                    _ => Variant::Second,
+                };
+                SimCommand::Place(Placement::of_building(b).with_variant(variant))
             })
             .collect();
         self.apply_all(commands)
