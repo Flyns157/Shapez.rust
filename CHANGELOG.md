@@ -11,6 +11,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 - Thème « OLED (noir pur) », à choisir dans les options : fonds noirs, donc éteints sur un
   écran OLED, et textes fixes atténués pour ménager la dalle (#140).
+- La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
+  cours dans le menu pause ; un clic la copie (#142).
 
 <details>
 <summary>English</summary>
@@ -19,6 +21,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 - “OLED (pure black)” theme, available in the settings: black backgrounds, so switched off on
   an OLED screen, and dimmed static text to spare the panel (#140).
+- The seed of each savegame is shown in the main menu, and the seed of the current game in the
+  pause menu; click it to copy it (#142).
 
 </details>
 

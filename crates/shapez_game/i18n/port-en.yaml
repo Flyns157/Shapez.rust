@@ -2,6 +2,7 @@
 # Same structure as `assets/i18n/base-*.yaml`: `<name>` parameters, `<br>` line breaks.
 # A language without its own `port-<id>.yaml` falls back to this file.
 port:
+    copied: "Copied!"
     hud:
         status: Tick <tick> - speed x<speed> - seed <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>, wheel, middle click; <cycleGameSpeed> = speed, <togglePause> = pause, Esc = menu)
         goal: "<level> - deliver <shape>: <delivered> / <required>"
@@ -39,6 +40,7 @@ port:
         savegames: Savegames
         unreadable: <name> - unreadable
         levelAndMode: <level> - <mode>
+        seed: "Seed: <seed>"
         confirm: Confirm
         folder: "Folder: <path>"
         noSaveFolder: no savegame folder
@@ -159,6 +161,8 @@ port:
         creative:
             name: Creative
             description: "A sandbox: set the level and the upgrades, control time, fill the storages and produce any shape."
+    pauseMenu:
+        seed: Seed
     newGame:
         title: New Game
         mode: Game mode
