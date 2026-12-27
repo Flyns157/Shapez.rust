@@ -1,6 +1,8 @@
 //! Édition de masse : annuler et rétablir (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z), sélection au
-//! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), suppression (Suppr ou X), vidage des items (B),
-//! inversion de la couleur des câbles en mode créatif (N), copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
+//! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), sélection d'un
+//! convoyeur ou d'un câble entier à Alt+clic (Maj pour ajouter), suppression (Suppr ou X),
+//! vidage des items (B), inversion de la couleur des câbles en mode créatif (N), copier
+//! (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
 //! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
 //! Au-delà de [`MASS_WARNING_THRESHOLD`] bâtiments, couper et supprimer demandent
@@ -10,6 +12,8 @@
 //! Les touches sont celles par défaut de [`crate::input::keybindings`], réassignables ; les
 //! raccourcis à lettre suivent la touche logique tant qu'ils ne sont pas réassignés :
 //! Ctrl+Z annule aussi sur un clavier AZERTY.
+
+use std::collections::HashSet;
 
 use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_core::TilePos;
@@ -160,6 +164,7 @@ impl Plugin for EditingUiPlugin {
                 (
                     undo_keys,
                     mass_select,
+                    select_line,
                     selection_actions,
                     place_blueprint,
                     flush_pending,
@@ -319,6 +324,52 @@ fn mass_select(
             editor.selection.push(id);
         }
     }
+    editor.touch();
+}
+
+/// Touche de [`Action::MassSelectLine`] et clic gauche : sélectionne en entier le
+/// convoyeur ou le câble visé sur la couche affichée. Avec Maj, la ligne s'ajoute à la
+/// sélection, ou en sort si elle y était déjà toute. Ailleurs que sur une ligne, le clic
+/// garde son rôle habituel (déplacer la carte, basculer un levier).
+fn select_line(
+    input: PlayerInput,
+    panel: Res<OpenPanel>,
+    placement: Res<PlacementState>,
+    sim: Res<Sim>,
+    layer: Res<ActiveLayer>,
+    mut editor: ResMut<Editor>,
+) {
+    // La sélection au rectangle passe d'abord : Ctrl+Alt+glisser prend les deux couches.
+    if !input.mouse.just_pressed(MouseButton::Left)
+        || !input.pressed(Action::MassSelectLine)
+        || input.pressed(Action::MassSelectStart)
+        || placement.selected.is_some()
+        || placement.over_ui
+        || editor.blueprint.is_some()
+        || panel.is_open()
+    {
+        return;
+    }
+    let Some(tile) = placement.cursor_tile else {
+        return;
+    };
+    let line = sim.buildings.line_at(tile, layer.0);
+    if line.is_empty() {
+        return;
+    }
+    if input.pressed(Action::MassSelectSelectMultiple) {
+        let selected: HashSet<BuildingId> = editor.selection.iter().copied().collect();
+        if line.iter().all(|id| selected.contains(id)) {
+            let line: HashSet<BuildingId> = line.into_iter().collect();
+            editor.selection.retain(|id| !line.contains(id));
+        } else {
+            let added = line.into_iter().filter(|id| !selected.contains(id));
+            editor.selection.extend(added);
+        }
+    } else {
+        editor.selection = line;
+    }
+    editor.swallow = true;
     editor.touch();
 }
 
@@ -925,6 +976,88 @@ mod tests {
         }
         press_delete(&mut app);
         assert_eq!(belts(&app), 0);
+    }
+
+    /// Partie où [`select_line`] tourne après [`mass_select`] : une ligne de cinq
+    /// convoyeurs en y = 20, une de deux en y = 22, et trois câbles au-dessus de la
+    /// première.
+    fn app_with_lines() -> App {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            placement::{Placement, SimCommand},
+        };
+        let mut app = app_with_selection(0, false);
+        app.init_resource::<ActiveLayer>()
+            .init_resource::<OpenPanel>()
+            .add_systems(
+                Update,
+                (mass_select, select_line, flush_pending)
+                    .chain()
+                    .before(selection_actions),
+            );
+        let row = |kind, n, y| {
+            (0..n).map(move |x| {
+                SimCommand::Place(Placement::new(kind, TilePos::new(x, y), Rotation::R90))
+            })
+        };
+        app.world_mut().resource_mut::<Sim>().apply_all(
+            row(BuildingKind::Belt, 5, 20)
+                .chain(row(BuildingKind::Belt, 2, 22))
+                .chain(row(BuildingKind::Wire, 3, 20)),
+        );
+        app
+    }
+
+    fn selection(app: &App) -> usize {
+        app.world().resource::<Editor>().selection.len()
+    }
+
+    #[test]
+    fn alt_click_selects_the_whole_line_of_the_shown_layer() {
+        const ALT: KeyCode = KeyCode::AltLeft;
+        const SHIFT: KeyCode = KeyCode::ShiftLeft;
+        let mut app = app_with_lines();
+        let (long, short) = (TilePos::new(2, 20), TilePos::new(0, 22));
+        // Sans la touche, un clic ne sélectionne rien.
+        drag_select(&mut app, &[], long, long);
+        assert_eq!(selection(&app), 0);
+
+        drag_select(&mut app, &[ALT], long, long);
+        assert_eq!(selection(&app), 5);
+        // Un autre clic remplace la sélection ; Maj ajoute la ligne, puis la retire.
+        drag_select(&mut app, &[ALT], short, short);
+        assert_eq!(selection(&app), 2);
+        drag_select(&mut app, &[ALT, SHIFT], long, long);
+        assert_eq!(selection(&app), 7);
+        drag_select(&mut app, &[ALT, SHIFT], short, short);
+        assert_eq!(selection(&app), 5);
+        // Dans le vide, la sélection reste.
+        let empty = TilePos::new(0, 30);
+        drag_select(&mut app, &[ALT], empty, empty);
+        assert_eq!(selection(&app), 5);
+
+        app.world_mut().resource_mut::<ActiveLayer>().0 = Layer::Wires;
+        drag_select(&mut app, &[ALT], long, long);
+        assert_eq!(selection(&app), 3);
+        press_delete(&mut app);
+        assert_eq!(belts(&app), 7, "seuls les câbles sont supprimés");
+    }
+
+    #[test]
+    fn line_selection_yields_to_rectangles_and_placement() {
+        use shapez_sim::building::BuildingKind;
+        let mut app = app_with_lines();
+        let tile = TilePos::new(2, 20);
+        // Ctrl+Alt : le rectangle d'une tuile, sur les deux couches.
+        let both = [KeyCode::ControlLeft, KeyCode::AltLeft];
+        drag_select(&mut app, &both, tile, tile);
+        assert_eq!(selection(&app), 2);
+        // Bâtiment en main : Alt inverse le tracé, il ne sélectionne pas.
+        app.world_mut().resource_mut::<Editor>().selection.clear();
+        app.world_mut().resource_mut::<PlacementState>().selected = Some(BuildingKind::Belt);
+        drag_select(&mut app, &[KeyCode::AltLeft], tile, tile);
+        assert_eq!(selection(&app), 0);
     }
 
     /// N échange les couleurs des câbles choisis, sans toucher aux convoyeurs ni perdre la
