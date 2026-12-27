@@ -25,7 +25,7 @@ use crate::{
     input::camera::{MainCamera, TILE_SIZE, Zoom, world_to_tile},
     persistence::settings::Settings,
     render::buildings_view::shown_rotation,
-    render::screenshot::Exporting,
+    render::screenshot::{Exporting, map_layers},
     render::shape_textures::ShapeTextures,
     render::silhouettes::{self, OVERLAY_RES},
     sim::{Sim, SimEventMsg, SimEventsSet},
@@ -387,6 +387,7 @@ fn sync_visible_chunks(
                 ..default()
             },
             Transform::from_translation(center.extend(0.0)),
+            map_layers(),
         ));
         if !chunk.is_empty() {
             entity.with_children(|parent| {
@@ -444,6 +445,7 @@ fn spawn_resource_icons(
                 },
                 Transform::from_translation(local(patch.center.0 as f32, patch.center.1 as f32)),
                 normal,
+                map_layers(),
             ));
         }
     }
@@ -465,6 +467,7 @@ fn spawn_resource_icons(
                 },
                 Transform::from_translation(local(x as f32 + 0.5, y as f32 + 0.5)),
                 normal,
+                map_layers(),
             ));
         }
     }
@@ -564,9 +567,15 @@ fn apply_overview(
     patches.iter_mut().for_each(|mut v| *v = over);
 }
 
-/// Les icônes de gisement en basse qualité gardent une taille lisible au dézoom.
-fn size_low_quality_icons(zoom: Res<Zoom>, mut icons: Query<&mut Sprite, With<LowQualityIcon>>) {
-    let wanted = Some(Vec2::splat(low_quality_diameter(zoom.0)));
+/// Les icônes de gisement en basse qualité gardent une taille lisible au dézoom, celui de
+/// l'image pendant un export.
+fn size_low_quality_icons(
+    zoom: Res<Zoom>,
+    exporting: Option<Res<Exporting>>,
+    mut icons: Query<&mut Sprite, With<LowQualityIcon>>,
+) {
+    let zoom = exporting.map_or(zoom.0, |export| export.area.zoom());
+    let wanted = Some(Vec2::splat(low_quality_diameter(zoom)));
     for mut sprite in &mut icons {
         if sprite.custom_size != wanted {
             sprite.custom_size = wanted;
@@ -632,13 +641,12 @@ fn spawn_grid(
 }
 
 /// Suit la caméra par pas d'une tuile, prend la couleur du thème, et disparaît en vue
-/// d'ensemble, pendant l'export (l'image exportée n'a pas de grille, comme dans le JS)
-/// et avec le réglage `disableTileGrid`.
+/// d'ensemble et avec le réglage `disableTileGrid`. Elle n'est pas sur la couche de
+/// l'export : dans l'image du JS, réduite quatre fois, le motif disparaît.
 fn update_grid(
     zoom: Res<Zoom>,
     camera: Single<&Transform, (With<MainCamera>, Without<TileGrid>)>,
     settings: Res<Settings>,
-    exporting: Option<Res<Exporting>>,
     mut grid: Query<
         (
             &mut Transform,
@@ -652,7 +660,7 @@ fn update_grid(
     let Ok((mut transform, mut visibility, material)) = grid.single_mut() else {
         return;
     };
-    let shown = if zoom.is_overview() || exporting.is_some() || settings.disable_tile_grid {
+    let shown = if zoom.is_overview() || settings.disable_tile_grid {
         Visibility::Hidden
     } else {
         Visibility::Inherited

@@ -12,6 +12,13 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
   des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
   cache tout (#162).
+- La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
+  confirmation comme dans le jeu d'origine (#160).
+
+### Corrections
+
+- La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
+  montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
 
 <details>
 <summary>English</summary>
@@ -20,6 +27,13 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 - F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
   one the tick computation time graph, and a fourth one hides everything (#162).
+- The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
+  confirmation like the original game (#160).
+
+### Fixed
+
+- The base screenshot is sharper, keeps its full size for large bases, and no longer shows
+  items on belts, wires or the building in hand (#160).
 
 </details>
 
