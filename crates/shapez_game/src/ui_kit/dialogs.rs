@@ -167,7 +167,7 @@ pub fn spawn_dialog(commands: &mut Commands, palette: &Palette, spec: DialogSpec
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(colors::MODAL_VEIL),
+            BackgroundColor(palette.veil),
             GlobalZIndex(1000 + order as i32),
         ))
         .id();
@@ -185,6 +185,7 @@ pub fn spawn_dialog(commands: &mut Commands, palette: &Palette, spec: DialogSpec
                 n.border_radius = BorderRadius::all(s.px(RADIUS));
             }),
             BackgroundColor(palette.dialog_bg),
+            Outline::new(px(1), px(0), palette.outline),
             BoxShadow::new(
                 Color::srgba(0.0, 0.0, 0.0, 0.15),
                 px(0),
@@ -247,7 +248,7 @@ fn close_icon_on_add(
     world
         .commands()
         .entity(ctx.entity)
-        .insert(ImageNode::new(image));
+        .insert((ImageNode::new(image), super::OledLighten));
 }
 
 /// Bouton de dialogue (`.styledButton` dans `.buttons`), avec la pastille de touche si

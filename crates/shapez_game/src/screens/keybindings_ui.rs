@@ -203,7 +203,7 @@ impl Icons {
     fn for_theme(&self, theme: ThemeId) -> Option<(Handle<Image>, Handle<Image>)> {
         match theme {
             ThemeId::Light => Some((self.edit.clone(), self.reset.clone())),
-            ThemeId::Dark => self.light.clone(),
+            ThemeId::Dark | ThemeId::Oled => self.light.clone(),
         }
     }
 }
@@ -255,6 +255,7 @@ fn entry_color(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgb_u8(0x88, 0x8c, 0x8f),
         ThemeId::Dark => Color::srgb_u8(0xc0, 0xc4, 0xc8),
+        ThemeId::Oled => ui_kit::OLED.text,
     }
 }
 
@@ -263,6 +264,7 @@ fn entry_border(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgb_u8(0xee, 0xee, 0xee),
         ThemeId::Dark => Color::srgb_u8(0x88, 0x88, 0x88),
+        ThemeId::Oled => Color::srgb_u8(0x3a, 0x3c, 0x44),
     }
 }
 
@@ -271,6 +273,7 @@ fn hint_bg(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgb_u8(0xee, 0xee, 0xee),
         ThemeId::Dark => Color::srgb_u8(0x3e, 0x40, 0x48),
+        ThemeId::Oled => ui_kit::OLED.row_bg,
     }
 }
 
@@ -379,6 +382,7 @@ fn entry_text(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgb_u8(0x66, 0x66, 0x6b),
         ThemeId::Dark => Color::srgb_u8(0xdd, 0xdd, 0xdd),
+        ThemeId::Oled => ui_kit::OLED.heading,
     }
 }
 

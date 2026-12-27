@@ -31,6 +31,7 @@ use crate::{
     i18n::{t, t_raw},
     persistence::settings::Settings,
     sim::{Sim, SimEventMsg, SimEventsSet},
+    theme::ThemedPanel,
     ui_kit::{RADIUS, colors, font, text, upper},
 };
 
@@ -206,7 +207,7 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, step: TutorialStep
                 n.border_radius = BorderRadius::all(s.px(RADIUS));
             }),
             UiTransform::default(),
-            BackgroundColor(colors::INGAME_HUD_BG),
+            ThemedPanel,
         ))
         .with_children(|panel| {
             panel.spawn((

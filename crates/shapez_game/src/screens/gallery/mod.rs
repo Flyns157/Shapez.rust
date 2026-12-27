@@ -120,7 +120,7 @@ fn reset(mut viewer: ResMut<Viewer>, mut side: ResMut<Side>) {
 fn shape_theme(theme: ThemeId) -> &'static ShapeTheme {
     match theme {
         ThemeId::Light => &ShapeTheme::LIGHT,
-        ThemeId::Dark => &ShapeTheme::DARK,
+        ThemeId::Dark | ThemeId::Oled => &ShapeTheme::DARK,
     }
 }
 

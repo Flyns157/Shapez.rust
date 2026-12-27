@@ -32,6 +32,7 @@ use crate::{
     input::editing_ui::Editor,
     persistence::settings::Settings,
     sim::{GameSpeed, Rewind, Sim, StepTicks, keeps_history},
+    theme::ThemedPanel,
     ui_kit::{ButtonStyle, HoverFade, RADIUS, colors, font, styled_button, text},
 };
 
@@ -250,7 +251,7 @@ fn spawn_time_bar(commands: &mut Commands, assets: &AssetServer) {
                     n.column_gap = s.px(3.0);
                     n.border_radius = BorderRadius::all(s.px(RADIUS));
                 }),
-                BackgroundColor(colors::INGAME_HUD_BG),
+                ThemedPanel,
             ))
             .with_children(|bar| {
                 for ticks in [-LONG_STEP, -1] {

@@ -170,8 +170,13 @@ fn reset_menu_state(mut state: ResMut<MenuState>) {
     *state = MenuState { dirty: true };
 }
 
-fn is_dark(settings: &Settings) -> bool {
-    settings.theme == ThemeId::Dark
+/// Fond uni du menu selon le thème.
+fn menu_bg(theme: ThemeId) -> Color {
+    match theme {
+        ThemeId::Dark => MENU_BG_DARK,
+        ThemeId::Light => MENU_BG,
+        ThemeId::Oled => Color::BLACK,
+    }
 }
 
 /// Langue affichée par le drapeau : celle des paramètres, sinon celle détectée.

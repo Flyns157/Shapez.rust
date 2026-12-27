@@ -174,6 +174,7 @@ fn filter_bg(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgb_u8(0x44, 0x48, 0x4a),
         ThemeId::Dark => Color::srgb_u8(0x5d, 0x62, 0x73),
+        ThemeId::Oled => Color::srgb_u8(0x2a, 0x2c, 0x35),
     }
 }
 
@@ -611,6 +612,11 @@ fn row_colors(theme: ThemeId) -> (Color, Color, Color) {
             crate::ui_kit::DARK.row_bg,
             Color::srgb_u8(0x58, 0x62, 0x74),
             Color::srgb_u8(0xaa, 0xaa, 0xaa),
+        ),
+        ThemeId::Oled => (
+            crate::ui_kit::OLED.row_bg,
+            Color::srgb_u8(0x1c, 0x26, 0x38),
+            crate::ui_kit::OLED.text_dim,
         ),
     }
 }

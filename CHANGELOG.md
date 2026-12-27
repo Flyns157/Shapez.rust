@@ -7,6 +7,21 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+### Ajouts
+
+- Thème « OLED (noir pur) », à choisir dans les options : fonds noirs, donc éteints sur un
+  écran OLED, et textes fixes atténués pour ménager la dalle (#140).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- “OLED (pure black)” theme, available in the settings: black backgrounds, so switched off on
+  an OLED screen, and dimmed static text to spare the panel (#140).
+
+</details>
+
 ## 0.7.0
 
 ### Ajouts

@@ -319,7 +319,7 @@ fn draw_guides(
     let transform = drag_text_transform(&miner);
     // `map.tutorialDragText`.
     let color = TextColor(match settings.theme {
-        ThemeId::Dark => GREEN,
+        ThemeId::Dark | ThemeId::Oled => GREEN,
         ThemeId::Light => Color::srgb_u8(30, 40, 60),
     });
     if let Ok((_, mut t, mut c)) = texts.single_mut() {

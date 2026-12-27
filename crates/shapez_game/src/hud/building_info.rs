@@ -29,7 +29,7 @@ use crate::{
     input::placement_ui::{PlacementState, toolbar_key},
     persistence::settings::Settings,
     sim::Sim,
-    ui_kit::{RADIUS, colors, font, upper},
+    ui_kit::{RADIUS, UiPalette, font, upper},
 };
 
 /// Texte de la description (`.description { color: #bbb }`).
@@ -441,7 +441,8 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
                 n.border_radius = BorderRadius::all(s.px(RADIUS));
                 n.width = if compact { Val::Auto } else { s.px(240.0) };
             }),
-            BackgroundColor(colors::INGAME_HUD_BG),
+            // `fade_on_hover` pose le fond, selon le thème.
+            BackgroundColor::default(),
         ))
         .with_children(|panel| {
             panel
@@ -569,6 +570,7 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
 
 /// Le panneau s'efface sous le curseur pour laisser voir la carte (`trackHover`).
 fn fade_on_hover(
+    palette: UiPalette,
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     mut panels: Query<
         (
@@ -585,11 +587,12 @@ fn fade_on_hover(
     mut badges: Query<&mut BackgroundColor, (With<KeyBadge>, Without<BuildingInfoPanel>)>,
 ) {
     let cursor = window.and_then(|w| w.physical_cursor_position());
+    let hud_bg = palette.get().hud_bg;
     for (node, transform, mut background, kids) in &mut panels {
         let hovered = cursor.is_some_and(|c| node.contains_point(*transform, c));
         let alpha = if hovered { HOVERED_ALPHA } else { 1.0 };
-        let base = colors::INGAME_HUD_BG.alpha();
-        let wanted = colors::INGAME_HUD_BG.with_alpha(base * alpha);
+        let base = hud_bg.alpha();
+        let wanted = hud_bg.with_alpha(base * alpha);
         if background.0 == wanted {
             continue;
         }
