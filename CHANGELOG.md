@@ -15,6 +15,13 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   soit l'orientation choisie à la pose. Reprise du mod « Trash Fixer » (#143).
 - La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
   cours dans le menu pause ; un clic la copie (#142).
+- Les variantes du bâtiment en main s'affichent sous son panneau d'information ; un clic ou
+  la touche T en choisit une, et la dernière choisie est retenue pour chaque bâtiment (#153).
+
+### Corrections
+
+- Le passage important de la description d'un bâtiment ressort de nouveau en blanc (#153).
+- Prendre un bâtiment en main lâche le plan en cours de pose (#153).
 
 <details>
 <summary>English</summary>
@@ -27,6 +34,13 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   placed. Taken from the “Trash Fixer” mod (#143).
 - The seed of each savegame is shown in the main menu, and the seed of the current game in the
   pause menu; click it to copy it (#142).
+- The variants of the building in hand are shown below its info panel; click one or press T to
+  choose it, and the last choice is remembered for each building (#153).
+
+### Fixed
+
+- The important part of a building's description stands out in white again (#153).
+- Taking a building in hand drops the blueprint being placed (#153).
 
 </details>
 

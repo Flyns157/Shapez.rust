@@ -12,7 +12,6 @@ port:
         blueprint: "Blueprint: <count> buildings, costs <cost> blueprint shapes (stored: <stock>) - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
         blueprintFree: "Blueprint: <count> buildings - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
         selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
-        placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variant, <pipette> = pipette, <destroyUnderCursor>/right click = delete)
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"

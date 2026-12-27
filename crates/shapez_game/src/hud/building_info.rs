@@ -18,7 +18,6 @@ use shapez_sim::{
     building::{BuildingKind, Variant, tunnel_range},
     factory::STORAGE_CAPACITY,
     units::{IMPROVEMENT_ONE, ProcessorKind, SECOND, Upgrades},
-    unlocks::available_variants,
 };
 
 use crate::{
@@ -319,7 +318,7 @@ impl InfoContent {
 
 /// Racine du panneau.
 #[derive(Component, Debug)]
-struct BuildingInfoPanel;
+pub(super) struct BuildingInfoPanel;
 
 /// Fond blanc d'une touche, effacé avec le panneau.
 #[derive(Component, Debug)]
@@ -351,8 +350,7 @@ fn update_panel(
 ) {
     let wide_enough = window.is_none_or(|w| w.width() >= MIN_WINDOW_WIDTH);
     let wanted = state.selected.filter(|_| wide_enough).map(|kind| {
-        let variants = available_variants(kind, &sim);
-        let variant = variants[state.variant_index % variants.len()];
+        let variant = state.current_variant(kind, &sim);
         InfoContent::new(
             kind,
             variant,
@@ -391,7 +389,7 @@ fn small_text(value: impl Into<String>, color: Color, bold: bool) -> impl Bundle
 }
 
 /// Touche (`.keybinding` de `common.scss`).
-fn key_badge(label: String) -> impl Bundle {
+pub(super) fn key_badge(label: String) -> impl Bundle {
     (
         KeyBadge,
         Node {

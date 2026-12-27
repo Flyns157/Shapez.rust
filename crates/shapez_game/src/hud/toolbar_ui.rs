@@ -200,6 +200,7 @@ fn on_activate(
     activate: On<Activate>,
     slots: Query<&ToolbarSlot>,
     sim: Option<Res<Sim>>,
+    settings: Res<Settings>,
     mut state: ResMut<PlacementState>,
 ) {
     let (Ok(slot), Some(sim)) = (slots.get(activate.event_target()), sim) else {
@@ -208,12 +209,8 @@ fn on_activate(
     if !is_unlocked(slot.kind, &sim) {
         return;
     }
-    if state.selected == Some(slot.kind) {
-        state.selected = None;
-    } else {
-        state.selected = Some(slot.kind);
-        state.variant_index = 0;
-    }
+    let kind = (state.selected != Some(slot.kind)).then_some(slot.kind);
+    state.select(kind, settings.rotation_by_building);
 }
 
 /// Les clics sur la barre et les boutons du HUD (tout ce qui suit le survol) ne posent
