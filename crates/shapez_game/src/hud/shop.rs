@@ -35,8 +35,8 @@ use crate::{
     state::MenuOverlay,
     theme::ThemeId,
     ui_kit::{
-        ButtonStyle, DialogDismissed, DialogSpec, HoverFade, InGameDialog, Modal, RADIUS,
-        UiPalette, colors, font, spawn_dialog, styled_button, text, upper,
+        ButtonStyle, DialogDismissed, DialogSpec, HoverFade, InGameDialog, Modal, OledLighten,
+        RADIUS, UiPalette, colors, font, spawn_dialog, styled_button, text, upper,
     },
 };
 
@@ -187,6 +187,13 @@ fn shop_colors(theme: ThemeId) -> ShopColors {
             amount_bg: Color::srgb_u8(0x33, 0x34, 0x38),
             amount_text: Color::WHITE,
             progress: Color::srgb_u8(0x8c, 0x8d, 0x96),
+        },
+        ThemeId::Oled => ShopColors {
+            card: crate::ui_kit::OLED.row_bg,
+            title: crate::ui_kit::OLED.heading,
+            amount_bg: Color::BLACK,
+            amount_text: crate::ui_kit::OLED.heading,
+            progress: Color::srgb_u8(0x4a, 0x4d, 0x58),
         },
     }
 }
@@ -768,6 +775,7 @@ fn spawn_requirement(
     };
     let mut pin = commands.spawn((
         ImageNode::new(assets.load(icon)).with_color(Color::WHITE.with_alpha(rest)),
+        OledLighten,
         Node {
             position_type: PositionType::Absolute,
             ..default()
@@ -803,6 +811,7 @@ fn spawn_requirement(
         },
         ImageNode::new(assets.load("ui/icons/info_button.png"))
             .with_color(Color::WHITE.with_alpha(0.5)),
+        OledLighten,
         Node {
             position_type: PositionType::Absolute,
             ..default()

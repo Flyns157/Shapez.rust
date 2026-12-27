@@ -9,7 +9,7 @@ use shapez_sim::{building::Layer, marks::LabelPart};
 
 use crate::{
     hud::hud_scale::ScaledNode, i18n::t, persistence::settings::Settings,
-    render::shape_textures::ShapeTextures, sim::Sim,
+    render::shape_textures::ShapeTextures, sim::Sim, ui_kit::OledLighten,
 };
 
 use super::{
@@ -121,6 +121,7 @@ pub(super) fn update_waypoints(
                     };
                     let mut icon = row.spawn((
                         ImageNode::new(image).with_color(Color::WHITE.with_alpha(0.7)),
+                        OledLighten,
                         Node::default(),
                         ScaledNode::new(move |n, s| {
                             n.width = s.px(side);
@@ -237,6 +238,7 @@ fn spawn_edit_button(row: &mut ChildSpawnerCommands, index: usize, edit: Handle<
         // `background-size: 70%`.
         b.spawn((
             ImageNode::new(edit).with_color(Color::WHITE.with_alpha(0.7)),
+            OledLighten,
             Node::default(),
             ScaledNode::new(|n, s| {
                 n.width = s.px(7.0);

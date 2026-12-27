@@ -192,6 +192,8 @@ impl ChoiceField for ThemeField {
     fn labels(&self) -> Vec<String> {
         theme_choices()
             .map(|choice| match choice {
+                // Absent des traductions du jeu d'origine.
+                Some(ThemeId::Oled) => t("port.settings.oledTheme"),
                 Some(theme) => t(&format!("settings.labels.theme.themes.{}", theme.id())),
                 None => t("port.settings.systemTheme"),
             })
@@ -542,7 +544,7 @@ fn rebuild(
                         }),
                     ))
                     .with_children(|content| {
-                        spawn_sidebar(content, palette, category, in_game);
+                        spawn_sidebar(content, settings.theme, category, in_game);
                         spawn_list(content, palette, &settings, category, scroll);
                     });
             });
@@ -551,10 +553,11 @@ fn rebuild(
 
 fn spawn_sidebar(
     parent: &mut ChildSpawnerCommands,
-    palette: &Palette,
+    theme: ThemeId,
     active: Category,
     in_game: bool,
 ) {
+    let palette = ui_kit::palette(theme);
     parent
         .spawn((
             Node {
@@ -585,7 +588,7 @@ fn spawn_sidebar(
             // Les mods et « À propos » sont des états à part : en partie, y aller
             // quitterait la partie, ils sont donc masqués.
             if !in_game {
-                bar.spawn((Action::Mods, mods_tab()));
+                bar.spawn((Action::Mods, mods_tab(theme)));
             }
             bar.spawn((
                 Node {
@@ -614,9 +617,11 @@ fn spawn_sidebar(
 const VERSION_COLOR: Color = Color::srgb_u8(0xaa, 0xad, 0xaf);
 /// `lighten($modsColor, 38)` : fond du bouton des mods.
 const MODS_TAB_BG: Color = Color::srgb_u8(0xfa, 0xe1, 0xfc);
+/// Le même en thème OLED, qui évite les grands aplats clairs.
+const MODS_TAB_BG_OLED: Color = Color::srgb_u8(0x2a, 0x0c, 0x2d);
 
 /// Bouton rose des mods avec la pastille « NEW! » (`button.manageMods`).
-fn mods_tab() -> impl Bundle {
+fn mods_tab(theme: ThemeId) -> impl Bundle {
     (
         bevy::ui_widgets::Button,
         bevy::ui_widgets::ActivateOnPress,
@@ -631,7 +636,10 @@ fn mods_tab() -> impl Bundle {
             n.padding = UiRect::new(s.px(5.0), s.px(2.5), s.px(2.5), s.px(2.5));
             n.border_radius = BorderRadius::all(s.px(3.0));
         }),
-        BackgroundColor(MODS_TAB_BG),
+        BackgroundColor(match theme {
+            ThemeId::Dark | ThemeId::Light => MODS_TAB_BG,
+            ThemeId::Oled => MODS_TAB_BG_OLED,
+        }),
         children![
             ui_kit::text(
                 ui_kit::upper(t("mods.title")),

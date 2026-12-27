@@ -38,7 +38,7 @@ use crate::{
     render::screenshot::Exporting,
     render::shape_textures::ShapeTextures,
     sim::Sim,
-    theme::active,
+    theme::{ThemeId, active},
 };
 
 /// Couche affichée et éditée (`root.currentLayer`).
@@ -92,6 +92,8 @@ const OVERLAY_BLEND: [u8; 3] = [50, 200, 150];
 /// Opacité de la teinte qui approche ce mode de fusion (Bevy n'a que le mélange
 /// alpha) : assez pour le vert du jeu d'origine, en laissant voir la carte dessous.
 const TINT_ALPHA: f32 = 0.6;
+/// Part de lumière (linéaire) que le motif garde en thème OLED.
+const OLED_PATTERN_LIGHT: f32 = 0.05;
 /// Remplaçant du motif quand la grille est désactivée (`disableTileGrid`).
 const PATTERN_FLAT: Color = Color::srgba(78.0 / 255.0, 137.0 / 255.0, 125.0 / 255.0, 0.75);
 
@@ -204,11 +206,23 @@ fn tint_color(background: Color) -> Color {
 
 /// Couleur et texture du motif selon le réglage de la grille.
 fn pattern_look(settings: &Settings, tile: &Handle<Image>) -> (Color, Option<Handle<Image>>) {
-    if settings.disable_tile_grid {
+    let (color, texture) = if settings.disable_tile_grid {
         (PATTERN_FLAT, None)
     } else {
         (Color::WHITE, Some(tile.clone()))
+    };
+    if settings.theme != ThemeId::Oled {
+        return (color, texture);
     }
+    // Le voile couvre tout l'écran : il garde sa teinte, presque éteinte.
+    let c = color.to_linear();
+    let dimmed = LinearRgba::new(
+        c.red * OLED_PATTERN_LIGHT,
+        c.green * OLED_PATTERN_LIGHT,
+        c.blue * OLED_PATTERN_LIGHT,
+        c.alpha,
+    );
+    (dimmed.into(), texture)
 }
 
 /// Texture du motif, répétée sur tout le voile.
@@ -566,7 +580,6 @@ fn update_pin_markers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::ThemeId;
 
     #[test]
     fn switching_layers_keeps_the_pinned_buildings_in_hand_with_the_setting() {
@@ -682,6 +695,23 @@ mod tests {
     fn rgb(color: Color) -> [u8; 3] {
         let c = color.to_srgba();
         [c.red, c.green, c.blue].map(|v| (v * 255.0).round() as u8)
+    }
+
+    #[test]
+    fn the_oled_overlay_is_dimmed_with_and_without_the_grid() {
+        for disable_tile_grid in [false, true] {
+            let look = |theme| {
+                let settings = Settings {
+                    theme,
+                    disable_tile_grid,
+                    ..Settings::default()
+                };
+                pattern_look(&settings, &Handle::default()).0.to_linear()
+            };
+            let (dark, oled) = (look(ThemeId::Dark), look(ThemeId::Oled));
+            assert!(oled.luminance() < 0.1 * dark.luminance());
+            assert_eq!(oled.alpha, dark.alpha);
+        }
     }
 
     /// La teinte posée sur le fond doit donner le vert du mode `overlay` du JS :

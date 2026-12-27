@@ -164,6 +164,7 @@ fn veil(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => colors::MODAL_VEIL,
         ThemeId::Dark => DARK_VEIL,
+        ThemeId::Oled => Color::BLACK.with_alpha(0.9),
     }
 }
 

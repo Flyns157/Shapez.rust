@@ -15,12 +15,13 @@ use crate::{
     i18n::{t, tf},
     persistence::saves::Saves,
     persistence::settings::Settings,
+    theme::ThemeId,
     ui_kit::{self, ButtonStyle, DarkThemeInvert, HoverFade, colors, font, styled_button, text},
 };
 
 use super::{
     BUTTONS_BG, DARK_CARD, DARK_CONTROLS, LINE_PIXELS, MainPanel, MenuButton, MenuState, RESUME_BG,
-    RESUME_BG_DARK, SaveList, is_dark,
+    RESUME_BG_DARK, SaveList,
 };
 
 /// « il y a 3 heures » (`formatSecondsToTimeAgo` de `core/utils.js`).
@@ -61,23 +62,29 @@ pub(super) struct PanelColors {
     dim: Color,
 }
 
-pub(super) fn panel_colors(dark: bool) -> PanelColors {
-    if dark {
-        PanelColors {
+pub(super) fn panel_colors(theme: ThemeId) -> PanelColors {
+    match theme {
+        ThemeId::Dark => PanelColors {
             panel: DARK_CONTROLS,
             resume: RESUME_BG_DARK,
             card: DARK_CARD,
             text: Color::WHITE,
             dim: Color::WHITE.with_alpha(0.32),
-        }
-    } else {
-        PanelColors {
+        },
+        ThemeId::Oled => PanelColors {
+            panel: ui_kit::OLED.panel_bg,
+            resume: Color::srgb_u8(0x2a, 0x2c, 0x35),
+            card: ui_kit::OLED.row_bg,
+            text: ui_kit::OLED.heading,
+            dim: ui_kit::OLED.text_dim,
+        },
+        ThemeId::Light => PanelColors {
             panel: Color::srgba(1.0, 1.0, 1.0, 0.9),
             resume: RESUME_BG,
             card: Color::srgb_u8(0xee, 0xee, 0xee),
             text: Color::srgb_u8(0x33, 0x33, 0x33),
             dim: Color::srgb_u8(0x33, 0x33, 0x33).with_alpha(0.7),
-        }
+        },
     }
 }
 
@@ -121,8 +128,7 @@ pub(super) fn refresh_saves(
         return;
     }
     state.dirty = false;
-    let dark = is_dark(&settings);
-    let colors = panel_colors(dark);
+    let colors = panel_colors(settings.theme);
     let entries = saves.0.as_ref().map(SaveDir::list).unwrap_or_default();
     let latest = entries.iter().find(|e| e.meta.is_ok()).cloned();
 
@@ -139,6 +145,7 @@ pub(super) fn refresh_saves(
                 n.border_radius = BorderRadius::all(s.px(ui_kit::RADIUS));
             }),
             BackgroundColor(colors.panel),
+            Outline::new(px(1), px(0), ui_kit::palette(settings.theme).outline),
             BoxShadow::new(
                 Color::srgba(0.0, 0.0, 0.0, 0.2),
                 px(0),

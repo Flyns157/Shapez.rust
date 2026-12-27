@@ -23,6 +23,7 @@ use crate::{
     persistence::settings::Settings,
     sim::{Sim, SimEventMsg, SimEventsSet},
     state::{MenuOverlay, PausesGame, Screen},
+    theme::ThemeId,
     ui_kit::{
         ButtonStyle, DialogButtons, DialogKey, DialogSpec, InGameDialog, Modal, RADIUS, UiPalette,
         colors, dialog_button, font, spawn_dialog, styled_button, upper,
@@ -229,7 +230,7 @@ fn show_for_level(
     for window in &windows {
         commands.entity(window).despawn();
     }
-    spawn_window(&mut commands, &assets, done, settings.offer_hints);
+    spawn_window(&mut commands, &assets, done, &settings);
 }
 
 /// Construit la fenêtre (`#ingame_HUD_UnlockNotification`).
@@ -237,8 +238,14 @@ pub fn spawn_window(
     commands: &mut Commands,
     assets: &AssetServer,
     done: LevelCompleted,
-    offer_hints: bool,
+    settings: &Settings,
 ) -> Entity {
+    let offer_hints = settings.offer_hints;
+    let background = match settings.theme {
+        // `rgba(#333538, 0.98)` sous le motif des dialogues.
+        ThemeId::Dark | ThemeId::Light => Color::srgba_u8(0x33, 0x35, 0x38, 250),
+        ThemeId::Oled => Color::BLACK.with_alpha(0.98),
+    };
     let root = commands
         .spawn((
             UnlockWindow {
@@ -257,8 +264,7 @@ pub fn spawn_window(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            // `rgba(#333538, 0.98)` sous le motif des dialogues.
-            BackgroundColor(Color::srgba_u8(0x33, 0x35, 0x38, 250)),
+            BackgroundColor(background),
             // Au-dessus du HUD, sous les dialogues ouverts ensuite.
             GlobalZIndex(900),
         ))
