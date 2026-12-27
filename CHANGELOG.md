@@ -7,6 +7,21 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+### Ajouts
+
+- La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
+  cours dans le menu pause ; un clic la copie (#142).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- The seed of each savegame is shown in the main menu, and the seed of the current game in the
+  pause menu; click it to copy it (#142).
+
+</details>
+
 ## 0.7.0
 
 ### Ajouts

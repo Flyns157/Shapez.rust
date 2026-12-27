@@ -1,5 +1,6 @@
 # Textes propres au portage Rust, absents des traductions du jeu d'origine.
 port:
+    copied: "Copié !"
     hud:
         status: Tick <tick> - vitesse x<speed> - graine <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>, molette, clic milieu ; <cycleGameSpeed> = vitesse, <togglePause> = pause, Échap = menu)
         goal: "<level> - livrer <shape> : <delivered> / <required>"
@@ -37,6 +38,7 @@ port:
         savegames: Sauvegardes
         unreadable: <name> - illisible
         levelAndMode: <level> - <mode>
+        seed: "Seed : <seed>"
         confirm: Confirmer
         folder: "Dossier : <path>"
         noSaveFolder: pas de dossier de sauvegardes
@@ -156,6 +158,8 @@ port:
         creative:
             name: Créatif
             description: "Un bac à sable : réglez le niveau et les améliorations, contrôlez le temps, remplissez les stockages et produisez n’importe quelle forme."
+    pauseMenu:
+        seed: Seed
     newGame:
         title: Nouvelle partie
         mode: Mode de jeu

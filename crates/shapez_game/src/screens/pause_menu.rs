@@ -1,6 +1,7 @@
 //! Menu pause (port de `hud/parts/settings_menu.js` et `ingame_hud/settings_menu.scss`) :
 //! voile clair plein écran, trois grandes icônes blanches au centre (Reprendre, Options,
-//! Quitter) et trois compteurs en bas (convoyeurs, bâtiments, temps de jeu).
+//! Quitter) et quatre valeurs en bas (convoyeurs, bâtiments,
+//! temps de jeu et, ajout du portage, seed de la carte, qu'un clic copie).
 //!
 //! S'affiche quand [`MenuOverlay::Pause`] ; Échap l'ouvre et le ferme (`hud/notifications.rs`), la
 //! simulation et les entrées de la partie sont arrêtées tant qu'il est ouvert. Quitter
@@ -21,7 +22,7 @@ use crate::{
     sim::Sim,
     state::{MenuOverlay, Screen},
     theme::ThemeId,
-    ui_kit::{HoverFade, colors, font, icon_button, text, upper},
+    ui_kit::{CopyText, HoverFade, colors, copy_text, font, icon_button, text, upper},
 };
 
 /// Au-dessus du HUD et des panneaux (10 à 20), sous les écrans des paramètres (500) et
@@ -146,16 +147,19 @@ enum Stat {
     Belts,
     Buildings,
     Playtime,
+    /// Absente du jeu d'origine.
+    Seed,
 }
 
 impl Stat {
-    const ALL: [Self; 3] = [Self::Belts, Self::Buildings, Self::Playtime];
+    const ALL: [Self; 4] = [Self::Belts, Self::Buildings, Self::Playtime, Self::Seed];
 
     fn title_key(self) -> &'static str {
         match self {
             Self::Belts => "ingame.settingsMenu.beltsPlaced",
             Self::Buildings => "ingame.settingsMenu.buildingsPlaced",
             Self::Playtime => "ingame.settingsMenu.playtime",
+            Self::Seed => "port.pauseMenu.seed",
         }
     }
 }
@@ -235,7 +239,12 @@ fn spawn_menu(mut commands: Commands, icons: Res<PauseIcons>, settings: Res<Sett
                                 font::PLAIN,
                                 Color::WHITE.with_alpha(0.5),
                             ));
-                            column.spawn((stat, text("", font::HEADING, Color::WHITE)));
+                            if stat == Stat::Seed {
+                                let copy = CopyText::default();
+                                column.spawn((stat, copy_text(copy, font::HEADING, Color::WHITE)));
+                            } else {
+                                column.spawn((stat, text("", font::HEADING, Color::WHITE)));
+                            }
                         });
                 }
             });
@@ -263,7 +272,7 @@ fn refresh_stats(
     overlay: Res<MenuOverlay>,
     sim: Option<Res<Sim>>,
     added: Query<(), Added<PauseMenu>>,
-    mut values: Query<(&Stat, &mut Text)>,
+    mut values: Query<(&Stat, &mut Text, Option<&mut CopyText>)>,
 ) {
     if *overlay != MenuOverlay::Pause || !(overlay.is_changed() || !added.is_empty()) {
         return;
@@ -272,8 +281,12 @@ fn refresh_stats(
         return;
     };
     let counts = PauseStats::of(&sim);
-    for (stat, mut value) in &mut values {
-        value.0 = counts.label(*stat);
+    for (stat, mut value, copy) in &mut values {
+        let label = counts.label(*stat);
+        if let Some(mut copy) = copy {
+            *copy = CopyText::new(label.clone(), label.clone());
+        }
+        value.0 = label;
     }
 }
 
@@ -320,6 +333,8 @@ struct PauseStats {
     buildings: usize,
     /// `Math.ceil(root.time.now() / 60)`.
     minutes: u64,
+    /// Seed de la carte.
+    seed: u32,
 }
 
 impl PauseStats {
@@ -335,6 +350,7 @@ impl PauseStats {
             belts,
             buildings: total - belts,
             minutes: world.time().div_ceil(minute),
+            seed: world.map.seed(),
         }
     }
 
@@ -344,6 +360,8 @@ impl PauseStats {
             Stat::Belts => format_big_number_full(self.belts as u64, &divider),
             Stat::Buildings => format_big_number_full(self.buildings as u64, &divider),
             Stat::Playtime => tf("global.time.xMinutes", &[("x", &self.minutes.to_string())]),
+            // Sans séparateur de milliers : elle se retape telle quelle.
+            Stat::Seed => self.seed.to_string(),
         }
     }
 }
@@ -386,7 +404,8 @@ mod tests {
             PauseStats {
                 belts: 0,
                 buildings: 1,
-                minutes: 0
+                minutes: 0,
+                seed: 1,
             }
         );
         for x in 5..12 {
@@ -410,6 +429,12 @@ mod tests {
         assert_eq!(PauseStats::of(&world).minutes, 1);
         world.advance(1);
         assert_eq!(PauseStats::of(&world).minutes, 2);
+    }
+
+    #[test]
+    fn the_seed_has_no_thousands_divider() {
+        let stats = PauseStats::of(&SimWorld::new_game(1_234_567));
+        assert_eq!(stats.label(Stat::Seed), "1234567");
     }
 
     #[test]

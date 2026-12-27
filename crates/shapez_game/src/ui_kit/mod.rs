@@ -19,6 +19,7 @@
 
 mod buttons;
 mod controls;
+mod copy_text;
 mod dark_invert;
 mod dialogs;
 mod screens;
@@ -37,6 +38,7 @@ use crate::{
 
 pub use self::buttons::{ButtonStyle, icon_button, key_badge, styled_button};
 pub use self::controls::{slider, toggle};
+pub use self::copy_text::{CopyText, copy_text};
 pub use self::dark_invert::DarkThemeInvert;
 pub use self::dialogs::{
     ChoiceMade, DialogButtons, DialogClose, DialogDismissed, DialogKey, DialogParts, DialogSpec,
@@ -185,6 +187,7 @@ impl Plugin for UiKitPlugin {
         .add_systems(Update, hover_fade);
         buttons::build(app);
         controls::build(app);
+        copy_text::build(app);
         dark_invert::build(app);
         dialogs::build(app);
     }
