@@ -86,6 +86,9 @@ port:
                 numerals:
                     roman: "Romains (I, II, III…)"
                     arabic: "Arabes (1, 2, 3…)"
+            uprightTrash:
+                title: Poubelles toujours à l'endroit
+                description: "Affiche toutes les poubelles à l'endroit, quelle que soit l'orientation choisie à la pose : sur la carte, dans l'aperçu de placement, dans les plans et dans la vue carte. Seul l'affichage change. Repris du mod « Trash Fixer »."
             autoTunnels:
                 title: Tunnels automatiques
                 description: "Quand vous tracez des convoyeurs en maintenant Maj, un tunnel passe sous chaque bâtiment, et sous chaque convoyeur orienté autrement, qui barre le chemin. Les tunnels de niveau 2 servent aussi une fois débloqués, quand ceux de niveau 1 ne vont pas assez loin. Repris du mod « Auto Tunnels »."

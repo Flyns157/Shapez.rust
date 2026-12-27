@@ -343,6 +343,7 @@ static SETTINGS: &[Def] = {
             UserInterface,
             choice!(TierNumerals, upgrade_tier_numerals),
         ),
+        def("uprightTrash", UserInterface, toggle!(upright_trash)),
         def(
             "disableCutDeleteWarnings",
             Advanced,
@@ -391,6 +392,7 @@ const PORT_SETTINGS: &[&str] = &[
     "machineUtilization",
     "displaysOnWiresLayer",
     "upgradeTierNumerals",
+    "uprightTrash",
     "autoTunnels",
     "wiresLayerPickAndDelete",
     "tickRewind",
@@ -941,7 +943,8 @@ mod tests {
                 "waypointShapes",
                 "machineUtilization",
                 "displaysOnWiresLayer",
-                "upgradeTierNumerals"
+                "upgradeTierNumerals",
+                "uprightTrash"
             ]
         );
         assert_eq!(

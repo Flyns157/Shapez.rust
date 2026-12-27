@@ -24,6 +24,7 @@ use crate::{
     hud::wires_ui::ActiveLayer,
     input::camera::{MainCamera, TILE_SIZE, Zoom, world_to_tile},
     persistence::settings::Settings,
+    render::buildings_view::shown_rotation,
     render::screenshot::Exporting,
     render::shape_textures::ShapeTextures,
     render::silhouettes::{self, OVERLAY_RES},
@@ -62,6 +63,8 @@ struct ChunkStyle {
     low_quality: bool,
     /// Diamètre des gisements en vue d'ensemble, `None` s'ils sont masqués.
     patch_diameter: Option<f32>,
+    /// Poubelles à l'endroit en vue d'ensemble.
+    upright_trash: bool,
 }
 
 impl ChunkStyle {
@@ -72,6 +75,7 @@ impl ChunkStyle {
                 .then(|| chunk_border_color(settings.theme)),
             low_quality: settings.low_quality_map_resources,
             patch_diameter: overview_patch_diameter(settings.map_resources_scale),
+            upright_trash: settings.upright_trash,
         }
     }
 }
@@ -232,7 +236,7 @@ fn overview_image(
         match buildings.building_at_layer(tile(x, y), Layer::Regular) {
             Some((_, building)) => {
                 let color = silhouettes::color(building, theme);
-                match silhouettes::matrix(building) {
+                match silhouettes::matrix(building, shown_rotation(building, style.upright_trash)) {
                     Some(matrix) => {
                         // La ressource « transparaît » sous le motif.
                         if let Some(resource) = resource {
@@ -265,7 +269,7 @@ fn overview_image(
             };
             let [r, g, b] = silhouettes::color(building, theme);
             let (px, py) = (x as usize * OVERLAY_RES, y as usize * OVERLAY_RES);
-            let matrix = silhouettes::matrix(building).unwrap_or([1; 9]);
+            let matrix = silhouettes::matrix(building, building.rotation).unwrap_or([1; 9]);
             for (k, &on) in matrix.iter().enumerate() {
                 if on != 0 {
                     let i = ((py + k / OVERLAY_RES) * n + px + k % OVERLAY_RES) * 4;
@@ -739,6 +743,34 @@ mod tests {
             ChunkStyle::of(&settings).borders,
             Some(chunk_border_color(ThemeId::Dark))
         );
+    }
+
+    /// La vue carte suit le réglage : une poubelle tournée y prend le motif d'une droite.
+    #[test]
+    fn overview_shows_the_trash_upright_with_the_setting() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            placement::{Placement, SimCommand},
+        };
+        let pos = ChunkPos::new(3, -4);
+        let overview = |rotation: Rotation, upright_trash: bool| {
+            let mut world = shapez_sim::SimWorld::new_game(7);
+            let trash = Placement::new(BuildingKind::Trash, pos.origin(), rotation);
+            world
+                .apply(SimCommand::Place(trash))
+                .expect("poubelle posée");
+            let chunk = world.map.chunk(pos).clone();
+            let style = ChunkStyle::of(&Settings {
+                upright_trash,
+                ..Settings::default()
+            });
+            let theme = ThemeId::Light.colors();
+            overview_image(&chunk, pos, &world.buildings, theme, style, Layer::Regular).data
+        };
+        let upright = overview(Rotation::R0, false);
+        assert_ne!(overview(Rotation::R90, false), upright);
+        assert_eq!(overview(Rotation::R90, true), upright);
     }
 
     #[test]

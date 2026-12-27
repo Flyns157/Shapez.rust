@@ -1326,6 +1326,7 @@ fn update_ghost(
     state: Res<PlacementState>,
     sim: Res<Sim>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     assets: Res<AssetServer>,
     mut ghost: Query<(Entity, &mut Sprite, &mut Transform), With<Ghost>>,
 ) {
@@ -1341,7 +1342,8 @@ fn update_ghost(
         return;
     };
     let building = p.building();
-    let (mut sprite, mut transform) = building_sprite(&building, &assets, GHOST_Z);
+    let (mut sprite, mut transform) =
+        building_sprite(&building, &assets, GHOST_Z, settings.upright_trash);
     sprite.image = assets.load(blueprint_sprite_path(&building));
     // `origin = worldPos / tileSize - (0.5, 0.5)` : la tuile d'origine est centrée sur
     // le curseur, quelle que soit la rotation.

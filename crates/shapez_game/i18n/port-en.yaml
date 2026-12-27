@@ -88,6 +88,9 @@ port:
                 numerals:
                     roman: "Roman (I, II, III…)"
                     arabic: "Arabic (1, 2, 3…)"
+            uprightTrash:
+                title: Trash always upright
+                description: "Shows every trash upright, whichever way it was turned when placed: on the map, in the placement preview, in blueprints and in the map view. Only the display changes. Taken from the 'Trash Fixer' mod."
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."

@@ -553,6 +553,12 @@ câbles et les connecteurs de ce calque. L'option reprend le mod
 niveau en chiffres romains (I, II, III), comme le jeu d'origine et par défaut, ou en
 chiffres arabes (1, 2, 3).
 
+« Poubelles toujours à l'endroit » (catégorie « Interface utilisateur », désactivé par
+défaut) affiche les poubelles droites, quelle que soit l'orientation choisie à la pose : sur
+la carte, dans l'aperçu de placement, dans les plans et dans la vue carte. Seul l'affichage
+change : chaque poubelle garde son orientation dans la sauvegarde. L'option reprend le mod
+[« Trash Fixer »](https://skimnerphi.net/mods/trash_fixer/) de dengr1065.
+
 « Pipette et suppression sur le calque de câblage » (catégorie « Avancé », désactivé par
 défaut) permet de reprendre et de supprimer, depuis ce calque, les lecteurs de débit,
 interrupteurs, filtres et afficheurs. Un câble posé au même endroit passe d'abord : il faut
