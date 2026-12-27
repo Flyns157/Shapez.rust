@@ -163,6 +163,10 @@ impl Plugin for EditingUiPlugin {
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
+                Update,
+                undo_upgrades_in_shop.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
                 // Dans `Update`, pas `PostUpdate` : Bevy y ajoute un `Mesh2d` à chaque `Sprite`
                 // apparu, par une commande qui échoue (et plante le jeu) si l'entité a été
                 // supprimée entre-temps par un autre système de `PostUpdate`.
@@ -174,6 +178,59 @@ impl Plugin for EditingUiPlugin {
     }
 }
 
+/// Sens d'un raccourci d'annulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HistoryStep {
+    Undo,
+    Redo,
+}
+
+/// Raccourci d'annulation tapé à cette image. Ctrl+Maj+annuler rétablit aussi, comme
+/// dans la plupart des logiciels.
+fn history_shortcut(input: &PlayerInput) -> Option<HistoryStep> {
+    if !input.shortcut_modifier() {
+        return None;
+    }
+    let undo_key = input.shortcut_key_just_pressed(Action::Undo);
+    if input.shortcut_key_just_pressed(Action::Redo) || (undo_key && input.shift_held()) {
+        Some(HistoryStep::Redo)
+    } else {
+        undo_key.then_some(HistoryStep::Undo)
+    }
+}
+
+/// Dans le menu des améliorations du mode créatif, l'annulation porte sur les paliers
+/// changés en dernier. Elle s'arrête à la première action sur l'usine, que le menu cache.
+fn undo_upgrades_in_shop(
+    input: PlayerInput,
+    panel: Res<OpenPanel>,
+    modals: Query<(), With<Modal>>,
+    overlay: Option<Res<MenuOverlay>>,
+    mut sim: ResMut<Sim>,
+    mut editor: ResMut<Editor>,
+) {
+    if *panel != OpenPanel::Shop
+        || modals.iter().count() != 1
+        || overlay.is_some_and(|overlay| overlay.is_open())
+    {
+        return;
+    }
+    let Some(step) = history_shortcut(&input) else {
+        return;
+    };
+    let history = &mut editor.history;
+    let next = match step {
+        HistoryStep::Undo => history.next_undo(),
+        HistoryStep::Redo => history.next_redo(),
+    };
+    if next.is_some_and(Transaction::is_only_upgrades) {
+        match step {
+            HistoryStep::Undo => history.undo(&mut sim),
+            HistoryStep::Redo => history.redo(&mut sim),
+        };
+    }
+}
+
 /// Rien pendant un menu ou un dialogue : Ctrl+Z y corrige le texte tapé, pas l'usine.
 fn undo_keys(
     input: PlayerInput,
@@ -182,30 +239,21 @@ fn undo_keys(
     mut sim: ResMut<Sim>,
     mut editor: ResMut<Editor>,
 ) {
-    if !input.shortcut_modifier() || !game_input_allowed(overlay, modals) {
+    if !game_input_allowed(overlay, modals) {
         return;
     }
-    // Ctrl+Maj+annuler rétablit aussi, comme dans la plupart des logiciels.
-    let undo_key = input.shortcut_key_just_pressed(Action::Undo);
-    let redo = input.shortcut_key_just_pressed(Action::Redo) || (undo_key && input.shift_held());
-    let undo = !redo && undo_key;
-    if !(undo || redo) {
+    let Some(step) = history_shortcut(&input) else {
         return;
-    }
+    };
     editor.flush();
     editor.selection.clear();
     editor.touch();
-    let done = if undo {
-        editor.history.undo(&mut sim)
-    } else {
-        editor.history.redo(&mut sim)
+    let (done, nothing) = match step {
+        HistoryStep::Undo => (editor.history.undo(&mut sim), "port.editing.nothingToUndo"),
+        HistoryStep::Redo => (editor.history.redo(&mut sim), "port.editing.nothingToRedo"),
     };
     if !done {
-        editor.say(t(if undo {
-            "port.editing.nothingToUndo"
-        } else {
-            "port.editing.nothingToRedo"
-        }));
+        editor.say(t(nothing));
     }
 }
 
@@ -843,6 +891,51 @@ mod tests {
         }
         press_delete(&mut app);
         assert_eq!(belts(&app), 0);
+    }
+
+    /// Le menu des améliorations annule les paliers, mais pas l'usine qu'il cache.
+    #[test]
+    fn the_shop_undoes_tiers_but_not_buildings() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            mode::GameOptions,
+            placement::{Placement, SimCommand},
+            upgrades::UpgradeKind,
+        };
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<Editor>()
+            .insert_resource(OpenPanel::Shop)
+            .insert_resource(Sim(shapez_sim::SimWorld::new_game_with(
+                GameOptions::creative(1),
+            )))
+            .add_systems(Update, undo_upgrades_in_shop);
+        app.world_mut().spawn(Modal::new(true));
+        let kind = UpgradeKind::Belt;
+        let tile = TilePos::new(10, 10);
+        for command in [
+            SimCommand::Place(Placement::new(BuildingKind::Belt, tile, Rotation::R0)),
+            SimCommand::SetUpgradeLevel { kind, level: 4 },
+        ] {
+            let tx = app.world_mut().resource_mut::<Sim>().apply_all([command]);
+            app.world_mut().resource_mut::<Editor>().record(tx);
+        }
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(KeyCode::ControlLeft);
+        keys.press(KeyCode::KeyZ);
+        app.world_mut()
+            .resource_mut::<ButtonInput<bevy::input::keyboard::Key>>()
+            .press(bevy::input::keyboard::Key::Character("z".into()));
+        // La touche reste « tout juste enfoncée » : deux annulations de suite.
+        app.update();
+        app.update();
+        let sim = app.world().resource::<Sim>();
+        assert_eq!(sim.hub.upgrade_level(kind), 0);
+        assert!(sim.buildings.at(tile).is_some(), "le convoyeur reste posé");
     }
 
     #[test]

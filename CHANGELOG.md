@@ -17,6 +17,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Créatif : boutons - et + pour le niveau du hub (#125).
 - Créatif : boutons --, -, + et ++ pour les paliers d'amélioration, de 1 ou de 10, par
   catégorie ou toutes à la fois ; passage au maximum et remise à zéro (#125).
+- Créatif : Ctrl+Z et Ctrl+Y annulent et rétablissent aussi le niveau, les paliers
+  d'amélioration et le contenu des stockages remplis ou vidés à la main (#132).
 - Créatif : pas de tutoriel ni d'astuces de début de partie (#125).
 - Créatif : producteur de formes, et boutons pour remplir ou vider un stockage (#125).
 - Créatif : vitesses x0,1 et x0,5 en plus, avance tick par tick et retour jusqu'à 60 ticks
@@ -47,6 +49,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Creative: - and + buttons for the hub level (#125).
 - Creative: --, -, + and ++ buttons for the upgrade tiers, by 1 or by 10, for one category or
   all at once; max out and reset buttons (#125).
+- Creative: Ctrl+Z and Ctrl+Y also undo and redo the level, the upgrade tiers and the content
+  of storages filled or emptied by hand (#132).
 - Creative: no tutorial and no early game hints (#125).
 - Creative: item producer, and buttons to fill or empty a storage (#125).
 - Creative: extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up to 60 ticks,

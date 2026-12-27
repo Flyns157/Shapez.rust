@@ -195,8 +195,20 @@ pub enum SimEvent {
         kind: crate::upgrades::UpgradeKind,
         level: usize,
     },
-    /// Niveau ou palier changé à la main en mode créatif.
-    ProgressChanged,
+    /// Niveau choisi à la main en mode créatif.
+    LevelSet {
+        previous: u32,
+    },
+    /// Palier d'une famille choisi à la main en mode créatif.
+    UpgradeSet {
+        kind: crate::upgrades::UpgradeKind,
+        previous: usize,
+    },
+    /// Stockage rempli ou vidé à la main en mode créatif ; `tile` est sa tuile d'origine.
+    StorageSet {
+        tile: TilePos,
+        previous: crate::factory::Storage,
+    },
 }
 
 /// Raison d'un refus de commande.

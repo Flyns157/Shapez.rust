@@ -316,10 +316,10 @@ fn show_validity(
 /// l'émetteur d'un coup.
 fn configure(sim: &mut Sim, editor: &mut Editor, target: Target, value: Item) {
     if target.storage {
-        let _ = sim.apply(SimCommand::FillStorage {
+        editor.record(sim.apply_all([SimCommand::FillStorage {
             tile: target.tile,
             item: Some(value),
-        });
+        }]));
         return;
     }
     let tx = sim.apply_all([SimCommand::Configure {
