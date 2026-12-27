@@ -103,6 +103,8 @@ pub enum Action {
     MapZoomIn,
     MapZoomOut,
     CreateMarker,
+    /// Portage : revenir où était la vue avant la dernière balise utilisée (mode créatif).
+    ReturnFromMarker,
     Building(BuildingKind),
     Pipette,
     RotateWhilePlacing,
@@ -125,6 +127,8 @@ pub enum Action {
     MassSelectCopy,
     MassSelectCut,
     MassSelectClear,
+    /// Portage : inverser la couleur des câbles sélectionnés (mode créatif).
+    MassSelectInvertWires,
     ConfirmMassDelete,
     PasteLastBlueprint,
     /// Portage : annuler.
@@ -201,6 +205,7 @@ impl Action {
             A::MapZoomIn,
             A::MapZoomOut,
             A::CreateMarker,
+            A::ReturnFromMarker,
         ]
         .into_iter()
         .chain(BUILDINGS.into_iter().map(A::Building))
@@ -223,6 +228,7 @@ impl Action {
             A::MassSelectCopy,
             A::MassSelectCut,
             A::MassSelectClear,
+            A::MassSelectInvertWires,
             A::ConfirmMassDelete,
             A::PasteLastBlueprint,
             A::Undo,
@@ -264,6 +270,7 @@ impl Action {
             Self::MapZoomIn => "mapZoomIn",
             Self::MapZoomOut => "mapZoomOut",
             Self::CreateMarker => "createMarker",
+            Self::ReturnFromMarker => "returnFromMarker",
             Self::Building(kind) => kind.js_id(),
             Self::Pipette => "pipette",
             Self::RotateWhilePlacing => "rotateWhilePlacing",
@@ -283,6 +290,7 @@ impl Action {
             Self::MassSelectCopy => "massSelectCopy",
             Self::MassSelectCut => "massSelectCut",
             Self::MassSelectClear => "massSelectClear",
+            Self::MassSelectInvertWires => "massSelectInvertWires",
             Self::ConfirmMassDelete => "confirmMassDelete",
             Self::PasteLastBlueprint => "pasteLastBlueprint",
             Self::Undo => "undo",
@@ -327,7 +335,8 @@ impl Action {
             | Self::CenterMap
             | Self::MapZoomIn
             | Self::MapZoomOut
-            | Self::CreateMarker => Category::Navigation,
+            | Self::CreateMarker
+            | Self::ReturnFromMarker => Category::Navigation,
             Self::Building(_) => Category::Buildings,
             Self::Pipette
             | Self::RotateWhilePlacing
@@ -347,6 +356,7 @@ impl Action {
             | Self::MassSelectCopy
             | Self::MassSelectCut
             | Self::MassSelectClear
+            | Self::MassSelectInvertWires
             | Self::ConfirmMassDelete
             | Self::PasteLastBlueprint
             | Self::Undo
@@ -375,8 +385,10 @@ impl Action {
                 | Self::SpeedNormal
                 | Self::SpeedDouble
                 | Self::SpeedQuadruple
+                | Self::ReturnFromMarker
                 | Self::DestroyUnderCursor
                 | Self::MassSelectAllLayers
+                | Self::MassSelectInvertWires
                 | Self::Undo
                 | Self::Redo
         )
@@ -431,6 +443,7 @@ impl Action {
             Self::MapZoomIn => C::Equal,
             Self::MapZoomOut => C::Minus,
             Self::CreateMarker => C::KeyM,
+            Self::ReturnFromMarker => C::Backspace,
             Self::Building(kind) => match kind {
                 K::Belt | K::Wire => C::Digit1,
                 K::Balancer | K::WireTunnel => C::Digit2,
@@ -471,6 +484,7 @@ impl Action {
             Self::MassSelectStart => C::ControlLeft,
             Self::MassSelectCopy => C::KeyC,
             Self::MassSelectClear => C::KeyB,
+            Self::MassSelectInvertWires => C::KeyN,
             Self::ConfirmMassDelete => C::Delete,
             Self::PasteLastBlueprint => C::KeyV,
             Self::Undo => C::KeyZ,
@@ -488,10 +502,11 @@ impl Action {
     }
 }
 
-/// Touches qu'on peut assigner, avec leur nom QWERTY (les modificateurs, Espace et Tab
-/// ont un nom traduit, voir [`key_label`]). Échap et Entrée gardent leur rôle fixe ;
-/// les modificateurs de droite sont ramenés à ceux de gauche ([`canonical`]). Les
-/// flèches s'écrivent en lettres : la police du jeu n'a pas les ⬆ ➡ de l'original.
+/// Touches qu'on peut assigner, avec leur nom QWERTY (les modificateurs, Espace, Tab
+/// et Retour arrière ont un nom traduit, voir [`key_label`]). Échap et Entrée gardent
+/// leur rôle fixe ; les modificateurs de droite sont ramenés à ceux de gauche
+/// ([`canonical`]). Les flèches s'écrivent en lettres : la police du jeu n'a pas les ⬆ ➡
+/// de l'original.
 const ASSIGNABLE: &[(KeyCode, &str)] = {
     use KeyCode as C;
     &[
@@ -572,7 +587,7 @@ const ASSIGNABLE: &[(KeyCode, &str)] = {
         (C::End, "END"),
         (C::PageUp, "PGUP"),
         (C::PageDown, "PGDOWN"),
-        (C::Backspace, "⌫"),
+        (C::Backspace, "BACKSPACE"),
         (C::Minus, "-"),
         (C::Equal, "="),
         (C::Comma, ","),
@@ -749,6 +764,7 @@ pub fn key_label(key: KeyCode) -> String {
         KeyCode::AltLeft => Some("global.keys.alt"),
         KeyCode::Space => Some("global.keys.space"),
         KeyCode::Tab => Some("global.keys.tab"),
+        KeyCode::Backspace => Some("port.keybindingsScreen.backspace"),
         _ => None,
     };
     if let Some(id) = translated {
@@ -870,7 +886,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 28 + 24 + 26);
+        assert_eq!(seen.len(), 29 + 24 + 27);
     }
 
     #[test]

@@ -479,3 +479,51 @@ fn undo_restores_the_level_and_the_tiers() {
     assert!(history.redo(&mut world));
     assert_eq!((world.hub.level, tiers(&world)), (7, [3; 4]));
 }
+
+/// Inverser une partie d'un réseau échange les couleurs, recalcule les formes des câbles
+/// voisins et s'annule d'un coup.
+#[test]
+fn inverting_wires_swaps_colors_and_can_be_undone() {
+    let mut world = SimWorld::with_options(GameOptions::creative(0));
+    let mut history = History::default();
+    let wire = |x, y, variant| {
+        let tile = TilePos::new(x, y);
+        SimCommand::Place(
+            Placement::new(BuildingKind::Wire, tile, Rotation::R0).with_variant(variant),
+        )
+    };
+    // Une ligne de la première couleur, et un câble de la seconde au-dessus du milieu.
+    world.apply_all([
+        wire(5, 5, Variant::Default),
+        wire(6, 5, Variant::Default),
+        wire(7, 5, Variant::Default),
+        wire(6, 4, Variant::Second),
+        placement(BuildingKind::Belt, 6, 5, Rotation::R0),
+    ]);
+    let before = layout(&world);
+    let at = |world: &SimWorld, x, y| {
+        let found = world
+            .buildings
+            .building_at_layer(TilePos::new(x, y), Layer::Wires);
+        let (id, wire) = found.expect("câble");
+        (id, wire.variant, wire.rotation_variant)
+    };
+    let belt = world.buildings.at(TilePos::new(6, 5)).unwrap();
+    let ids = [at(&world, 5, 5).0, at(&world, 6, 5).0, belt];
+
+    let tx = world.invert_wires(&ids);
+    assert_eq!(tx.placed.len(), 2, "le convoyeur n'est pas touché");
+    history.record(tx);
+    let after = layout(&world);
+    assert_eq!(at(&world, 5, 5).1, Variant::Second);
+    // Le câble du milieu quitte celui de droite pour celui du dessus.
+    let (_, variant, shape) = at(&world, 6, 5);
+    assert_eq!((variant, shape), (Variant::Second, wire_type::TURN));
+    assert_eq!(at(&world, 7, 5).1, Variant::Default);
+    assert_eq!(world.buildings.at(TilePos::new(6, 5)), Some(belt));
+
+    assert!(history.undo(&mut world));
+    assert_eq!(layout(&world), before);
+    assert!(history.redo(&mut world));
+    assert_eq!(layout(&world), after);
+}

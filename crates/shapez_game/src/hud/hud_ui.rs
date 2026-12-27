@@ -82,6 +82,8 @@ enum When {
     NotOverview,
     /// Des bâtiments sont sélectionnés sur la carte.
     Selection,
+    /// Des câbles sont sélectionnés, en mode créatif.
+    CreativeWireSelection,
     /// Un plan a été copié et aucun n'est en cours de pose.
     LastBlueprint,
     /// La couche des fils est débloquée.
@@ -101,6 +103,18 @@ enum KeyPart {
     Plus,
     /// Trait penché entre la souris et le clavier.
     Divider,
+}
+
+/// Ligne du portage, absente de l'aide de l'original.
+const INVERT_WIRES: &str = "invertWires";
+
+/// Clé de traduction d'une ligne de l'aide.
+fn hint_key(id: &str) -> String {
+    if id == INVERT_WIRES {
+        format!("port.hud.{id}")
+    } else {
+        format!("ingame.keybindingsOverlay.{id}")
+    }
 }
 
 /// Lignes de l'aide, dans l'ordre de `keybinding_overlay.js`.
@@ -167,6 +181,11 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
             "clearBelts",
             vec![K::Key(Action::MassSelectClear)],
             When::Selection,
+        ),
+        (
+            INVERT_WIRES,
+            vec![K::Key(Action::MassSelectInvertWires)],
+            When::CreativeWireSelection,
         ),
         (
             "switchLayers",
@@ -316,7 +335,7 @@ fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
                     }
                     row.spawn((
                         HintLabel,
-                        Text::new(t(&format!("ingame.keybindingsOverlay.{text}")).to_uppercase()),
+                        Text::new(t(&hint_key(text)).to_uppercase()),
                         TextFont::default(),
                         ScaledFont(10.0),
                         TextColor(HUD_TEXT),
@@ -362,6 +381,9 @@ fn update_key_hints(
             When::IdleNotOverview => !placing && !selection && !overview,
             When::NotOverview => !overview && editor.blueprint.is_none(),
             When::Selection => selection,
+            When::CreativeWireSelection => {
+                sim.mode().is_creative() && editor.has_selected_wires(&sim)
+            }
             When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),
             When::Wires => wires_unlocked(&sim),
         };
@@ -758,8 +780,14 @@ mod tests {
 
     #[test]
     fn every_hint_has_a_translation_key_of_the_js() {
+        crate::i18n::tests::use_test_translations();
         for (text, keys, _) in bindings() {
             assert!(!keys.is_empty());
+            // Seule ligne du portage : sa traduction est dans `port-*.yaml`.
+            if text == INVERT_WIRES {
+                assert_ne!(t(&hint_key(text)), hint_key(text));
+                continue;
+            }
             assert!(
                 [
                     "moveMap",

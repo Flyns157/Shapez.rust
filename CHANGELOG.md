@@ -17,6 +17,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   cours dans le menu pause ; un clic la copie (#142).
 - Les variantes du bâtiment en main s'affichent sous son panneau d'information ; un clic ou
   la touche T en choisit une, et la dernière choisie est retenue pour chaque bâtiment (#153).
+- Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
+  utilisée ; elle se change dans les contrôles (#147).
+- Créatif : N inverse la couleur des câbles de la sélection ; la touche est réglable (#148).
 
 ### Corrections
 
@@ -36,6 +39,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   pause menu; click it to copy it (#142).
 - The variants of the building in hand are shown below its info panel; click one or press T to
   choose it, and the last choice is remembered for each building (#153).
+- Creative: Backspace brings the view back to where it was before the last marker used; the
+  key can be changed in the controls (#147).
+- Creative: N inverts the color of the selected wires; the key can be changed (#148).
 
 ### Fixed
 

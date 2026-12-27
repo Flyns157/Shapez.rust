@@ -279,10 +279,12 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Sélectionner sur les deux calques à la fois (bâtiments et câbles), pour les copier, couper ou supprimer ensemble | Ctrl + Alt + glisser |
 | Supprimer la sélection | Suppr ou X |
 | Vider les items de la sélection | B |
+| Inverser la couleur des câbles de la sélection (créatif) | N |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Tourner le plan | R |
 | Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
 | Poser un repère | M |
+| Revenir où était la vue avant la dernière balise utilisée (créatif) | Retour arrière (⌫) |
 | Épingler une forme du shop | clic sur la forme |
 | Changer de couche (normale, câbles) | E (couche câbles débloquée en terminant le niveau 20) |
 | Basculer un levier | clic sur le levier |
@@ -303,7 +305,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Producteur de formes (créatif) | L |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
-rotation, variante, améliorations, statistiques, couche, repère, export, compteur
+rotation, variante, améliorations, statistiques, couche, repère, retour après une balise, export, compteur
 d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
