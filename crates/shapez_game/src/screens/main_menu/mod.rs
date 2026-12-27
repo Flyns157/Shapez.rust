@@ -82,14 +82,13 @@ impl Plugin for MainMenuPlugin {
             .add_observer(on_activate)
             .add_systems(
                 Update,
-                (
-                    refresh_saves,
-                    finish_file_dialog,
-                    scroll_saves,
-                    refresh_flag,
-                    space_big_label,
-                )
+                (refresh_saves, scroll_saves, refresh_flag, space_big_label)
                     .run_if(in_state(AppState::MainMenu)),
+            )
+            .add_systems(
+                Update,
+                finish_file_dialog
+                    .run_if(in_state(AppState::MainMenu).or_else(in_state(AppState::ShapeGallery))),
             );
         background::build(app);
         loading::build(app);

@@ -95,11 +95,11 @@ fn remember_origin(
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct InfoBack;
 
-/// Destination du retour depuis `state` : Historique → menu principal, À propos et
+/// Destination du retour depuis `state` : Historique et Formes → menu principal, À propos et
 /// Mods → écran d'origine.
 pub(crate) fn back_target(state: AppState, origin: InfoReturn) -> Option<AppState> {
     match state {
-        AppState::Changelog => Some(AppState::MainMenu),
+        AppState::Changelog | AppState::ShapeGallery => Some(AppState::MainMenu),
         s if returns_to_origin(s) => Some(origin.0),
         _ => None,
     }

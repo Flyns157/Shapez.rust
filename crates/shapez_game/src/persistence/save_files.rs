@@ -34,6 +34,8 @@ pub enum FileOutcome {
     },
     /// Fichier écrit (chemin ou nom affichable), ou message d'erreur.
     Exported(Result<String, String>),
+    /// Comme `Exported`, pour l'image d'une forme (page « Formes »).
+    ShapeExported(Result<String, String>),
 }
 
 /// Dialogue de fichiers en cours : un seul à la fois.
@@ -129,6 +131,32 @@ pub fn start_export(task: &mut FileTask, name: &str, native: Vec<u8>, format: Sa
             Ok(()) => FileOutcome::Exported(Ok(shown_path(&file))),
             Err(e) => FileOutcome::Exported(Err(e.to_string())),
         }
+    });
+}
+
+/// Ouvre le dialogue d'enregistrement pour l'image PNG d'une forme, `shape.png` comme
+/// dans `shapez.io-viewer`. Une image ratée est annoncée sans ouvrir de dialogue.
+pub fn start_shape_export(task: &mut FileTask, png: Result<Vec<u8>, String>) {
+    let mut dialog = rfd::AsyncFileDialog::new()
+        .set_title(t("port.viewer.exportTitle"))
+        .set_file_name("shape.png")
+        .add_filter("PNG", &["png"]);
+    if let Some(dir) = export_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    task.spawn(async move {
+        let png = match png {
+            Ok(png) => png,
+            Err(e) => return FileOutcome::ShapeExported(Err(e)),
+        };
+        let Some(file) = dialog.save_file().await else {
+            return FileOutcome::Cancelled;
+        };
+        let written = file.write(&png).await;
+        FileOutcome::ShapeExported(match written {
+            Ok(()) => Ok(shown_path(&file)),
+            Err(e) => Err(e.to_string()),
+        })
     });
 }
 

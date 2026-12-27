@@ -597,7 +597,7 @@ utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
 | Dossier | Contenu |
 |---|---|
 | `render/` | Carte par chunk, bâtiments, items, textures des formes, dessins au-dessus et en dessous des bâtiments, silhouettes de la vue d'ensemble, vignette, export de la base en image |
-| `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, galerie des formes |
+| `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, visualiseur de formes |
 | `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), couche des câbles, compteur d'images |
 | `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
 | `persistence/` | Sauvegardes (autosave, import et export) et paramètres |

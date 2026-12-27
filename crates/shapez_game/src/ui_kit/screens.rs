@@ -4,7 +4,7 @@
 use bevy::{
     picking::hover::Hovered,
     prelude::*,
-    ui_widgets::{ActivateOnPress, Button},
+    ui_widgets::{ActivateOnPress, Button, ControlOrientation, Scrollbar, ScrollbarThumb},
 };
 
 use crate::hud::hud_scale::ScaledNode;
@@ -235,4 +235,32 @@ fn enum_chevron_on_add(
         .commands()
         .entity(ctx.entity)
         .insert(ImageNode::new(image));
+}
+
+/// Barre de défilement fine à droite de la liste `target` (celle du navigateur dans
+/// l'original), à placer à côté d'elle dans le même parent.
+pub fn list_scrollbar(target: Entity, palette: &Palette) -> impl Bundle {
+    (
+        Scrollbar {
+            target,
+            orientation: ControlOrientation::Vertical,
+            min_thumb_length: 20.0,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            top: px(0),
+            bottom: px(0),
+            ..default()
+        },
+        ScaledNode::new(|n, s| n.width = s.px(4.0)),
+        BackgroundColor(palette.row_bg),
+        children![(
+            ScrollbarThumb {
+                border_radius: BorderRadius::all(px(2)),
+                ..default()
+            },
+            BackgroundColor(palette.toggle_off),
+        )],
+    )
 }
