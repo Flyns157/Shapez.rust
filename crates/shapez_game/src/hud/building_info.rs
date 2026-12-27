@@ -25,7 +25,7 @@ use crate::{
     AppState,
     hud::click_through::ClickThrough,
     hud::hud_scale::{ScaledFont, ScaledNode},
-    i18n::{building_name, decimal, format_big_number, t, tf, variant_key},
+    i18n::{building_name, decimal, format_big_number, t, t_raw, tf, variant_key},
     input::placement_ui::{PlacementState, toolbar_key},
     persistence::settings::Settings,
     sim::Sim,
@@ -298,7 +298,7 @@ struct InfoContent {
 
 impl InfoContent {
     fn new(kind: BuildingKind, variant: Variant, upgrades: &Upgrades, compact: bool) -> Self {
-        let description = t(&format!(
+        let description = t_raw(&format!(
             "buildings.{}.{}.description",
             kind.js_id(),
             variant_key(kind, variant)
@@ -528,7 +528,7 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
                     }
                     // `.hotkey` : « Raccourci : » puis la touche.
                     if let Some(key) = &content.hotkey {
-                        let template = t("ingame.buildingPlacement.hotkeyLabel");
+                        let template = t_raw("ingame.buildingPlacement.hotkeyLabel");
                         let (before, after) =
                             template.split_once("<key>").unwrap_or((&template, ""));
                         left.spawn((
@@ -718,6 +718,16 @@ mod tests {
             tutorial_image(BuildingKind::Balancer, Variant::MergerInverse),
             None
         );
+    }
+
+    #[test]
+    fn the_panel_highlights_the_strong_part_of_a_translation() {
+        crate::i18n::tests::use_test_translations();
+        let upgrades = Upgrades::default();
+        let info = InfoContent::new(BuildingKind::Cutter, Variant::Default, &upgrades, false);
+        let strong: Vec<_> = info.description.iter().filter(|s| s.strong).collect();
+        assert_eq!(strong.len(), 1);
+        assert_eq!(strong[0].text, "Gare au blocage !");
     }
 
     #[test]

@@ -557,6 +557,12 @@ pub(crate) mod tests {
             "global:\n    decimalSeparator: \",\"\n    suffix:\n        thousands: k\n        millions: M\n",
         );
         tr.merge_yaml("ingame:\n    shop:\n        tier: Tier <x>\n");
+        tr.merge_yaml(
+            "ingame:\n    buildingPlacement:\n        cycleBuildingVariants: Appuyez sur <key> pour alterner.\n",
+        );
+        tr.merge_yaml(
+            "buildings:\n    cutter:\n        default:\n            description: Coupe. <strong>Gare au blocage !</strong>\n",
+        );
         tr.merge_yaml(PORT_FILES[1].1);
         set_translations(tr);
     }
