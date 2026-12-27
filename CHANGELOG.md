@@ -15,6 +15,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   soit l'orientation choisie à la pose. Reprise du mod « Trash Fixer » (#143).
 - La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
   cours dans le menu pause ; un clic la copie (#142).
+- Import et export de la configuration dans un fichier : les paramètres généraux depuis les
+  options, les touches depuis les contrôles, chacun avec son propre fichier (#150).
 - Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
   utilisée ; elle se change dans les contrôles (#147).
 - Créatif : N inverse la couleur des câbles de la sélection ; la touche est réglable (#148).
@@ -30,6 +32,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   placed. Taken from the “Trash Fixer” mod (#143).
 - The seed of each savegame is shown in the main menu, and the seed of the current game in the
   pause menu; click it to copy it (#142).
+- Import and export of the configuration as a file: general settings from the settings screen,
+  keybindings from the keybindings screen, each with its own file (#150).
 - Creative: Backspace brings the view back to where it was before the last marker used; the
   key can be changed in the controls (#147).
 - Creative: N inverts the color of the selected wires; the key can be changed (#148).

@@ -2,6 +2,8 @@
 //! en-tête « ← OPTIONS », barre latérale des catégories (Général, Interface utilisateur,
 //! Performance, Avancé), accès aux contrôles, aux mods et à « À propos », pied de version,
 //! et une ligne par réglage de `profile/application_settings.js`, dans le même ordre.
+//! L'en-tête porte aussi l'import et l'export, propres au portage
+//! ([`super::config_transfer`]).
 //!
 //! Les réglages s'enregistrent dès qu'ils changent (`settings::save_settings`). La langue
 //! n'est prise en compte qu'au prochain lancement : le dialogue `restartRequired`
@@ -17,10 +19,14 @@ use crate::{
     AppState,
     hud::hud_scale::ScaledNode,
     i18n::{LANGUAGES, language_by_id, t, tf},
-    persistence::settings::{
-        AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
-        ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
+    persistence::{
+        config_files::ConfigKind,
+        settings::{
+            AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
+            ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
+        },
     },
+    screens::config_transfer::spawn_transfer_buttons,
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
     ui_kit::{
@@ -440,11 +446,12 @@ fn version_label() -> String {
 // ---------------------------------------------------------------------------
 // Construction de l'écran
 
-/// Catégorie affichée, et demande de reconstruction (après un choix dans une liste).
+/// Catégorie affichée, et demande de reconstruction (après un choix dans une liste ou
+/// l'import d'un fichier).
 #[derive(Resource, Debug, Default)]
-struct View {
+pub(super) struct View {
     category: Category,
-    dirty: bool,
+    pub(super) dirty: bool,
 }
 
 /// Racine de l'écran ; retient ce qui a servi à le construire.
@@ -530,6 +537,7 @@ fn rebuild(
         p.spawn(ui_kit::screen_header()).with_children(|header| {
             header.spawn((Action::Back, ui_kit::back_button()));
             header.spawn(ui_kit::screen_title(t("settings.title"), palette));
+            spawn_transfer_buttons(header, ConfigKind::Settings);
         });
         p.spawn(ui_kit::screen_panel(palette))
             .with_children(|panel| {
