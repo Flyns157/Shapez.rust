@@ -1,8 +1,9 @@
-//! Informations de débogage en bas à droite, avec F4 (par défaut, réassignable) : `hud/parts/debug_info.js` et `debug_info.scss`. Des lignes en
-//! texte blanc gras ombré, sans fond : nombre de ticks écoulés (absent du JS), fréquence des
-//! ticks, durée moyenne d'un tick, images par seconde et version (`version @ environnement @ commit`). Caché au
-//! lancement, comme dans le jeu d'origine ; son état reste le même d'une partie à
-//! l'autre tant que le jeu est ouvert.
+//! Informations de débogage en bas à droite, avec F4 (par défaut, réassignable) :
+//! `hud/parts/debug_info.js` et `debug_info.scss`. Des lignes en texte blanc gras
+//! ombré, sans fond : nombre de ticks écoulés (absent du JS), fréquence des ticks,
+//! durée moyenne d'un tick, images par seconde et version (`version @ environnement @
+//! commit`). Caché au lancement, comme dans le jeu d'origine ; son état reste le même
+//! d'une partie à l'autre tant que le jeu est ouvert.
 //!
 //! Chaque appui passe à l'étape suivante de [`DebugInfo`] : les valeurs, puis le graphique
 //! des images par seconde, puis celui du temps de calcul d'un tick, puis plus rien. Les
