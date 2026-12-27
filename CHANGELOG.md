@@ -17,6 +17,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   cours dans le menu pause ; un clic la copie (#142).
 - Les variantes du bâtiment en main s'affichent sous son panneau d'information ; un clic ou
   la touche T en choisit une, et la dernière choisie est retenue pour chaque bâtiment (#153).
+- Créatif : avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas.
+  Repris du mod « Reflection » (#149).
 - Alt + clic sélectionne un convoyeur entier, ou un câble entier sur la couche des câbles,
   tunnels compris ; avec Maj, il s'ajoute à la sélection. La touche se change dans les
   contrôles (#146).
@@ -44,6 +46,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   pause menu; click it to copy it (#142).
 - The variants of the building in hand are shown below its info panel; click one or press T to
   choose it, and the last choice is remembered for each building (#153).
+- Creative: with a blueprint in hand, T mirrors it left to right and Shift+T top to bottom.
+  Taken from the “Reflection” mod (#149).
 - Alt + click selects a whole belt, or a whole wire on the wires layer, including tunnels; with
   Shift, it is added to the selection. The key can be changed in the keybindings (#146).
 - Import and export of the configuration as a file: general settings from the settings screen,

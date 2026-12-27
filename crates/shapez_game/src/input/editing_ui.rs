@@ -2,7 +2,8 @@
 //! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), sélection d'un
 //! convoyeur ou d'un câble entier à Alt+clic (Maj pour ajouter), suppression (Suppr ou X),
 //! vidage des items (B), inversion de la couleur des câbles en mode créatif (N), copier
-//! (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
+//! (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) et, en créatif, miroir
+//! (T, Maj+T, comme le mod « Reflection ») ; port simplifié
 //! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
 //! Au-delà de [`MASS_WARNING_THRESHOLD`] bâtiments, couper et supprimer demandent
@@ -614,6 +615,10 @@ fn place_blueprint(
         }
         editor.touch();
     }
+    if sim.mode().is_creative() && input.just_pressed(Action::CycleBuildingVariants) {
+        let vertical = input.pressed(Action::RotateInverseModifier);
+        mirror_blueprint(&mut editor, vertical);
+    }
     let Some(tile) = placement.cursor_tile else {
         return;
     };
@@ -633,6 +638,28 @@ fn place_blueprint(
         )),
         Err(_) => editor.say(t("port.editing.cannotPlace")),
     }
+}
+
+/// Retourne le plan en main, et prévient si des bâtiments n'ont pas de version miroir.
+fn mirror_blueprint(editor: &mut Editor, vertical: bool) {
+    let Some(bp) = editor.blueprint.as_mut() else {
+        return;
+    };
+    if vertical {
+        bp.mirror_vertical();
+    } else {
+        bp.mirror_horizontal();
+    }
+    let mismatches = bp.mirror_mismatches();
+    // L'avertissement du miroir précédent ne vaut plus pour le plan remis à l'endroit.
+    editor.message = None;
+    if mismatches > 0 {
+        editor.say(tf(
+            "port.editing.mirrorMismatch",
+            &[("count", &mismatches.to_string())],
+        ));
+    }
+    editor.touch();
 }
 
 /// Une action à plusieurs étapes s'enregistre quand plus rien n'est maintenu.
@@ -1168,6 +1195,70 @@ mod tests {
         let sim = app.world().resource::<Sim>();
         assert_eq!(sim.hub.upgrade_level(kind), 0);
         assert!(sim.buildings.at(tile).is_some(), "le convoyeur reste posé");
+    }
+
+    /// T retourne le plan de gauche à droite, Maj+T de haut en bas ; rien en survie.
+    #[test]
+    fn t_mirrors_the_blueprint_in_creative_only() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            SimWorld,
+            building::BuildingKind,
+            mode::GameOptions,
+            placement::{Placement, SimCommand},
+        };
+        for creative in [true, false] {
+            let mut world = if creative {
+                SimWorld::new_game_with(GameOptions::creative(1))
+            } else {
+                SimWorld::new_game(1)
+            };
+            let origin = TilePos::new(20, 20);
+            let cutter = Placement::new(BuildingKind::Cutter, origin, Rotation::R90);
+            let id = world.apply(SimCommand::Place(cutter)).unwrap().unwrap();
+            let blueprint = Blueprint::from_buildings(&world, &[id]).unwrap();
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins)
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+                .init_resource::<ButtonInput<MouseButton>>()
+                .init_resource::<OpenPanel>()
+                .init_resource::<PlacementState>()
+                .insert_resource(Sim(world))
+                .insert_resource(Editor {
+                    blueprint: Some(blueprint.clone()),
+                    ..default()
+                })
+                .add_systems(Update, place_blueprint);
+            let mut press = |keys: &[KeyCode]| {
+                for &key in keys {
+                    app.world_mut()
+                        .resource_mut::<ButtonInput<KeyCode>>()
+                        .press(key);
+                }
+                app.update();
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .reset_all();
+                let editor = app.world().resource::<Editor>();
+                (editor.blueprint.clone().unwrap(), editor.message.is_some())
+            };
+
+            let mut expected = blueprint.clone();
+            if creative {
+                expected.mirror_horizontal();
+            }
+            // Le découpeur n'a pas de version miroir : un message le dit.
+            assert_eq!(press(&[KeyCode::KeyT]), (expected, creative));
+            assert_eq!(press(&[KeyCode::KeyT]), (blueprint.clone(), false));
+
+            let mut expected = blueprint;
+            if creative {
+                expected.mirror_vertical();
+            }
+            let pressed = press(&[KeyCode::ShiftLeft, KeyCode::KeyT]);
+            assert_eq!(pressed, (expected, creative));
+        }
     }
 
     #[test]
