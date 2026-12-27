@@ -9,6 +9,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Ajouts
 
+- F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
+  des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
+  cache tout (#162).
 - La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
   confirmation comme dans le jeu d'origine (#160).
 
@@ -22,6 +25,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Added
 
+- F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
+  one the tick computation time graph, and a fourth one hides everything (#162).
 - The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
   confirmation like the original game (#160).
 

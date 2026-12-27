@@ -1,9 +1,13 @@
-//! Informations de débogage en bas à droite, affichées ou cachées avec F4 (par défaut,
-//! réassignable) : `hud/parts/debug_info.js` et `debug_info.scss`. Des lignes en
-//! texte blanc gras ombré, sans fond : nombre de ticks écoulés (absent du JS), fréquence des
-//! ticks, durée moyenne d'un tick, images par seconde et version (`version @ environnement @ commit`). Caché au
-//! lancement, comme dans le jeu d'origine ; son état reste le même d'une partie à
-//! l'autre tant que le jeu est ouvert.
+//! Informations de débogage en bas à droite, avec F4 (par défaut, réassignable) :
+//! `hud/parts/debug_info.js` et `debug_info.scss`. Des lignes en texte blanc gras
+//! ombré, sans fond : nombre de ticks écoulés (absent du JS), fréquence des ticks,
+//! durée moyenne d'un tick, images par seconde et version (`version @ environnement @
+//! commit`). Caché au lancement, comme dans le jeu d'origine ; son état reste le même
+//! d'une partie à l'autre tant que le jeu est ouvert.
+//!
+//! Chaque appui passe à l'étape suivante de [`DebugInfo`] : les valeurs, puis le graphique
+//! des images par seconde, puis celui du temps de calcul d'un tick, puis plus rien. Les
+//! graphiques n'existent pas dans le jeu d'origine.
 
 use bevy::{
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
@@ -13,14 +17,18 @@ use bevy::{
 
 use crate::{
     AppState,
-    hud::hud_scale::ScaledNode,
+    hud::{
+        debug_graphs::{GRAPH_SIZE, History, SAMPLES},
+        hud_scale::ScaledNode,
+    },
     i18n::tf,
     input::keybindings::{Action, just_pressed},
     persistence::settings::Settings,
     sim::{Sim, TickDuration, fixed_hz},
 };
 
-/// Intervalle de mise à jour du texte (`UPDATE_INTERVAL_SECONDS` du JS).
+/// Intervalle entre deux mesures, et entre deux mises à jour du texte
+/// (`UPDATE_INTERVAL_SECONDS` du JS).
 const UPDATE_INTERVAL: f32 = 0.25;
 
 /// `font-size` et `line-height` de `debug_info.scss`, en pixels non mis à l'échelle.
@@ -28,6 +36,9 @@ const FONT_SIZE: f32 = 15.0;
 
 /// `grid-gap` de `debug_info.scss`.
 const LINE_GAP: f32 = 2.0;
+
+/// Taille des légendes des graphiques.
+const CAPTION_SIZE: f32 = 11.0;
 
 #[derive(Debug, Default)]
 pub struct FpsCounterPlugin;
@@ -37,26 +48,134 @@ impl Plugin for FpsCounterPlugin {
         if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
             app.add_plugins(FrameTimeDiagnosticsPlugin::default());
         }
-        app.init_resource::<FpsCounterShown>()
+        app.init_resource::<DebugInfo>()
+            .init_resource::<Histories>()
             .add_systems(OnEnter(AppState::InGame), spawn_counter)
             .add_systems(
                 Update,
-                (toggle_counter, update_counter)
+                (cycle_info, update_counter)
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             );
     }
 }
 
-/// Vrai quand le compteur est affiché.
+/// Ce qui est affiché ; chaque étape garde ce que montrait la précédente.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct FpsCounterShown(pub bool);
-
-#[derive(Component, Debug)]
-struct FpsCounter {
-    /// Temps écoulé depuis la dernière mise à jour du texte.
-    since_update: f32,
+enum DebugInfo {
+    #[default]
+    Hidden,
+    /// Les valeurs du moment.
+    Values,
+    /// En plus, le graphique des images par seconde.
+    FpsGraph,
+    /// En plus, le graphique du temps de calcul d'un tick.
+    AllGraphs,
 }
+
+impl DebugInfo {
+    /// Étape suivante, au prochain appui.
+    fn next(self) -> Self {
+        match self {
+            Self::Hidden => Self::Values,
+            Self::Values => Self::FpsGraph,
+            Self::FpsGraph => Self::AllGraphs,
+            Self::AllGraphs => Self::Hidden,
+        }
+    }
+
+    fn visibility(self) -> Visibility {
+        if self == Self::Hidden {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        }
+    }
+
+    fn shows(self, graph: Graph) -> bool {
+        match graph {
+            Graph::Fps => matches!(self, Self::FpsGraph | Self::AllGraphs),
+            Graph::Tick => self == Self::AllGraphs,
+        }
+    }
+
+    /// Un graphique caché ne prend pas de place entre les lignes.
+    fn display(self, graph: Graph) -> Display {
+        if self.shows(graph) {
+            Display::Flex
+        } else {
+            Display::None
+        }
+    }
+}
+
+/// Mesures de la partie en cours. Elles continuent quand rien n'est affiché : un
+/// graphique qui s'ouvre montre déjà les dernières secondes.
+#[derive(Resource, Debug, Default)]
+struct Histories {
+    fps: History,
+    tick: History,
+    /// Temps réel et images depuis la dernière mesure.
+    elapsed: f32,
+    frames: u32,
+}
+
+impl Histories {
+    /// Compte une image ; vrai quand une nouvelle mesure vient d'être ajoutée.
+    fn frame(&mut self, delta: f32, tick: Option<&mut TickDuration>) -> bool {
+        self.elapsed += delta;
+        self.frames += 1;
+        if self.elapsed < UPDATE_INTERVAL {
+            return false;
+        }
+        self.fps
+            .push(Some(f64::from(self.frames) / f64::from(self.elapsed)));
+        self.tick.push(tick.and_then(TickDuration::take_recent));
+        self.elapsed = 0.0;
+        self.frames = 0;
+        true
+    }
+}
+
+/// Racine des informations de débogage.
+#[derive(Component, Debug)]
+struct FpsCounter;
+
+/// Graphique, sur le nœud qui porte son image.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum Graph {
+    Fps,
+    Tick,
+}
+
+impl Graph {
+    fn color(self) -> [u8; 3] {
+        match self {
+            Self::Fps => [0x66, 0xcc, 0xbc],
+            Self::Tick => [0xff, 0xb3, 0x4d],
+        }
+    }
+
+    fn history(self, histories: &Histories) -> &History {
+        match self {
+            Self::Fps => &histories.fps,
+            Self::Tick => &histories.tick,
+        }
+    }
+
+    /// Légende du haut du graphique : « 60 IPS », « 0.3 ms ».
+    fn scale_label(self, top: f64) -> String {
+        let key = match self {
+            Self::Fps => "port.hud.graphFps",
+            Self::Tick => "port.hud.graphTick",
+        };
+        tf(key, &[("max", &round(top, 6))])
+    }
+}
+
+/// Légende du haut d'un graphique, mise à jour avec son échelle.
+#[derive(Component, Debug, Clone, Copy)]
+struct ScaleLabel(Graph);
 
 /// Ligne du compteur mise à jour périodiquement ; la version ne change pas.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,34 +201,74 @@ pub fn version_line() -> String {
     )
 }
 
-fn spawn_counter(mut commands: Commands, shown: Res<FpsCounterShown>) {
-    let line = |text: String| {
-        (
-            Text::new(text),
-            TextFont {
-                font_size: FontSize::Px(FONT_SIZE),
-                weight: FontWeight::BOLD,
-                ..default()
-            },
-            LineHeight::Px(FONT_SIZE),
-            TextColor(Color::WHITE),
-            // `text-shadow: 1px 1px 3px rgba(#000, 0.4)` : Bevy ne floute pas les
-            // ombres, l'opacité un peu plus forte compense le flou absent.
-            TextShadow {
-                offset: Vec2::new(1.0, 1.0),
-                color: Color::srgba(0.0, 0.0, 0.0, 0.5),
-            },
-            TextLayout::new(Justify::Right, LineBreak::NoWrap),
-            Pickable::IGNORE,
-        )
-    };
-    commands.spawn((
-        FpsCounter {
-            // Premier texte dès l'affichage.
-            since_update: UPDATE_INTERVAL,
+/// Texte blanc ombré, sans fond.
+fn text(text: String, size: f32) -> impl Bundle {
+    (
+        Text::new(text),
+        TextFont {
+            font_size: FontSize::Px(size),
+            weight: FontWeight::BOLD,
+            ..default()
         },
+        LineHeight::Px(size),
+        TextColor(Color::WHITE),
+        // `text-shadow: 1px 1px 3px rgba(#000, 0.4)` : Bevy ne floute pas les
+        // ombres, l'opacité un peu plus forte compense le flou absent.
+        TextShadow {
+            offset: Vec2::new(1.0, 1.0),
+            color: Color::srgba(0.0, 0.0, 0.0, 0.5),
+        },
+        TextLayout::new(Justify::Right, LineBreak::NoWrap),
+        Pickable::IGNORE,
+    )
+}
+
+/// Graphique vide : l'échelle en haut à gauche, la durée couverte en bas à gauche.
+fn graph(graph: Graph, info: DebugInfo) -> impl Bundle {
+    let span = (SAMPLES as f32 * UPDATE_INTERVAL).round().to_string();
+    let corner = |top: Val, bottom: Val| Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(4.0),
+        top,
+        bottom,
+        ..default()
+    };
+    (
+        graph,
+        // L'image vient à la première mise à jour.
+        ImageNode::default().with_mode(NodeImageMode::Stretch),
+        Node {
+            display: info.display(graph),
+            width: Val::Px(GRAPH_SIZE.x),
+            height: Val::Px(GRAPH_SIZE.y),
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![
+            (
+                ScaleLabel(graph),
+                text(String::new(), CAPTION_SIZE),
+                corner(Val::Px(3.0), Val::Auto),
+            ),
+            (
+                text(
+                    tf("port.hud.graphSpan", &[("seconds", &span)]),
+                    CAPTION_SIZE
+                ),
+                corner(Val::Auto, Val::Px(3.0)),
+            ),
+        ],
+    )
+}
+
+fn spawn_counter(mut commands: Commands, info: Res<DebugInfo>) {
+    // Les mesures d'une autre partie ne comptent pas pour celle-ci.
+    commands.insert_resource(Histories::default());
+    let line = |content: String| text(content, FONT_SIZE);
+    commands.spawn((
+        FpsCounter,
         DespawnOnExit(AppState::InGame),
-        visibility(*shown),
+        info.visibility(),
         Node {
             position_type: PositionType::Absolute,
             flex_direction: FlexDirection::Column,
@@ -128,56 +287,50 @@ fn spawn_counter(mut commands: Commands, shown: Res<FpsCounterShown>) {
             (Line::TickCount, line(String::new())),
             (Line::TickRate, line(String::new())),
             (Line::TickDuration, line(String::new())),
+            graph(Graph::Tick, *info),
             (Line::Fps, line(String::new())),
+            graph(Graph::Fps, *info),
             line(version_line()),
         ],
     ));
 }
 
-fn visibility(shown: FpsCounterShown) -> Visibility {
-    if shown.0 {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    }
-}
-
-fn toggle_counter(
+/// Passe à l'étape suivante quand la touche est pressée.
+fn cycle_info(
     keys: Res<ButtonInput<KeyCode>>,
-    mut shown: ResMut<FpsCounterShown>,
+    mut info: ResMut<DebugInfo>,
     mut counter: Query<&mut Visibility, With<FpsCounter>>,
+    mut graphs: Query<(&mut Node, &Graph)>,
 ) {
     if !just_pressed(&keys, Action::ToggleFpsInfo) {
         return;
     }
-    shown.0 = !shown.0;
+    *info = info.next();
     for mut v in &mut counter {
-        *v = visibility(*shown);
+        *v = info.visibility();
+    }
+    for (mut node, graph) in &mut graphs {
+        node.display = info.display(*graph);
     }
 }
 
+/// Mesure en continu ; met à jour ce qui est affiché à chaque mesure, et aussitôt après
+/// un appui.
 fn update_counter(
     time: Res<Time<Real>>,
-    shown: Res<FpsCounterShown>,
+    info: Res<DebugInfo>,
     diagnostics: Res<DiagnosticsStore>,
     settings: Option<Res<Settings>>,
-    tick: Option<Res<TickDuration>>,
+    mut histories: ResMut<Histories>,
+    mut tick: Option<ResMut<TickDuration>>,
     sim: Option<Res<Sim>>,
-    mut counter: Query<&mut FpsCounter>,
-    mut lines: Query<(&mut Text, &Line)>,
+    mut images: ResMut<Assets<Image>>,
+    mut lines: Query<(&mut Text, &Line), Without<ScaleLabel>>,
+    mut graphs: Query<(&mut ImageNode, &Graph)>,
+    mut labels: Query<(&mut Text, &ScaleLabel)>,
 ) {
-    if !shown.0 {
-        return;
-    }
-    let mut refresh = false;
-    for mut state in &mut counter {
-        state.since_update += time.delta_secs();
-        if state.since_update >= UPDATE_INTERVAL {
-            state.since_update = 0.0;
-            refresh = true;
-        }
-    }
-    if !refresh {
+    let measured = histories.frame(time.delta_secs(), tick.as_deref_mut());
+    if *info == DebugInfo::Hidden || !(measured || info.is_changed()) {
         return;
     }
     let fps = diagnostics
@@ -193,6 +346,17 @@ fn update_counter(
             Line::TickDuration => tf("port.hud.tickDuration", &[("ms", &round(tick_ms, 3))]),
             Line::Fps => fps_label(fps),
         };
+    }
+    for (mut node, graph) in &mut graphs {
+        if info.shows(*graph) {
+            // L'ancienne image est libérée avec sa dernière poignée.
+            node.image = images.add(graph.history(&histories).draw(graph.color()));
+        }
+    }
+    for (mut text, ScaleLabel(graph)) in &mut labels {
+        if info.shows(*graph) {
+            text.0 = graph.scale_label(graph.history(&histories).scale_top());
+        }
     }
 }
 
@@ -234,6 +398,79 @@ mod tests {
         assert_eq!(round(11.32849, 3), "11.328");
         assert_eq!(round(2.5, 3), "2.5");
         assert_eq!(round(0.0, 3), "0");
+    }
+
+    #[test]
+    fn key_cycles_values_then_each_graph_then_nothing() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<DebugInfo>()
+            .add_systems(Startup, spawn_counter)
+            .add_systems(Update, cycle_info);
+        app.update();
+        // Visible, graphique des images par seconde, graphique du tick.
+        for expected in [
+            (true, false, false),
+            (true, true, false),
+            (true, true, true),
+            (false, false, false),
+            (true, false, false),
+        ] {
+            let world = app.world_mut();
+            let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::F4);
+            app.update();
+            let world = app.world_mut();
+            let visible = world
+                .query_filtered::<&Visibility, With<FpsCounter>>()
+                .single(world)
+                .is_ok_and(|v| *v != Visibility::Hidden);
+            let shown = |world: &mut World, wanted: Graph| {
+                world
+                    .query::<(&Node, &Graph)>()
+                    .iter(world)
+                    .any(|(node, graph)| *graph == wanted && node.display != Display::None)
+            };
+            let fps = shown(world, Graph::Fps);
+            let tick = shown(world, Graph::Tick);
+            assert_eq!((visible, fps, tick), expected);
+        }
+    }
+
+    #[test]
+    fn graphs_sit_right_below_their_value() {
+        let mut app = App::new();
+        app.init_resource::<DebugInfo>()
+            .add_systems(Startup, spawn_counter);
+        app.update();
+        let world = app.world_mut();
+        let children: Vec<Entity> = world
+            .query_filtered::<&Children, With<FpsCounter>>()
+            .single(world)
+            .expect("compteur affiché")
+            .to_vec();
+        let line = |i: usize| world.get::<Line>(children[i]).copied();
+        let graph = |i: usize| world.get::<Graph>(children[i]).copied();
+        assert_eq!(line(2), Some(Line::TickDuration));
+        assert_eq!(graph(3), Some(Graph::Tick));
+        assert_eq!(line(4), Some(Line::Fps));
+        assert_eq!(graph(5), Some(Graph::Fps));
+        // La version, seule ligne fixe, reste la dernière.
+        assert_eq!(children.len(), 7);
+    }
+
+    #[test]
+    fn samples_average_the_frames_of_each_interval() {
+        let mut histories = Histories::default();
+        let measured = (0..16)
+            .filter(|_| histories.frame(1.0 / 32.0, None))
+            .count();
+        assert_eq!(measured, 2);
+        let mut expected = History::default();
+        expected.push(Some(32.0));
+        expected.push(Some(32.0));
+        assert_eq!(histories.fps, expected);
     }
 
     #[test]

@@ -18,6 +18,9 @@ port:
         tickRate: "Fréquence des ticks : <rate>"
         tickDuration: "Tick : <ms> ms"
         fps: "IPS : <fps> (<ms> ms)"
+        graphFps: "<max> IPS"
+        graphTick: "<max> ms"
+        graphSpan: "<seconds> s"
         paused: En pause
         speed: Vitesse <speed>
     notify:
