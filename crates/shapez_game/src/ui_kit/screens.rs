@@ -66,7 +66,7 @@ fn back_arrow_on_add(
     world
         .commands()
         .entity(ctx.entity)
-        .insert(ImageNode::new(image));
+        .insert((ImageNode::new(image), super::OledLighten));
 }
 
 /// Titre d'écran en capitales (« OPTIONS », « CONTRÔLES »), à côté du [`back_button`].
@@ -99,6 +99,7 @@ pub fn screen_panel(palette: &Palette) -> impl Bundle {
             n.border_radius = BorderRadius::all(s.px(RADIUS));
         }),
         BackgroundColor(palette.panel_bg),
+        Outline::new(px(1), px(0), palette.outline),
     )
 }
 
@@ -234,7 +235,7 @@ fn enum_chevron_on_add(
     world
         .commands()
         .entity(ctx.entity)
-        .insert(ImageNode::new(image));
+        .insert((ImageNode::new(image), super::OledLighten));
 }
 
 /// Barre de défilement fine à droite de la liste `target` (celle du navigateur dans

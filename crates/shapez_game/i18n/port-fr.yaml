@@ -63,6 +63,7 @@ port:
     settings:
         systemLanguage: Langue du système
         systemTheme: Thème du système
+        oledTheme: OLED (noir pur)
         "on": Activé
         "off": Désactivé
         hertz: "<amount> Hz"

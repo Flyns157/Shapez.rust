@@ -48,6 +48,8 @@ fn chunk_border_color(theme: ThemeId) -> [u8; 4] {
         ThemeId::Light => [0, 30, 50, 8],
         // rgba(127, 190, 255, 0.04)
         ThemeId::Dark => [127, 190, 255, 10],
+        // Un peu plus présent : sur du noir, celui du thème sombre disparaît.
+        ThemeId::Oled => [127, 190, 255, 20],
     }
 }
 

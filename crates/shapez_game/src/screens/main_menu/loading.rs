@@ -222,7 +222,7 @@ fn remove_overlay(mut commands: Commands, overlays: Query<Entity, With<LoadingOv
 }
 
 fn spawn_overlay(commands: &mut Commands, theme: ThemeId, quarter: &Handle<Image>) {
-    let dark = theme == ThemeId::Dark;
+    let dark = theme.is_dark();
     let root = commands
         .spawn((
             LoadingOverlay,
@@ -235,10 +235,10 @@ fn spawn_overlay(commands: &mut Commands, theme: ThemeId, quarter: &Handle<Image
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(if dark {
-                BG_DARK
-            } else {
-                ui_kit::colors::MAIN_BG
+            BackgroundColor(match theme {
+                ThemeId::Dark => BG_DARK,
+                ThemeId::Light => ui_kit::colors::MAIN_BG,
+                ThemeId::Oled => Color::BLACK,
             }),
             GlobalZIndex(Z_INDEX),
         ))

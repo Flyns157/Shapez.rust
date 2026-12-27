@@ -36,7 +36,7 @@ use crate::{
     persistence::settings::Settings,
     render::screenshot::Exporting,
     sim::Sim,
-    theme::ThemeId,
+    theme::{ThemeId, ThemedPanel},
     ui_kit::{
         self, ButtonStyle, DialogClose, DialogSpec, FocusOnOpen, InGameDialog, RADIUS, UiPalette,
         colors, font, game_input_allowed,
@@ -170,10 +170,10 @@ fn hint_text() -> String {
 
 /// Couleur des textes : `#333438`, ou blanc en thème sombre (`DarkThemeInvert`).
 fn hud_text(settings: &Settings) -> Color {
-    if settings.theme == ThemeId::Dark {
-        Color::srgb(0.93, 0.93, 0.93)
-    } else {
-        HUD_TEXT
+    match settings.theme {
+        ThemeId::Dark => Color::srgb(0.93, 0.93, 0.93),
+        ThemeId::Light => HUD_TEXT,
+        ThemeId::Oled => crate::theme::OLED.hud_text,
     }
 }
 
@@ -294,7 +294,7 @@ fn spawn_hint(mut commands: Commands) {
                 n.padding = UiRect::all(s.px(7.0));
                 n.border_radius = BorderRadius::all(s.px(RADIUS));
             }),
-            BackgroundColor(colors::INGAME_HUD_BG),
+            ThemedPanel,
         ))
         .with_children(|hint| {
             hint.spawn((

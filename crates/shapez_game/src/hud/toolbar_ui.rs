@@ -249,9 +249,11 @@ fn update_toolbar(
         (Without<ToolbarRow>, Without<ToolbarSlot>),
     >,
 ) {
-    let dark = settings.theme == ThemeId::Dark;
+    let dark = settings.theme.is_dark();
     // `rgba($ingameHudBg, 0.07)`, ou le fond sombre assombri en thème sombre.
-    let row_color = if dark {
+    let row_color = if settings.theme == ThemeId::Oled {
+        crate::ui_kit::OLED.hud_bg
+    } else if dark {
         Color::srgba_u8(0x1f, 0x20, 0x24, 242)
     } else {
         Color::srgba_u8(0x33, 0x34, 0x3b, 16)

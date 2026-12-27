@@ -12,13 +12,14 @@ use crate::{
     hud::hud_scale::ScaledNode,
     i18n::{t, tf},
     persistence::settings::Settings,
+    theme::ThemeId,
     ui_kit::{HoverFade, colors, font, text},
 };
 
 use super::{
-    FLAG_BG, LanguageFlag, MENU_BG, MENU_BG_DARK, MainPanel, MenuButton, MenuLogo,
+    FLAG_BG, LanguageFlag, MainPanel, MenuButton, MenuLogo,
     background::{BackgroundVideo, BrowserBlend},
-    flag_path, is_dark, shown_language, social,
+    flag_path, menu_bg, shown_language, social,
 };
 
 /// Bouton rond blanc du coin supérieur droit (`.settingsButton`, `.exitAppButton`).
@@ -82,8 +83,8 @@ pub(super) fn spawn_menu(
     logo: Option<Res<MenuLogo>>,
     mut video: BackgroundVideo,
 ) {
-    let dark = is_dark(&settings);
-    let background = if dark { MENU_BG_DARK } else { MENU_BG };
+    let dark = settings.theme.is_dark();
+    let background = menu_bg(settings.theme);
     let root = commands
         .spawn((
             DespawnOnExit(AppState::MainMenu),
@@ -98,12 +99,11 @@ pub(super) fn spawn_menu(
             BackgroundColor(background),
         ))
         .id();
-    video.spawn(
-        &mut commands,
-        root,
-        if dark { MENU_BG_DARK } else { MENU_BG },
-    );
-    spawn_vignette(&mut commands, &assets, background, root);
+    // En OLED, ni vidéo ni vignette : le fond reste éteint.
+    if settings.theme != ThemeId::Oled {
+        video.spawn(&mut commands, root, background);
+        spawn_vignette(&mut commands, &assets, background, root);
+    }
     social::spawn_corner(&mut commands, &assets, dark, root);
     spawn_corner_buttons(&mut commands, &assets, &settings, root);
     spawn_logo(&mut commands, logo.as_deref(), root);

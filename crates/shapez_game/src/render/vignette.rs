@@ -14,7 +14,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use crate::{AppState, persistence::settings::Settings, theme::ThemeId};
+use crate::{AppState, persistence::settings::Settings};
 
 /// Sous tous les éléments du HUD.
 const VIGNETTE_Z: i32 = -100;
@@ -65,7 +65,7 @@ impl Plugin for VignettePlugin {
 
 /// La vignette est-elle affichée pour ces réglages ?
 pub fn vignette_shown(settings: &Settings) -> bool {
-    settings.vignette && settings.theme != ThemeId::Dark
+    settings.vignette && !settings.theme.is_dark()
 }
 
 fn spawn_vignette(mut commands: Commands, assets: Res<AssetServer>, settings: Res<Settings>) {
@@ -166,7 +166,7 @@ mod tests {
         settings.vignette = false;
         assert!(!vignette_shown(&settings));
         settings.vignette = true;
-        settings.theme = ThemeId::Dark;
+        settings.theme = crate::theme::ThemeId::Dark;
         assert!(!vignette_shown(&settings));
     }
 }

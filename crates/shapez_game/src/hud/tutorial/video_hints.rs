@@ -106,7 +106,7 @@ fn update_hint(
                     }),
                 ));
                 let color = match theme {
-                    ThemeId::Dark => HUD_TEXT_INVERTED,
+                    ThemeId::Dark | ThemeId::Oled => HUD_TEXT_INVERTED,
                     ThemeId::Light => HUD_TEXT,
                 };
                 title.spawn(text(t("ingame.tutorialHints.title"), font::SMALL, color));

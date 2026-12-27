@@ -376,10 +376,10 @@ fn update_key_hints(
             text.0 = wanted;
         }
     }
-    let color = if settings.theme == ThemeId::Dark {
-        Color::WHITE
-    } else {
-        HUD_TEXT
+    let color = match settings.theme {
+        ThemeId::Dark => Color::WHITE,
+        ThemeId::Light => HUD_TEXT,
+        ThemeId::Oled => crate::theme::OLED.hud_text,
     };
     for mut text in &mut labels {
         text.set_if_neq(TextColor(color));
@@ -497,6 +497,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 .with_children(|button_node| {
                     let mut icon = button_node.spawn((
                         ImageNode::new(assets.load(button.icon(false))),
+                        crate::ui_kit::OledLighten,
                         Node {
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,

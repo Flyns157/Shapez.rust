@@ -119,6 +119,7 @@ pub(crate) fn notification_bg(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgba_u8(0x33, 0x34, 0x38, ALPHA),
         ThemeId::Dark => Color::srgba_u8(0x55, 0x59, 0x5d, ALPHA),
+        ThemeId::Oled => Color::srgba_u8(0x1a, 0x1b, 0x20, ALPHA),
     }
 }
 

@@ -21,7 +21,6 @@ use crate::{
     persistence::settings::Settings,
     render::shape_textures::ShapeTextures,
     sim::Sim,
-    theme::ThemeId,
     ui_kit::{DarkThemeInvert, HoverFade},
 };
 
@@ -53,7 +52,7 @@ pub(super) fn update_pinned(
 
     // Thème sombre : repères `*_inverted.png` ; les boutons sont inversés à la volée
     // (`DarkThemeInvert`).
-    let dark = settings.theme == ThemeId::Dark;
+    let dark = settings.theme.is_dark();
     let suffix = if dark { "_inverted" } else { "" };
     let goal_marker: Handle<Image> =
         assets.load(format!("ui/icons/current_goal_marker{suffix}.png"));

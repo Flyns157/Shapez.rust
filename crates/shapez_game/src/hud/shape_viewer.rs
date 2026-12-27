@@ -16,7 +16,7 @@ use crate::{
     render::shape_textures::ShapeTextures,
     theme::ThemeId,
     ui_kit::{
-        ButtonStyle, DialogSpec, InGameDialog, RADIUS, UiPalette, font, spawn_dialog,
+        self, ButtonStyle, DialogSpec, InGameDialog, RADIUS, UiPalette, font, spawn_dialog,
         styled_button, text, upper,
     },
 };
@@ -103,6 +103,11 @@ fn open_viewer(
             Color::srgba_u8(0, 10, 20, 51),
             Color::srgb_u8(0xcc, 0xcc, 0xcc),
             Color::srgba_u8(255, 255, 255, 128),
+        ),
+        ThemeId::Oled => (
+            ui_kit::OLED.row_bg,
+            ui_kit::OLED.text,
+            Color::srgba_u8(255, 255, 255, 64),
         ),
     };
 

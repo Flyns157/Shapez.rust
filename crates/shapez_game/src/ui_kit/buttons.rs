@@ -7,12 +7,13 @@ use bevy::{
     ui_widgets::{ActivateOnPress, Button},
 };
 
-use crate::hud::hud_scale::ScaledNode;
+use crate::{hud::hud_scale::ScaledNode, persistence::settings::Settings, theme::ThemeId};
 
 use super::{HoverFade, RADIUS, colors, text, upper};
 
 pub(super) fn build(app: &mut App) {
-    app.add_systems(PostUpdate, release_buttons);
+    app.add_systems(Update, disabled_buttons)
+        .add_systems(PostUpdate, release_buttons);
 }
 
 /// Relâche les boutons restés enfoncés alors qu'aucun pointeur n'appuie plus. Un bouton
@@ -90,6 +91,23 @@ pub fn styled_button(style: ButtonStyle, label: impl Into<String>, font_size: f3
         // `InteractionDisabled` empêche `Activate` sur un bouton grisé.
         DisabledIf(disabled),
     )
+}
+
+/// Boutons grisés : gris clair, ou gris sombre en thème OLED, qui évite les aplats
+/// clairs.
+fn disabled_buttons(
+    settings: Res<Settings>,
+    mut buttons: Query<(Ref<ButtonStyle>, &mut BackgroundColor)>,
+) {
+    let color = match settings.theme {
+        ThemeId::Dark | ThemeId::Light => ButtonStyle::Disabled.color(),
+        ThemeId::Oled => Color::srgb_u8(0x2a, 0x2c, 0x33),
+    };
+    for (style, mut background) in &mut buttons {
+        if *style == ButtonStyle::Disabled && (style.is_added() || settings.is_changed()) {
+            background.set_if_neq(BackgroundColor(color));
+        }
+    }
 }
 
 /// Ajoute `InteractionDisabled` si vrai ; à placer dans un bundle.

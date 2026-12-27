@@ -39,7 +39,7 @@ use crate::{
 pub use self::buttons::{ButtonStyle, icon_button, key_badge, styled_button};
 pub use self::controls::{slider, toggle};
 pub use self::copy_text::{CopyText, copy_text};
-pub use self::dark_invert::DarkThemeInvert;
+pub use self::dark_invert::{DarkThemeInvert, OledLighten};
 pub use self::dialogs::{
     ChoiceMade, DialogButtons, DialogClose, DialogDismissed, DialogKey, DialogParts, DialogSpec,
     FocusOnOpen, InGameDialog, Modal, dialog_button, spawn_choice_dialog, spawn_confirm_dialog,
@@ -104,6 +104,13 @@ pub struct Palette {
     pub slider_track: Color,
     /// Choix non sélectionné dans un dialogue de liste.
     pub choice_bg: Color,
+    /// Voile derrière les dialogues.
+    pub veil: Color,
+    /// Filet autour des panneaux et des dialogues, là où le fond ne suffit pas à les
+    /// détacher.
+    pub outline: Color,
+    /// Fond des panneaux du HUD posés sur la carte (`$ingameHudBg`).
+    pub hud_bg: Color,
 }
 
 pub const LIGHT: Palette = Palette {
@@ -118,6 +125,9 @@ pub const LIGHT: Palette = Palette {
     toggle_on: Color::srgb_u8(0x39, 0x3a, 0x42),
     slider_track: Color::srgb_u8(0xdd, 0xdf, 0xe5),
     choice_bg: Color::srgb_u8(0xec, 0xed, 0xee),
+    veil: colors::MODAL_VEIL,
+    outline: Color::NONE,
+    hud_bg: colors::INGAME_HUD_BG,
 };
 
 pub const DARK: Palette = Palette {
@@ -132,6 +142,27 @@ pub const DARK: Palette = Palette {
     toggle_on: colors::GREEN,
     slider_track: Color::srgb_u8(0x6a, 0x6d, 0x75),
     choice_bg: Color::srgb_u8(0x5a, 0x5d, 0x65),
+    veil: colors::MODAL_VEIL,
+    outline: Color::NONE,
+    hud_bg: colors::INGAME_HUD_BG,
+};
+
+/// Thème OLED : pages en noir pur, surfaces en gris presque noirs séparées par un filet.
+pub const OLED: Palette = Palette {
+    page_bg: Color::BLACK,
+    panel_bg: Color::BLACK,
+    row_bg: Color::srgb_u8(0x15, 0x16, 0x1a),
+    heading: Color::srgb_u8(0xd6, 0xd7, 0xdc),
+    text: Color::srgb_u8(0xb4, 0xb5, 0xba),
+    text_dim: Color::srgb_u8(0x86, 0x88, 0x90),
+    dialog_bg: Color::BLACK,
+    toggle_off: Color::srgb_u8(0x34, 0x36, 0x3e),
+    toggle_on: colors::GREEN,
+    slider_track: Color::srgb_u8(0x34, 0x36, 0x3e),
+    choice_bg: Color::srgb_u8(0x1a, 0x1b, 0x20),
+    veil: Color::srgba(0.0, 0.0, 0.0, 0.8),
+    outline: Color::srgb_u8(0x2a, 0x2c, 0x33),
+    hud_bg: Color::srgba(8.0 / 255.0, 8.0 / 255.0, 10.0 / 255.0, 0.9),
 };
 
 /// Palette du thème choisi dans les paramètres.
@@ -139,6 +170,7 @@ pub fn palette(theme: ThemeId) -> &'static Palette {
     match theme {
         ThemeId::Light => &LIGHT,
         ThemeId::Dark => &DARK,
+        ThemeId::Oled => &OLED,
     }
 }
 
