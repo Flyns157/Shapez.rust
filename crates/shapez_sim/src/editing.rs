@@ -10,7 +10,7 @@ use shapez_core::{Rotation, ShapeDef, TilePos};
 
 use crate::{
     SimWorld,
-    building::{Building, BuildingKind, Layer, Variant},
+    building::{Building, BuildingKind, Layer, MirrorFit, Variant, dimensions, mirrored},
     factory::Storage,
     placement::{BuildingId, CommandError, Placement, SimCommand, SimEvent},
     upgrades::{UpgradeKind, find_nice_integer_value},
@@ -305,6 +305,8 @@ impl SimWorld {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Blueprint {
     entries: Vec<Placement>,
+    /// Le plan est le reflet de l'original (un nombre impair de miroirs).
+    mirrored: bool,
 }
 
 impl Blueprint {
@@ -339,7 +341,10 @@ impl Blueprint {
                 p
             })
             .collect();
-        Some(Self { entries })
+        Some(Self {
+            entries,
+            mirrored: false,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -376,6 +381,54 @@ impl Blueprint {
         for _ in 0..3 {
             self.rotate_cw();
         }
+    }
+
+    /// Miroir gauche-droite par rapport à la tuile d'ancrage (mod « Reflection »). Chaque
+    /// bâtiment garde l'emprise de son reflet et prend sa variante miroir s'il en a une.
+    pub fn mirror_horizontal(&mut self) {
+        for p in &mut self.entries {
+            let (w, h) = dimensions(p.kind, p.variant);
+            let reflection = mirrored(p.kind, p.variant, p.rotation_variant);
+            // Tuile du bâtiment dont le reflet devient l'origine.
+            let corner = match reflection.turn {
+                Rotation::R180 => TilePos::new(0, h - 1),
+                _ => TilePos::new(w - 1, 0),
+            };
+            let corner = p.building().local_to_world(corner);
+            p.origin = TilePos::new(-corner.x, corner.y);
+            p.rotation = p.rotation.inverted().then(reflection.turn);
+            p.original_rotation = p.original_rotation.inverted().then(reflection.turn);
+            p.variant = reflection.variant;
+            p.rotation_variant = reflection.rotation_variant;
+        }
+        self.mirrored = !self.mirrored;
+    }
+
+    /// Miroir haut-bas : un miroir gauche-droite suivi d'un demi-tour.
+    pub fn mirror_vertical(&mut self) {
+        self.mirror_horizontal();
+        self.rotate_cw();
+        self.rotate_cw();
+    }
+
+    /// Nombre de bâtiments que le miroir n'a pas pu refléter fidèlement ; 0 si le plan
+    /// est à l'endroit. Les sorties de signal d'un lecteur ou d'un stockage ne comptent
+    /// que si le plan a des câbles.
+    pub fn mirror_mismatches(&self) -> usize {
+        if !self.mirrored {
+            return 0;
+        }
+        let wires = self.has_layer(Layer::Wires);
+        self.entries
+            .iter()
+            .filter(
+                |p| match mirrored(p.kind, p.variant, p.rotation_variant).fit {
+                    MirrorFit::Exact => false,
+                    MirrorFit::SwappedSignals => wires,
+                    MirrorFit::Misaligned => true,
+                },
+            )
+            .count()
     }
 
     /// Coût en formes de plan ; gratuit en mode créatif.

@@ -8,7 +8,7 @@ port:
         freeplayLevel: Mode libre, niveau <level>
         wiresLayer: "[Couche câbles]"
         blueprint: "Plan : <count> bâtiments, coût <cost> formes de plan (en stock : <stock>) - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
-        blueprintFree: "Plan : <count> bâtiments - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
+        blueprintFree: "Plan : <count> bâtiments - clic = poser, <rotateWhilePlacing> = tourner, <cycleBuildingVariants> = miroir gauche-droite, <rotateInverseModifier>+<cycleBuildingVariants> = miroir haut-bas, clic droit/Échap = annuler"
         selection: "Sélection : <count> bâtiments - <confirmMassDelete>/<destroyUnderCursor> = supprimer, <massSelectClear> = vider, <massSelectCopy> = copier, <massSelectCut> = couper, Échap = annuler"
         invertWires: Inverser la couleur des câbles
         placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variante, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer)
@@ -33,6 +33,7 @@ port:
         cleared: Items retirés de <count> bâtiment(s)
         blueprintsLocked: Les plans (copier-coller) se débloquent au niveau 12
         cannotAfford: "Pas assez de formes de plan : <cost> requises (<shape>)"
+        mirrorMismatch: "Bâtiments sans version miroir : <count>. Vérifiez leurs entrées et sorties."
         cannotPlace: Aucun bâtiment du plan ne peut être posé ici
     menu:
         shapes: Formes

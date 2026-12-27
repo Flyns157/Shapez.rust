@@ -4,7 +4,7 @@ use shapez_core::{Alea, Color, Item, Rotation, TilePos};
 use shapez_sim::mode::GameOptions;
 use shapez_sim::{
     SimWorld,
-    building::{BuildingKind, Layer, Variant, wire_type},
+    building::{Building, BuildingKind, Layer, Variant, wire_type},
     editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprint_cost, blueprint_shape},
     placement::{CommandError, Placement, SimCommand},
     upgrades::UpgradeKind,
@@ -478,6 +478,143 @@ fn undo_restores_the_level_and_the_tiers() {
     assert!(history.redo(&mut world));
     assert!(history.redo(&mut world));
     assert_eq!((world.hub.level, tiers(&world)), (7, [3; 4]));
+}
+
+/// Tuiles reliées par les convoyeurs et câbles d'une zone, reflétées en x autour de
+/// `axis` si besoin.
+fn links(world: &SimWorld, min_x: i32, max_x: i32, axis: Option<i32>) -> Vec<String> {
+    use shapez_core::Direction;
+    let x = |x: i32| axis.map_or(x, |a| 2 * a - x);
+    let dir = |d: Direction| match d {
+        Direction::Left | Direction::Right if axis.is_some() => d.inverted(),
+        _ => d,
+    };
+    let mut out: Vec<String> = world
+        .buildings
+        .iter()
+        .filter(|(_, b)| (min_x..=max_x).contains(&b.origin.x))
+        .flat_map(|(_, b)| {
+            let slots = b.world_slots();
+            let ins = slots.acceptors.into_iter().map(|s| (s.pos, s.from, "in"));
+            let outs = slots.ejectors.into_iter().map(|s| (s.pos, s.to, "out"));
+            ins.chain(outs)
+                .map(|(p, d, way)| format!("{:?} {way} {} {} {:?}", b.kind, x(p.x), p.y, dir(d)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn mirrored_blueprints_stay_connected_once_placed() {
+    let mut world = SimWorld::new_game_with(GameOptions::creative(1));
+    // Une ligne qui monte, tourne à droite, passe un répartiteur compact et un peintre,
+    // et un angle de câbles.
+    let place = |kind, variant, x, y, rot| {
+        SimCommand::Place(Placement::new(kind, TilePos::new(x, y), rot).with_variant(variant))
+    };
+    use BuildingKind::{Balancer, Belt, Painter, Wire};
+    world.apply_all([
+        place(Belt, Variant::Default, 20, 22, Rotation::R0),
+        place(Belt, Variant::Default, 20, 21, Rotation::R0),
+        place(Belt, Variant::Default, 20, 20, Rotation::R90),
+        place(Balancer, Variant::Splitter, 21, 20, Rotation::R90),
+        place(Belt, Variant::Default, 21, 21, Rotation::R180),
+        place(Painter, Variant::Default, 22, 20, Rotation::R0),
+        place(Belt, Variant::Default, 24, 20, Rotation::R90),
+        place(Wire, Variant::Default, 20, 20, Rotation::R0),
+        place(Wire, Variant::Default, 21, 20, Rotation::R0),
+        place(Wire, Variant::Default, 20, 21, Rotation::R0),
+    ]);
+    let ids: Vec<_> = world
+        .buildings
+        .iter()
+        .filter(|(_, b)| b.kind.is_removable())
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(ids.len(), 10);
+    let original = Blueprint::from_buildings(&world, &ids).unwrap();
+    let anchor = world.buildings.get(ids[0]).unwrap().origin
+        - original
+            .placements_at(TilePos::new(0, 0))
+            .next()
+            .unwrap()
+            .origin;
+
+    let mut blueprint = original.clone();
+    blueprint.mirror_horizontal();
+    assert_eq!(blueprint.mirror_mismatches(), 0);
+    // L'aperçu est déjà celui du plan posé : la pose ne réoriente rien.
+    let target = TilePos::new(60, anchor.y);
+    let expected: Vec<_> = blueprint.placements_at(target).collect();
+    let tx = world.place_blueprint(&blueprint, target).unwrap();
+    assert_eq!(tx.placed.len(), 10);
+    // Un câble droit est le même après un demi-tour.
+    let shape = |b: &Building| {
+        let straight_wire = b.kind == Wire && b.rotation_variant == wire_type::FORWARD;
+        let turns = b.rotation.quarter_turns() % if straight_wire { 2 } else { 4 };
+        (b.origin, b.variant, turns, b.rotation_variant)
+    };
+    for (placement, (_, building)) in expected.iter().zip(&tx.placed) {
+        assert_eq!(
+            shape(building),
+            shape(&placement.building()),
+            "{building:?}"
+        );
+    }
+    // Chaque entrée et chaque sortie est au reflet de sa place d'origine.
+    let shift = target.x - anchor.x;
+    assert_eq!(
+        links(&world, 50, 70, None),
+        links(&world, 10, 30, Some(anchor.x))
+            .iter()
+            .map(|link| {
+                let mut words: Vec<String> = link.split(' ').map(str::to_owned).collect();
+                words[2] = (words[2].parse::<i32>().unwrap() + shift).to_string();
+                words.join(" ")
+            })
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn mirroring_twice_gives_the_blueprint_back() {
+    let mut world = SimWorld::new_game_with(GameOptions::creative(1));
+    // Tous les bâtiments et leurs variantes, tournés de façons différentes.
+    let mut commands = Vec::new();
+    for kind in BuildingKind::ALL.into_iter().filter(|k| k.is_removable()) {
+        for &variant in kind.variants() {
+            let n = commands.len();
+            let origin = TilePos::new(20 + 6 * (n % 8) as i32, 20 + 6 * (n / 8) as i32);
+            commands.push(SimCommand::Place(
+                Placement::new(kind, origin, Rotation::ALL[n % 4]).with_variant(variant),
+            ));
+        }
+    }
+    let count = commands.len();
+    let tx = world.apply_all(commands);
+    let ids: Vec<_> = tx.placed.iter().map(|(id, _)| *id).collect();
+    assert_eq!(ids.len(), count);
+    let original = Blueprint::from_buildings(&world, &ids).unwrap();
+
+    let mut blueprint = original.clone();
+    blueprint.mirror_horizontal();
+    assert_ne!(blueprint, original);
+    assert!(blueprint.mirror_mismatches() > 0);
+    blueprint.mirror_horizontal();
+    assert_eq!(blueprint, original);
+    assert_eq!(blueprint.mirror_mismatches(), 0);
+    blueprint.mirror_vertical();
+    blueprint.mirror_vertical();
+    assert_eq!(blueprint, original);
+    // Un miroir dans chaque sens équivaut à un demi-tour.
+    blueprint.mirror_horizontal();
+    blueprint.mirror_vertical();
+    let mut turned = original;
+    turned.rotate_cw();
+    turned.rotate_cw();
+    assert_eq!(blueprint, turned);
 }
 
 /// Inverser une partie d'un réseau échange les couleurs, recalcule les formes des câbles

@@ -15,6 +15,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   soit l'orientation choisie à la pose. Reprise du mod « Trash Fixer » (#143).
 - La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
   cours dans le menu pause ; un clic la copie (#142).
+- Créatif : avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas.
+  Repris du mod « Reflection » (#149).
 - Alt + clic sélectionne un convoyeur entier, ou un câble entier sur la couche des câbles,
   tunnels compris ; avec Maj, il s'ajoute à la sélection. La touche se change dans les
   contrôles (#146).
@@ -35,6 +37,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   placed. Taken from the “Trash Fixer” mod (#143).
 - The seed of each savegame is shown in the main menu, and the seed of the current game in the
   pause menu; click it to copy it (#142).
+- Creative: with a blueprint in hand, T mirrors it left to right and Shift+T top to bottom.
+  Taken from the “Reflection” mod (#149).
 - Alt + click selects a whole belt, or a whole wire on the wires layer, including tunnels; with
   Shift, it is added to the selection. The key can be changed in the keybindings (#146).
 - Import and export of the configuration as a file: general settings from the settings screen,
