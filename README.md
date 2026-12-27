@@ -288,6 +288,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Vider les items de la sélection | B |
 | Inverser la couleur des câbles de la sélection (créatif) | N |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
+| Changer la variante du bâtiment en main (la dernière choisie est retenue pour chaque bâtiment) | T, ou clic sur la variante sous le panneau d'information |
 | Tourner le plan | R |
 | Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
 | Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
@@ -356,7 +357,7 @@ Le détail des outils, les hooks git et les conventions du projet sont dans
 débogage) et prépare un dossier prêt à archiver dans `target/packages/` :
 
 ```text
-shapez-rs-0.7.0-x86_64-unknown-linux-gnu/
+shapez-rs-0.8.0-x86_64-unknown-linux-gnu/
 ├── shapez-rs          (shapez-rs.exe sous Windows), assets intégrés
 ├── LICENSE
 ├── NOTICE
@@ -384,7 +385,7 @@ Linux x86_64, Windows x86_64, macOS (Apple Silicon et Intel) et le web :
 
 - lancé à la main depuis l'onglet Actions (« Run workflow »), il produit les cinq
   archives comme artefacts du run ;
-- sur un tag `v*` (`git tag v0.7.0 && git push origin v0.7.0`), il les joint en plus à
+- sur un tag `v*` (`git tag v0.8.0 && git push origin v0.8.0`), il les joint en plus à
   une release GitHub **en brouillon**, à relire puis publier depuis l'onglet Releases.
 
 ### Version web
@@ -393,7 +394,7 @@ Linux x86_64, Windows x86_64, macOS (Apple Silicon et Intel) et le web :
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130   # la version de wasm-bindgen dans Cargo.lock
 cargo xtask web
-cd target/packages/shapez-rs-0.7.0-web && python3 -m http.server 8000
+cd target/packages/shapez-rs-0.8.0-web && python3 -m http.server 8000
 ```
 
 puis ouvrir <http://localhost:8000>. Le dossier contient `index.html`, `favicon.png`, `shapez.js`,
@@ -496,8 +497,8 @@ session du terminal : `$env:SHAPEZ_SEED = "1234"`, puis `cargo run`.
 
 Les parties sont sauvegardées automatiquement toutes les 2 minutes et en quittant. Le
 menu principal liste les sauvegardes existantes, avec leur seed ; le menu pause montre celle
-de la partie en cours. Un clic sur la seed la copie. Les sauvegardes sont rangées dans le dossier de
-données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
+de la partie en cours. Un clic sur la seed la copie. Les sauvegardes sont rangées dans le
+dossier de données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
 
 | Plateforme | Dossier |
 |---|---|
