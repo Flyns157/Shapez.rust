@@ -14,14 +14,14 @@ use crate::{
     hud::click_through::ClickThrough,
     hud::creative::speed_text,
     hud::hud_scale::{ScaledFont, ScaledNode},
-    hud::notifications::{NotificationKind, Notify, notification_bg},
+    hud::notifications::notification_bg,
     hud::shop::OpenPanel,
     i18n::{t, tf},
     input::camera::Zoom,
     input::editing_ui::Editor,
     input::keybindings::{Action, base_label},
     input::placement_ui::{PlacementState, has_direction_lock, stays_in_placement_mode},
-    persistence::saves::{Saves, save_now},
+    persistence::saves::{SaveQueue, Saves, save_in_background},
     persistence::settings::Settings,
     sim::{CurrentSave, GameSpeed, Sim},
     state::MenuOverlay,
@@ -705,10 +705,10 @@ fn on_menu_button(
     buttons: Query<&MenuButton>,
     sim: Option<Res<Sim>>,
     saves: Res<Saves>,
+    queue: Res<SaveQueue>,
     current: Option<Res<CurrentSave>>,
     mut panel: ResMut<OpenPanel>,
     mut overlay: ResMut<MenuOverlay>,
-    mut notify: MessageWriter<Notify>,
 ) {
     let Ok(&button) = buttons.get(activate.event_target()) else {
         return;
@@ -729,13 +729,9 @@ fn on_menu_button(
             };
         }
         MenuButton::Save => {
-            if let Some(sim) = sim
-                && save_now(&saves, &sim, current.as_deref())
-            {
-                notify.write(Notify(
-                    t("ingame.notifications.gameSaved"),
-                    NotificationKind::Saved,
-                ));
+            // La notification part quand le fichier est écrit (`notify_autosave`).
+            if let Some(sim) = sim {
+                save_in_background(&saves, &queue, &sim, current.as_deref());
             }
         }
         // Menu pause (Continuer, Paramètres, Menu principal), comme Échap.
