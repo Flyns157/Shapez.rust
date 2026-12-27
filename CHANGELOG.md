@@ -7,6 +7,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+## 0.7.0
+
 ### Ajouts
 
 - Modes de jeu « Survie » et « Créatif », choisis à la création d'une partie et gardés dans
@@ -83,7 +85,7 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 </details>
 
-## 0.6.0
+## 0.6.0 – 2026-12-26
 
 ### Ajouts
 
