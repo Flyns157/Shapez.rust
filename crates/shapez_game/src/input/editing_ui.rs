@@ -1,6 +1,6 @@
 //! Édition de masse : annuler et rétablir (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z), sélection au
 //! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), suppression (Suppr ou X), vidage des items (B),
-//! copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
+//! inversion de la couleur des câbles en mode créatif (N), copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
 //! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
 //! Au-delà de [`MASS_WARNING_THRESHOLD`] bâtiments, couper et supprimer demandent
@@ -14,7 +14,7 @@
 use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_core::TilePos;
 use shapez_sim::{
-    building::Layer,
+    building::{BuildingKind, Layer},
     editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction},
     placement::{BuildingId, CommandError},
     unlocks::blueprints_unlocked,
@@ -91,6 +91,14 @@ impl Editor {
                 .iter()
                 .filter_map(|&id| sim.buildings.get(id))
                 .any(|b| b.kind.layer() == Layer::Wires)
+    }
+
+    /// La sélection contient au moins un câble.
+    pub fn has_selected_wires(&self, sim: &Sim) -> bool {
+        self.selection
+            .iter()
+            .filter_map(|&id| sim.buildings.get(id))
+            .any(|b| b.kind == BuildingKind::Wire)
     }
 
     /// Un plan a déjà été copié : Ctrl+V peut le recoller.
@@ -392,6 +400,21 @@ fn do_delete(sim: &mut Sim, editor: &mut Editor) {
     editor.touch();
 }
 
+/// Inverse la couleur des câbles sélectionnés, en une seule étape d'annulation. La
+/// sélection reste en place, avec les nouveaux identifiants des câbles reposés.
+fn do_invert_wires(sim: &mut Sim, editor: &mut Editor) {
+    let tx = sim.invert_wires(&editor.selection);
+    if tx.is_empty() {
+        return;
+    }
+    editor
+        .selection
+        .retain(|&id| sim.buildings.get(id).is_some());
+    editor.selection.extend(tx.placed.iter().map(|&(id, _)| id));
+    editor.record(tx);
+    editor.touch();
+}
+
 /// Copie la sélection dans le presse-papiers et le plan en main.
 fn do_copy(
     sim: &Sim,
@@ -471,6 +494,10 @@ fn selection_actions(
             &[("count", &selection.len().to_string())],
         ));
         editor.touch();
+        return;
+    }
+    if !ctrl && sim.mode().is_creative() && input.just_pressed(Action::MassSelectInvertWires) {
+        do_invert_wires(&mut sim, &mut editor);
         return;
     }
     let delete = !ctrl
@@ -898,6 +925,64 @@ mod tests {
         }
         press_delete(&mut app);
         assert_eq!(belts(&app), 0);
+    }
+
+    /// N échange les couleurs des câbles choisis, sans toucher aux convoyeurs ni perdre la
+    /// sélection ; Ctrl+Z annule tout d'un coup. Sans effet en survie.
+    #[test]
+    fn n_inverts_the_selected_wires_in_creative_mode() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::Variant,
+            mode::GameMode,
+            placement::{Placement, SimCommand},
+        };
+        let mut app = app_with_selection(2, false);
+        app.add_systems(Update, undo_keys.before(selection_actions));
+        let tiles = [TilePos::new(0, 20), TilePos::new(1, 20)];
+        for (tile, variant) in tiles.into_iter().zip([Variant::Default, Variant::Second]) {
+            let wire = Placement::new(BuildingKind::Wire, tile, Rotation::R0).with_variant(variant);
+            let mut sim = app.world_mut().resource_mut::<Sim>();
+            let id = sim.apply(SimCommand::Place(wire)).unwrap().unwrap();
+            app.world_mut().resource_mut::<Editor>().selection.push(id);
+        }
+        let colors = |app: &App| {
+            let sim = app.world().resource::<Sim>();
+            tiles.map(|tile| {
+                let wire = sim.buildings.building_at_layer(tile, Layer::Wires);
+                wire.expect("câble toujours posé").1.variant
+            })
+        };
+        let press_invert = |app: &mut App| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::KeyN);
+            app.update();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+        };
+        let (before, after) = (
+            [Variant::Default, Variant::Second],
+            [Variant::Second, Variant::Default],
+        );
+
+        press_invert(&mut app);
+        assert_eq!(colors(&app), before, "sans effet en survie");
+
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .set_mode(GameMode::Creative);
+        press_invert(&mut app);
+        assert_eq!(colors(&app), after);
+        assert_eq!(app.world().resource::<Editor>().selection.len(), 4);
+        // La sélection suit les câbles reposés : une seconde pression les rend.
+        press_invert(&mut app);
+        assert_eq!(colors(&app), before);
+
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(colors(&app), after);
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(colors(&app), before);
+        assert_eq!(belts(&app), 4);
     }
 
     /// Le menu des améliorations annule les paliers, mais pas l'usine qu'il cache.

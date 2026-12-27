@@ -870,6 +870,7 @@ mod tests {
                 "massSelectCopy",
                 "massSelectCut",
                 "massSelectClear",
+                "massSelectInvertWires",
                 "confirmMassDelete",
                 "pasteLastBlueprint",
                 "undo",

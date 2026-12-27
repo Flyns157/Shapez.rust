@@ -125,6 +125,8 @@ pub enum Action {
     MassSelectCopy,
     MassSelectCut,
     MassSelectClear,
+    /// Portage : inverser la couleur des câbles sélectionnés (mode créatif).
+    MassSelectInvertWires,
     ConfirmMassDelete,
     PasteLastBlueprint,
     /// Portage : annuler.
@@ -223,6 +225,7 @@ impl Action {
             A::MassSelectCopy,
             A::MassSelectCut,
             A::MassSelectClear,
+            A::MassSelectInvertWires,
             A::ConfirmMassDelete,
             A::PasteLastBlueprint,
             A::Undo,
@@ -283,6 +286,7 @@ impl Action {
             Self::MassSelectCopy => "massSelectCopy",
             Self::MassSelectCut => "massSelectCut",
             Self::MassSelectClear => "massSelectClear",
+            Self::MassSelectInvertWires => "massSelectInvertWires",
             Self::ConfirmMassDelete => "confirmMassDelete",
             Self::PasteLastBlueprint => "pasteLastBlueprint",
             Self::Undo => "undo",
@@ -347,6 +351,7 @@ impl Action {
             | Self::MassSelectCopy
             | Self::MassSelectCut
             | Self::MassSelectClear
+            | Self::MassSelectInvertWires
             | Self::ConfirmMassDelete
             | Self::PasteLastBlueprint
             | Self::Undo
@@ -377,6 +382,7 @@ impl Action {
                 | Self::SpeedQuadruple
                 | Self::DestroyUnderCursor
                 | Self::MassSelectAllLayers
+                | Self::MassSelectInvertWires
                 | Self::Undo
                 | Self::Redo
         )
@@ -471,6 +477,7 @@ impl Action {
             Self::MassSelectStart => C::ControlLeft,
             Self::MassSelectCopy => C::KeyC,
             Self::MassSelectClear => C::KeyB,
+            Self::MassSelectInvertWires => C::KeyN,
             Self::ConfirmMassDelete => C::Delete,
             Self::PasteLastBlueprint => C::KeyV,
             Self::Undo => C::KeyZ,
@@ -870,7 +877,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 28 + 24 + 26);
+        assert_eq!(seen.len(), 28 + 24 + 27);
     }
 
     #[test]
