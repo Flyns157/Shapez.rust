@@ -18,6 +18,7 @@
 pub mod analytics;
 pub mod belt_path;
 pub mod building;
+pub mod discovered;
 pub mod editing;
 pub mod factory;
 pub mod freeplay;

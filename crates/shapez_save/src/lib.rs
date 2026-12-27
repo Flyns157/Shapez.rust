@@ -16,12 +16,13 @@
 //! Le CRC détecte les fichiers tronqués ou corrompus : le chargeur renvoie alors une
 //! erreur au lieu de paniquer.
 
+pub mod discovered;
 pub mod disk;
 pub mod legacy;
 pub mod migrations;
 pub mod storage;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use shapez_sim::{SimWorld, mode::GameMode};
 
 /// Signature des fichiers de sauvegarde.
@@ -167,19 +168,28 @@ pub fn read_meta(bytes: &[u8]) -> Result<SaveMeta, SaveError> {
 /// Décode un fichier, en migrant l'état si besoin.
 pub fn decode(bytes: &[u8]) -> Result<(SaveMeta, SimWorld), SaveError> {
     let parts = split(bytes)?;
+    let meta = serde_json::from_slice(parts.meta)?;
+    let mut world: SimWorld = read_state(&parts)?;
+    world.announce_buildings();
+    Ok((meta, world))
+}
+
+/// Lit l'état, ou seulement les champs que `T` déclare.
+fn read_state<T: DeserializeOwned>(parts: &Parts<'_>) -> Result<T, SaveError> {
     if parts.version > FORMAT_VERSION {
         return Err(SaveError::TooNew {
             version: parts.version,
         });
     }
-    let meta = serde_json::from_slice(parts.meta)?;
     let json =
         zstd::bulk::decompress(parts.state, MAX_STATE_BYTES).map_err(|_| SaveError::Corrupted)?;
+    // Au format courant, pas besoin de l'arbre des migrations, lourd pour une grande usine.
+    if parts.version == FORMAT_VERSION {
+        return Ok(serde_json::from_slice(&json)?);
+    }
     let mut state: serde_json::Value = serde_json::from_slice(&json)?;
     migrations::migrate(parts.version, &mut state)?;
-    let mut world: SimWorld = serde_json::from_value(state)?;
-    world.announce_buildings();
-    Ok((meta, world))
+    Ok(serde_json::from_value(state)?)
 }
 
 #[cfg(test)]
