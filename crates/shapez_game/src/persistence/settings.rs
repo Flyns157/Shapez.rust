@@ -62,6 +62,9 @@ pub struct Settings {
     /// Chiffres du palier des améliorations ; absent du jeu d'origine, toujours en
     /// chiffres romains.
     pub upgrade_tier_numerals: TierNumerals,
+    /// Poubelles affichées sans tenir compte de leur orientation, option reprise du mod
+    /// « Trash Fixer » ; absente du jeu d'origine.
+    pub upright_trash: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -120,6 +123,7 @@ impl Default for Settings {
             machine_utilization: false,
             displays_on_wires_layer: false,
             upgrade_tier_numerals: TierNumerals::Roman,
+            upright_trash: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
@@ -512,6 +516,7 @@ mod tests {
             refresh_rate: RefreshRate::Hz120,
             vsync: Vsync::Disabled,
             upgrade_tier_numerals: TierNumerals::Arabic,
+            upright_trash: true,
             autosave_interval: AutosaveInterval::Disabled,
             movement_speed: MovementSpeed::ExtremelyFast,
             vignette: false,
@@ -531,6 +536,7 @@ mod tests {
         assert!(partial.vignette);
         assert!(!partial.follow_system_theme);
         assert_eq!(partial.upgrade_tier_numerals, TierNumerals::Roman);
+        assert!(!partial.upright_trash);
         assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
 
         std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();

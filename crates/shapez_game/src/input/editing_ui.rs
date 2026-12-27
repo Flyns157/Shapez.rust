@@ -629,11 +629,17 @@ fn draw_blueprint(
     editor: Res<Editor>,
     sim: Res<Sim>,
     placement: Res<PlacementState>,
+    settings: Res<Settings>,
     assets: Res<AssetServer>,
     ghosts: Query<Entity, With<BlueprintGhost>>,
-    mut drawn: Local<Option<(u64, Option<TilePos>, u64)>>,
+    mut drawn: Local<Option<(u64, Option<TilePos>, u64, bool)>>,
 ) {
-    let key = (editor.version, placement.cursor_tile, sim.tick_count() / 30);
+    let key = (
+        editor.version,
+        placement.cursor_tile,
+        sim.tick_count() / 30,
+        settings.upright_trash,
+    );
     if *drawn == Some(key) {
         return;
     }
@@ -652,7 +658,8 @@ fn draw_blueprint(
             Layer::Regular => SELECTION_Z + 1.0,
             Layer::Wires => SELECTION_Z + 2.0,
         };
-        let (mut sprite, transform) = building_sprite(&building, &assets, z);
+        let (mut sprite, transform) =
+            building_sprite(&building, &assets, z, settings.upright_trash);
         sprite.color = if affordable && sim.buildings.can_place(&p).is_ok() {
             Color::WHITE.with_alpha(0.7)
         } else {

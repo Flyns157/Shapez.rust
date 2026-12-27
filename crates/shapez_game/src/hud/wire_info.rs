@@ -63,7 +63,7 @@ enum Bubble {
 /// Le curseur touche-t-il le motif du bâtiment (`getIsEntityIntersectedWithMatrix`) ?
 /// `tile` : position du curseur en tuiles fractionnaires.
 fn touches_pattern(building: &Building, tile: Vec2) -> bool {
-    let Some(matrix) = silhouettes::matrix(building) else {
+    let Some(matrix) = silhouettes::matrix(building, building.rotation) else {
         return true;
     };
     let res = OVERLAY_RES as f32;
@@ -75,7 +75,7 @@ fn touches_pattern(building: &Building, tile: Vec2) -> bool {
 /// Cellules (centre, côté) d'une tuile repeinte : le motif 3 × 3, ou la tuile pleine.
 fn cells(building: &Building, tile: TilePos, out: &mut Vec<(Vec2, f32)>) {
     let cell = TILE_SIZE / OVERLAY_RES as f32;
-    match silhouettes::matrix(building) {
+    match silhouettes::matrix(building, building.rotation) {
         Some(matrix) => {
             for (k, &on) in matrix.iter().enumerate() {
                 if on == 0 {
