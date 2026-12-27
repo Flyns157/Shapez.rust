@@ -1,7 +1,8 @@
 //! Écran des contrôles (port de `states/keybindings.js` et `css/states/keybindings.scss`),
 //! ouvert depuis les paramètres, du menu principal ou par-dessus la partie.
 //!
-//! En-tête « ← CONTRÔLES », bandeau d'astuce et bouton RÉINITIALISER LES CONTRÔLES (avec
+//! En-tête « ← CONTRÔLES » (avec, propres au portage, l'import et l'export des touches, voir
+//! [`super::config_transfer`]), bandeau d'astuce et bouton RÉINITIALISER LES CONTRÔLES (avec
 //! confirmation), puis la liste par catégories de `KEYMAPPINGS` : libellé gris, touche en
 //! bleu, crayon (dialogue « CHANGER LES CONTRÔLES ») et réinitialisation, grisée tant que
 //! la touche est celle par défaut.
@@ -29,8 +30,12 @@ use crate::{
     AppState,
     hud::hud_scale::ScaledNode,
     i18n::t,
-    input::keybindings::{self, Action, Category, canonical, is_assignable, key_name},
-    persistence::settings::{Settings, toggle_fullscreen},
+    input::keybindings::{self, Action, Category, canonical, is_assignable, set_key},
+    persistence::{
+        config_files::ConfigKind,
+        settings::{Settings, toggle_fullscreen},
+    },
+    screens::config_transfer::spawn_transfer_buttons,
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
     ui_kit::{
@@ -310,6 +315,7 @@ fn spawn_screen(commands: &mut Commands, palette: &Palette, theme: ThemeId) {
             root.spawn(ui_kit::screen_header()).with_children(|header| {
                 header.spawn((Control::Back, ui_kit::back_button()));
                 header.spawn(ui_kit::screen_title(t("keybindings.title"), palette));
+                spawn_transfer_buttons(header, ConfigKind::Keybindings);
             });
             root.spawn(ui_kit::screen_panel(palette))
                 .with_children(|panel| {
@@ -554,17 +560,6 @@ fn key_button_on_add(
 
 // ---------------------------------------------------------------------------
 // Actions
-
-/// Enregistre une touche dans les surcharges ; la touche par défaut retire la surcharge.
-fn set_key(settings: &mut Settings, action: Action, key: KeyCode) {
-    if key == action.default_key() {
-        settings.keybindings.remove(action.id());
-    } else {
-        settings
-            .keybindings
-            .insert(action.id().to_owned(), key_name(key));
-    }
-}
 
 /// Ouvre le dialogue « CHANGER LES CONTRÔLES » (`editKeybinding`).
 fn spawn_capture_dialog(commands: &mut Commands, palette: &Palette) -> Entity {
@@ -868,6 +863,7 @@ mod tests {
                 "massSelectStart",
                 "massSelectSelectMultiple",
                 "massSelectAllLayers",
+                "massSelectLine",
                 "massSelectCopy",
                 "massSelectCut",
                 "massSelectClear",

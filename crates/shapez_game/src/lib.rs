@@ -74,6 +74,7 @@ impl Plugin for GamePlugin {
                 asset_dir: asset_dir().to_path_buf(),
             },
             screens::settings_ui::SettingsUiPlugin,
+            screens::config_transfer::ConfigTransferPlugin,
             (theme::ThemePlugin, system_theme::SystemThemePlugin),
             hud::color_blind::ColorBlindPlugin,
             state::AppStatePlugin,

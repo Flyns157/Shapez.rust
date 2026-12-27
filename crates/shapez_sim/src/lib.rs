@@ -24,6 +24,7 @@ pub mod factory;
 pub mod freeplay;
 pub mod history;
 pub mod hub_goals;
+pub mod lines;
 pub mod map;
 pub mod marks;
 pub mod mode;

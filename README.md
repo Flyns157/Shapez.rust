@@ -277,6 +277,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 |---|---|
 | Sélectionner une zone | Ctrl + glisser (ajouter Maj pour étendre la sélection) |
 | Sélectionner sur les deux calques à la fois (bâtiments et câbles), pour les copier, couper ou supprimer ensemble | Ctrl + Alt + glisser |
+| Sélectionner un convoyeur ou un câble entier, tunnels compris (le câble sur la couche câbles) | Alt + clic (ajouter Maj pour étendre la sélection) |
 | Supprimer la sélection | Suppr ou X |
 | Vider les items de la sélection | B |
 | Inverser la couleur des câbles de la sélection (créatif) | N |
@@ -306,7 +307,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
 rotation, variante, améliorations, statistiques, couche, repère, retour après une balise, export, compteur
-d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse, tick par tick) se changent
+d'images, vider et supprimer la sélection, sélection sur tous les calques, sélection d'une ligne entière, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
 #### Visualiseur de formes
@@ -590,6 +591,18 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | macOS | `~/Library/Application Support/shapez-rs/settings.json` |
 | Windows | `%APPDATA%\shapez-rs\config\settings.json` |
 
+Pour garder, partager ou reprendre une configuration sur un autre ordinateur, les boutons
+**Importer** et **Exporter** sont en haut à droite de deux écrans, chacun avec son fichier :
+
+| Écran | Fichier proposé | Contenu |
+|---|---|---|
+| Paramètres | `shapez-rust-settings.json` | tous les paramètres, sauf les touches |
+| Contrôles | `shapez-rust-keybindings.json` | la touche de chaque action |
+
+Un import s'applique tout de suite et ne touche pas à ce que contient l'autre fichier. Une
+entrée absente garde sa valeur actuelle ; une entrée inconnue ou invalide est ignorée et
+signalée. `settings.json`, le fichier du jeu, n'est pas un fichier d'import.
+
 ## Organisation du code
 
 | Crate | Rôle | Dépend de Bevy |
@@ -623,7 +636,7 @@ utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
 | `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, visualiseur de formes |
 | `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), mode créatif, tutoriel, couche des câbles, compteur d'images |
 | `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
-| `persistence/` | Sauvegardes (autosave, import et export) et paramètres |
+| `persistence/` | Sauvegardes (autosave, import et export) et paramètres (import et export compris) |
 | racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit/`), lecture des assets au démarrage |
 
 ### Nom du projet
