@@ -259,3 +259,30 @@ port:
     # --- Historique des versions : seul ce titre, le reste vient de CHANGELOG.md
     changelog:
         unreleased: Non publié
+    # Import et export des paramètres et des touches, un fichier pour chacun
+    configFiles:
+        import: Importer
+        export: Exporter
+        filter: Configuration de Shapez.rust
+        exportedText: "Le fichier a été écrit dans :<br><br><path>"
+        exportFailedTitle: Export impossible
+        exportFailedText: "Le fichier n’a pas pu être écrit :<br><br><error>"
+        importFailedTitle: Import impossible
+        notAConfigFile: "Ce fichier n’est pas un fichier de configuration de Shapez.rust, ou il est abîmé. Rien n’a été changé."
+        ignored: "Entrées ignorées, car inconnues ou invalides : <list>"
+        settings:
+            importTitle: Importer les paramètres
+            exportTitle: Exporter les paramètres
+            exportedTitle: Paramètres exportés
+            exportedNote: "Les touches n’y sont pas : elles s’exportent depuis l’écran des contrôles."
+            importedTitle: Paramètres importés
+            importedText: "Les paramètres du fichier sont appliqués. Vos touches n’ont pas changé."
+            wrongFile: "Ce fichier contient des paramètres, pas des touches : importez-le depuis l’écran des paramètres. Rien n’a été changé."
+        keybindings:
+            importTitle: Importer les touches
+            exportTitle: Exporter les touches
+            exportedTitle: Touches exportées
+            exportedNote: "Les autres paramètres n’y sont pas : ils s’exportent depuis l’écran des paramètres."
+            importedTitle: Touches importées
+            importedText: "Les touches du fichier sont appliquées. Vos autres paramètres n’ont pas changé."
+            wrongFile: "Ce fichier contient des touches, pas des paramètres : importez-le depuis l’écran des contrôles. Rien n’a été changé."

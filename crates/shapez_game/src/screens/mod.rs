@@ -2,6 +2,7 @@
 
 pub(crate) mod about;
 pub(crate) mod changelog;
+pub(crate) mod config_transfer;
 pub(crate) mod gallery;
 pub(crate) mod keybindings_ui;
 pub(crate) mod main_menu;

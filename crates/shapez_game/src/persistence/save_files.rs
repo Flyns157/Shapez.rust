@@ -38,20 +38,26 @@ pub enum FileOutcome {
     ShapeExported(Result<String, String>),
 }
 
-/// Dialogue de fichiers en cours : un seul à la fois.
-#[derive(Resource, Debug, Default)]
-pub struct FileTask {
-    slot: Option<Arc<Mutex<Option<FileOutcome>>>>,
+/// Dialogue de fichiers en cours : un seul à la fois par type de résultat.
+#[derive(Resource, Debug)]
+pub struct FileTask<T: Send + 'static = FileOutcome> {
+    slot: Option<Arc<Mutex<Option<T>>>>,
 }
 
-impl FileTask {
+impl<T: Send + 'static> Default for FileTask<T> {
+    fn default() -> Self {
+        Self { slot: None }
+    }
+}
+
+impl<T: Send + 'static> FileTask<T> {
     pub fn is_busy(&self) -> bool {
         self.slot.is_some()
     }
 
-    fn spawn(
+    pub(crate) fn spawn(
         &mut self,
-        future: impl Future<Output = FileOutcome> + ConditionalSend + 'static,
+        future: impl Future<Output = T> + ConditionalSend + 'static,
     ) -> Option<()> {
         if self.is_busy() {
             return None;
@@ -71,7 +77,7 @@ impl FileTask {
     }
 
     /// Résultat du dialogue, une fois terminé.
-    pub fn poll(&mut self) -> Option<FileOutcome> {
+    pub fn poll(&mut self) -> Option<T> {
         let outcome = self.slot.as_ref()?.lock().ok()?.take()?;
         self.slot = None;
         Some(outcome)
@@ -161,18 +167,18 @@ pub fn start_shape_export(task: &mut FileTask, png: Result<Vec<u8>, String>) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn shown_path(file: &rfd::FileHandle) -> String {
+pub(super) fn shown_path(file: &rfd::FileHandle) -> String {
     file.path().display().to_string()
 }
 
 #[cfg(target_arch = "wasm32")]
-fn shown_path(file: &rfd::FileHandle) -> String {
+pub(super) fn shown_path(file: &rfd::FileHandle) -> String {
     file.file_name()
 }
 
 /// Dossier proposé à l'export : Téléchargements, sinon le dossier personnel.
 #[cfg(not(target_arch = "wasm32"))]
-fn export_dir() -> Option<std::path::PathBuf> {
+pub(super) fn export_dir() -> Option<std::path::PathBuf> {
     let dirs = directories::UserDirs::new()?;
     Some(
         dirs.download_dir()
@@ -181,7 +187,7 @@ fn export_dir() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn export_dir() -> Option<std::path::PathBuf> {
+pub(super) fn export_dir() -> Option<std::path::PathBuf> {
     None
 }
 
