@@ -361,7 +361,9 @@ fn sync_buildings(
             }
             SimEvent::LevelCompleted(_)
             | SimEvent::UpgradePurchased { .. }
-            | SimEvent::ProgressChanged => {}
+            | SimEvent::LevelSet { .. }
+            | SimEvent::UpgradeSet { .. }
+            | SimEvent::StorageSet { .. } => {}
         }
     }
 }

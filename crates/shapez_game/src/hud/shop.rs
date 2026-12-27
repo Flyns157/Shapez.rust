@@ -27,6 +27,7 @@ use crate::{
     hud::shape_viewer::ViewShapeDetails,
     i18n::{format_big_number, t, tf, upgrade_name},
     input::camera::CameraSet,
+    input::editing_ui::Editor,
     input::keybindings::{Action, just_pressed},
     persistence::settings::{Settings, TierNumerals},
     render::shape_textures::ShapeTextures,
@@ -914,6 +915,7 @@ fn on_activate(
     infos: Query<&InfoButton>,
     // Absent hors partie (boutons du menu principal).
     sim: Option<ResMut<Sim>>,
+    mut editor: ResMut<Editor>,
     mut commands: Commands,
 ) {
     let target = activate.event_target();
@@ -926,10 +928,15 @@ fn on_activate(
         // Refus silencieux si les formes manquent : le bouton est alors grisé.
         let _ = sim.apply(SimCommand::UnlockUpgrade(kind));
     } else if let Ok(&TierButton { kind, change }) = tiers.get(target) {
-        for kind in kind.map_or(UpgradeKind::ALL.to_vec(), |kind| vec![kind]) {
-            let level = change.apply(sim.hub.upgrade_level(kind));
-            let _ = sim.apply(SimCommand::SetUpgradeLevel { kind, level });
-        }
+        let commands: Vec<SimCommand> = UpgradeKind::ALL
+            .into_iter()
+            .filter(|&k| kind.is_none_or(|kind| kind == k))
+            .map(|kind| SimCommand::SetUpgradeLevel {
+                kind,
+                level: change.apply(sim.hub.upgrade_level(kind)),
+            })
+            .collect();
+        editor.record(sim.apply_all(commands));
     } else if let Ok(&PinButton(def)) = pins.get(target) {
         let id = sim.registry.intern(def);
         sim.marks.toggle_pin(id);

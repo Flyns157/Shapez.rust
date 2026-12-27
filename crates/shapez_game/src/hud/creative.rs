@@ -29,6 +29,7 @@ use crate::{
     hud::signal_edit::SignalEdit,
     i18n::{decimal, t},
     input::camera::{CameraSet, CameraView, MainCamera, TILE_SIZE, Zoom, tile_to_world},
+    input::editing_ui::Editor,
     persistence::settings::Settings,
     sim::{GameSpeed, Rewind, Sim, StepTicks, keeps_history},
     ui_kit::{ButtonStyle, HoverFade, RADIUS, colors, font, styled_button, text},
@@ -447,6 +448,7 @@ fn on_activate(
     mut steps: MessageWriter<StepTicks>,
     selected: Res<SelectedStorage>,
     mut signal_edit: ResMut<SignalEdit>,
+    mut editor: ResMut<Editor>,
 ) {
     let (Ok(&tool), Some(mut sim)) = (tools.get(activate.event_target()), sim) else {
         return;
@@ -458,21 +460,25 @@ fn on_activate(
         Tool::Pause => speed.paused = !speed.paused,
         Tool::Level(step) => {
             let level = sim.hub.level.saturating_add_signed(step).max(1);
-            let _ = sim.apply(SimCommand::SetLevel(level));
+            editor.record(sim.apply_all([SimCommand::SetLevel(level)]));
         }
         Tool::FillStorage => {
-            if let Some(tile) = selected.0
-                && sim
-                    .apply(SimCommand::FillStorage { tile, item: None })
-                    .is_err()
-            {
-                // Stockage vide : c'est au joueur de dire de quoi le remplir.
+            let Some(tile) = selected.0 else { return };
+            let is_empty = sim
+                .buildings
+                .at(tile)
+                .and_then(|id| sim.factory.storage(id))
+                .is_some_and(|storage| storage.item.is_none());
+            if is_empty {
+                // C'est au joueur de dire de quoi le remplir.
                 signal_edit.open_storage(tile);
+            } else {
+                editor.record(sim.apply_all([SimCommand::FillStorage { tile, item: None }]));
             }
         }
         Tool::ClearStorage => {
             if let Some(tile) = selected.0 {
-                let _ = sim.apply(SimCommand::ClearStorage { tile });
+                editor.record(sim.apply_all([SimCommand::ClearStorage { tile }]));
             }
         }
     }

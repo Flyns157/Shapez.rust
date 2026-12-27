@@ -31,7 +31,7 @@ use crate::{
     input::placement_ui::PlacementSet,
     persistence::settings::Settings,
     render::buildings_view::WIRES_Z,
-    render::shape_textures::ShapeTextures,
+    render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
 };
 
@@ -51,7 +51,7 @@ enum Look {
     /// Texte : taille en unités monde, ancrage (gauche ou centre) et graisse (le
     /// `bold` du `context.font` JS).
     Label(String, [u8; 3], f32, Align, bool),
-    /// Forme à un diamètre donné, en unités monde.
+    /// Forme ou couleur à un diamètre donné, en unités monde.
     Shape(Item, f32),
     /// Pastille blanche aux bords arrondis, de cette taille en unités monde.
     Pill(Vec2),
@@ -262,7 +262,15 @@ fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(Buildi
                 };
                 let center = center_of(building);
                 let below = center - Vec2::new(0.0, px(22.5));
-                out.insert((id, 0), part(Look::Item(item), center, OVERLAY_Z));
+                // `drawItemCenteredClipped` : l'item lui-même, pas l'image des afficheurs.
+                let diameter = match item {
+                    Item::Color(_) => px(30.0) * COLOR_ITEM_SCALE,
+                    _ => px(30.0),
+                };
+                out.insert(
+                    (id, 0),
+                    part(Look::Shape(item, diameter), center, OVERLAY_Z),
+                );
                 out.insert(
                     (id, 1),
                     part(
@@ -689,6 +697,32 @@ mod tests {
         let survival = texts(&sim);
         sim.set_mode(GameMode::Creative);
         assert_eq!(texts(&sim), survival - 2);
+    }
+
+    /// Un stockage montre l'item couleur, gris compris, et non l'image des afficheurs.
+    #[test]
+    fn storages_show_the_color_item() {
+        use shapez_sim::mode::GameOptions;
+        let mut sim = Sim(shapez_sim::SimWorld::new_game_with(GameOptions::creative(
+            1,
+        )));
+        let tile = TilePos::new(10, 10);
+        let id = sim
+            .apply(SimCommand::Place(Placement::new(
+                BuildingKind::Storage,
+                tile,
+                Rotation::R0,
+            )))
+            .expect("pose possible")
+            .expect("bâtiment posé");
+        let gray = Item::Color(ShapeColor::Uncolored);
+        sim.apply(SimCommand::FillStorage {
+            tile,
+            item: Some(gray),
+        })
+        .expect("stockage vide");
+        let parts = wanted_parts(&sim, &Settings::default(), Layer::Regular);
+        assert_eq!(parts[&(id, 0)].look, Look::Shape(gray, px(18.0)));
     }
 
     /// La valeur d'un afficheur ne passe au-dessus du voile et du connecteur qu'avec le

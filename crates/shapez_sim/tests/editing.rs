@@ -7,6 +7,7 @@ use shapez_sim::{
     building::{BuildingKind, Layer, Variant, wire_type},
     editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprint_cost, blueprint_shape},
     placement::{CommandError, Placement, SimCommand},
+    upgrades::UpgradeKind,
 };
 
 fn placement(kind: BuildingKind, x: i32, y: i32, rot: Rotation) -> SimCommand {
@@ -418,4 +419,63 @@ fn creative_blueprints_are_free() {
     world
         .place_blueprint(&blueprint, TilePos::new(25, 20))
         .expect("collage gratuit");
+}
+
+/// Vider ou remplir un stockage s'annule, sans toucher au stockage lui-même.
+#[test]
+fn undo_restores_the_content_of_a_storage() {
+    let mut world = SimWorld::with_options(GameOptions::creative(0));
+    let mut history = History::default();
+    history.record(world.apply_all([placement(BuildingKind::Storage, 5, 5, Rotation::R0)]));
+    // La seconde tuile du stockage : l'action se retrouve par la tuile d'origine.
+    let tile = TilePos::new(6, 6);
+    let red = Some(Item::Color(Color::Red));
+    let count = |world: &SimWorld| {
+        let id = world.buildings.at(tile).expect("stockage toujours posé");
+        world.factory.storage(id).expect("stockage").count
+    };
+    history.record(world.apply_all([SimCommand::FillStorage { tile, item: red }]));
+    let full = count(&world);
+    assert!(full > 0);
+    // Déjà plein : rien à annuler de plus.
+    history.record(world.apply_all([SimCommand::FillStorage { tile, item: None }]));
+    history.record(world.apply_all([SimCommand::ClearStorage { tile }]));
+    assert_eq!(count(&world), 0);
+
+    assert!(history.undo(&mut world));
+    assert_eq!(count(&world), full);
+    assert!(history.redo(&mut world));
+    assert_eq!(count(&world), 0);
+    assert!(history.undo(&mut world));
+    assert!(history.undo(&mut world));
+    assert_eq!(count(&world), 0);
+    assert!(history.undo(&mut world));
+    assert!(
+        world.buildings.at(tile).is_none(),
+        "la pose vient en dernier"
+    );
+}
+
+/// Le niveau et les paliers choisis à la main s'annulent, toutes les familles d'un coup.
+#[test]
+fn undo_restores_the_level_and_the_tiers() {
+    let mut world = SimWorld::with_options(GameOptions::creative(0));
+    let mut history = History::default();
+    let tiers = |world: &SimWorld| UpgradeKind::ALL.map(|kind| world.hub.upgrade_level(kind));
+    let set_all = |level| UpgradeKind::ALL.map(|kind| SimCommand::SetUpgradeLevel { kind, level });
+
+    history.record(world.apply_all([SimCommand::SetLevel(7)]));
+    history.record(world.apply_all(set_all(3)));
+    // Sans effet : ces actions n'entrent pas dans l'historique.
+    history.record(world.apply_all([SimCommand::SetLevel(7)]));
+    history.record(world.apply_all(set_all(3)));
+
+    assert!(history.undo(&mut world));
+    assert_eq!((world.hub.level, tiers(&world)), (7, [0; 4]));
+    assert!(history.undo(&mut world));
+    assert_eq!(world.hub.level, 1);
+    assert!(!history.undo(&mut world));
+    assert!(history.redo(&mut world));
+    assert!(history.redo(&mut world));
+    assert_eq!((world.hub.level, tiers(&world)), (7, [3; 4]));
 }

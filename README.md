@@ -280,7 +280,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Vider les items de la sélection | B |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Tourner le plan | R |
-| Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
+| Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
 | Poser un repère | M |
 | Épingler une forme du shop | clic sur la forme |
 | Changer de couche (normale, câbles) | E (couche câbles débloquée en terminant le niveau 20) |

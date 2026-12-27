@@ -11,8 +11,9 @@ use shapez_core::{Rotation, ShapeDef, TilePos};
 use crate::{
     SimWorld,
     building::{Building, Layer},
+    factory::Storage,
     placement::{BuildingId, CommandError, Placement, SimCommand, SimEvent},
-    upgrades::find_nice_integer_value,
+    upgrades::{UpgradeKind, find_nice_integer_value},
 };
 
 /// Forme qui paie les plans (`getBlueprintShapeKey`).
@@ -24,7 +25,8 @@ pub fn blueprint_shape() -> ShapeDef {
     *SHAPE
 }
 
-/// Effet net d'une action sur les bâtiments.
+/// Effet net d'une action sur les bâtiments et, en mode créatif, sur le contenu des
+/// stockages, le niveau et les améliorations.
 ///
 /// Les identifiants ne servent qu'à réunir les étapes d'une même action : un bâtiment
 /// reposé par une annulation en reçoit un nouveau. [`SimWorld::revert`] retrouve donc
@@ -38,6 +40,13 @@ pub struct Transaction {
     /// Bâtiments restés en place mais réglés ou réorientés, dans leur état d'avant
     /// l'action.
     pub changed: Vec<(BuildingId, Building)>,
+    /// Stockages remplis ou vidés à la main, par tuile d'origine, avec leur contenu
+    /// d'avant l'action.
+    pub storages: Vec<(TilePos, Storage)>,
+    /// Niveau d'avant l'action, si elle l'a changé.
+    pub level: Option<u32>,
+    /// Paliers d'avant l'action des familles qu'elle a changées.
+    pub upgrades: Vec<(UpgradeKind, usize)>,
 }
 
 /// Position d'un bâtiment dans une liste ; les derniers ajoutés d'abord, ce sont eux
@@ -48,7 +57,16 @@ fn position(list: &[(BuildingId, Building)], id: BuildingId) -> Option<usize> {
 
 impl Transaction {
     pub fn is_empty(&self) -> bool {
-        self.placed.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+        self.upgrades.is_empty() && self.is_only_upgrades()
+    }
+
+    /// L'action ne touche à rien d'autre que les améliorations.
+    pub fn is_only_upgrades(&self) -> bool {
+        self.placed.is_empty()
+            && self.removed.is_empty()
+            && self.changed.is_empty()
+            && self.storages.is_empty()
+            && self.level.is_none()
     }
 
     fn on_placed(&mut self, id: BuildingId, building: Building) {
@@ -75,6 +93,19 @@ impl Transaction {
         self.removed.push((id, before.unwrap_or(building)));
     }
 
+    /// Comme pour les bâtiments, seul compte le contenu d'avant la première étape.
+    fn on_storage_set(&mut self, tile: TilePos, previous: Storage) {
+        if self.storages.iter().all(|(t, _)| *t != tile) {
+            self.storages.push((tile, previous));
+        }
+    }
+
+    fn on_upgrade_set(&mut self, kind: UpgradeKind, previous: usize) {
+        if self.upgrades.iter().all(|(k, _)| *k != kind) {
+            self.upgrades.push((kind, previous));
+        }
+    }
+
     /// Ajoute une transaction appliquée juste après (une action en plusieurs étapes,
     /// comme un glisser de convoyeurs, s'annule d'un coup).
     pub fn merge(&mut self, next: Transaction) {
@@ -87,12 +118,19 @@ impl Transaction {
         for (id, building) in next.placed {
             self.on_placed(id, building);
         }
+        for (tile, previous) in next.storages {
+            self.on_storage_set(tile, previous);
+        }
+        self.level = self.level.or(next.level);
+        for (kind, previous) in next.upgrades {
+            self.on_upgrade_set(kind, previous);
+        }
     }
 }
 
 impl SimWorld {
-    /// Applique des commandes de pose, de suppression et de réglage, en ignorant celles
-    /// qui échouent, et renvoie leur effet net.
+    /// Applique des commandes, en ignorant celles qui échouent, et renvoie leur effet net.
+    /// Un achat d'amélioration n'en fait pas partie : il ne s'annule pas.
     pub fn apply_all(&mut self, commands: impl IntoIterator<Item = SimCommand>) -> Transaction {
         let start = self.events.len();
         for command in commands {
@@ -109,7 +147,12 @@ impl SimWorld {
                 SimEvent::BuildingPlaced { id, building } => tx.on_placed(id, building),
                 SimEvent::BuildingChanged { id, previous, .. } => tx.on_changed(id, previous),
                 SimEvent::BuildingRemoved { id, building } => tx.on_removed(id, building),
-                _ => {}
+                SimEvent::StorageSet { tile, previous } => tx.on_storage_set(tile, previous),
+                SimEvent::LevelSet { previous } => {
+                    tx.level.get_or_insert(previous);
+                }
+                SimEvent::UpgradeSet { kind, previous } => tx.on_upgrade_set(kind, previous),
+                SimEvent::LevelCompleted(_) | SimEvent::UpgradePurchased { .. } => {}
             }
         }
         // État final des bâtiments posés, après orientation automatique.
@@ -121,6 +164,14 @@ impl SimWorld {
         // Un voisin réorienté puis revenu à son état de départ n'a pas changé.
         tx.changed
             .retain(|(id, before)| self.buildings.get(*id) != Some(before));
+        // De même pour un stockage déjà plein, un niveau ou un palier à sa limite.
+        tx.storages.retain(|(tile, before)| {
+            self.storage_at(*tile)
+                .is_ok_and(|(_, storage)| storage != *before)
+        });
+        tx.level = tx.level.filter(|&before| before != self.hub.level);
+        tx.upgrades
+            .retain(|&(kind, before)| self.hub.upgrade_level(kind) != before);
         tx
     }
 
@@ -137,7 +188,8 @@ impl SimWorld {
 
     /// Défait une transaction : retire ce qu'elle a posé (s'il est toujours là),
     /// repose ce qu'elle a retiré (si la place est libre), puis rend leur orientation et
-    /// leur réglage aux bâtiments touchés. Renvoie la transaction inverse.
+    /// leur réglage aux bâtiments touchés, leur contenu aux stockages, et rétablit niveau
+    /// et paliers. Renvoie la transaction inverse.
     pub fn revert(&mut self, tx: &Transaction) -> Transaction {
         let start = self.events.len();
         for (_, building) in &tx.placed {
@@ -160,6 +212,16 @@ impl SimWorld {
             if let Some(id) = self.find_same(building) {
                 self.restore_state(id, building);
             }
+        }
+        for &(tile, storage) in &tx.storages {
+            // Le stockage a pu être supprimé depuis.
+            let _ = self.replace_storage(tile, storage);
+        }
+        if let Some(level) = tx.level {
+            let _ = self.apply(SimCommand::SetLevel(level));
+        }
+        for &(kind, level) in &tx.upgrades {
+            let _ = self.apply(SimCommand::SetUpgradeLevel { kind, level });
         }
         self.transaction_since(start)
     }
@@ -378,6 +440,16 @@ impl History {
             }
         }
         false
+    }
+
+    /// Prochaine action à annuler.
+    pub fn next_undo(&self) -> Option<&Transaction> {
+        self.undo.last()
+    }
+
+    /// Prochaine action à rétablir.
+    pub fn next_redo(&self) -> Option<&Transaction> {
+        self.redo.last()
     }
 
     pub fn can_undo(&self) -> bool {

@@ -167,20 +167,21 @@ impl SimWorld {
                 }
             }
             SimCommand::SetLevel(level) => {
+                let previous = self.hub.level;
                 self.hub.restore_level(level, &mut self.registry);
-                self.events.push(SimEvent::ProgressChanged);
+                self.events.push(SimEvent::LevelSet { previous });
                 Ok(None)
             }
             SimCommand::SetUpgradeLevel { kind, level } => {
+                let previous = self.hub.upgrade_level(kind);
                 self.hub.set_upgrade_level(kind, level);
-                self.events.push(SimEvent::ProgressChanged);
+                self.events.push(SimEvent::UpgradeSet { kind, previous });
                 Ok(None)
             }
             SimCommand::FillStorage { tile, item } => self.fill_storage(tile, item).map(|()| None),
             SimCommand::ClearStorage { tile } => self
-                .storage_at(tile)
-                .map(|(id, _)| self.factory.set_storage(id, Storage::default()))
-                .map(|_| None),
+                .replace_storage(tile, Storage::default())
+                .map(|()| None),
         };
         // Signaux `entityAdded` / `entityDestroyed`, dans l'ordre.
         let mut i = start;
@@ -206,25 +207,41 @@ impl SimWorld {
     }
 
     /// Stockage posé sur `tile`.
-    fn storage_at(&self, tile: TilePos) -> Result<(BuildingId, Storage), CommandError> {
+    pub(crate) fn storage_at(&self, tile: TilePos) -> Result<(BuildingId, Storage), CommandError> {
         self.buildings
             .at(tile)
             .and_then(|id| Some((id, *self.factory.storage(id)?)))
             .ok_or(CommandError::NotAStorage)
     }
 
+    /// Remplace le contenu du stockage posé sur `tile` et signale celui d'avant.
+    pub(crate) fn replace_storage(
+        &mut self,
+        tile: TilePos,
+        storage: Storage,
+    ) -> Result<(), CommandError> {
+        let (id, previous) = self.storage_at(tile)?;
+        let origin = self.buildings.get(id).map_or(tile, |b| b.origin);
+        self.revision += 1;
+        self.factory.set_storage(id, storage);
+        self.events.push(SimEvent::StorageSet {
+            tile: origin,
+            previous,
+        });
+        Ok(())
+    }
+
     /// Remplit un stockage de l'item qu'il contient déjà, sinon de `item`.
     fn fill_storage(&mut self, tile: TilePos, item: Option<Item>) -> Result<(), CommandError> {
-        let (id, storage) = self.storage_at(tile)?;
+        let (_, storage) = self.storage_at(tile)?;
         let item = storage.item.or(item).ok_or(CommandError::NothingToStore)?;
-        self.factory.set_storage(
-            id,
+        self.replace_storage(
+            tile,
             Storage {
                 item: Some(item),
                 count: STORAGE_CAPACITY,
             },
-        );
-        Ok(())
+        )
     }
 
     /// `BeltSystem.updateSurroundingBeltPlacement` : réoriente les convoyeurs autour
