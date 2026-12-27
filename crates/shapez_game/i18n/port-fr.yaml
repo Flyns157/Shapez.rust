@@ -199,6 +199,7 @@ port:
             returnFromMarker: "Revenir où vous étiez avant la dernière balise (créatif)"
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
             massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
+            massSelectLine: Sélectionner tout un convoyeur ou câble (+ clic)
             massSelectInvertWires: Inverser la couleur des câbles sélectionnés (créatif)
             undo: Annuler
             redo: Rétablir

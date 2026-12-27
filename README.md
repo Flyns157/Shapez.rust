@@ -283,6 +283,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 |---|---|
 | Sélectionner une zone | Ctrl + glisser (ajouter Maj pour étendre la sélection) |
 | Sélectionner sur les deux calques à la fois (bâtiments et câbles), pour les copier, couper ou supprimer ensemble | Ctrl + Alt + glisser |
+| Sélectionner un convoyeur ou un câble entier, tunnels compris (le câble sur la couche câbles) | Alt + clic (ajouter Maj pour étendre la sélection) |
 | Supprimer la sélection | Suppr ou X |
 | Vider les items de la sélection | B |
 | Inverser la couleur des câbles de la sélection (créatif) | N |
@@ -313,7 +314,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
 rotation, variante, améliorations, statistiques, couche, repère, retour après une balise, export, compteur
-d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse, tick par tick) se changent
+d'images, vider et supprimer la sélection, sélection sur tous les calques, sélection d'une ligne entière, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
 #### Visualiseur de formes

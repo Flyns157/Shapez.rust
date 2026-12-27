@@ -201,6 +201,7 @@ port:
             returnFromMarker: "Go back to where you were before the last marker (creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
+            massSelectLine: Select a whole belt or wire (+ click)
             massSelectInvertWires: Invert the color of selected wires (creative)
             undo: Undo
             redo: Redo

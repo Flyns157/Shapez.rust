@@ -124,6 +124,8 @@ pub enum Action {
     /// Portage : étendre la sélection aux deux calques (mod « Multi Layer
     /// Copy/Blueprint »).
     MassSelectAllLayers,
+    /// Portage : avec un clic gauche, sélectionner tout le convoyeur ou tout le câble.
+    MassSelectLine,
     MassSelectCopy,
     MassSelectCut,
     MassSelectClear,
@@ -225,6 +227,7 @@ impl Action {
             A::MassSelectStart,
             A::MassSelectSelectMultiple,
             A::MassSelectAllLayers,
+            A::MassSelectLine,
             A::MassSelectCopy,
             A::MassSelectCut,
             A::MassSelectClear,
@@ -287,6 +290,7 @@ impl Action {
             Self::MassSelectStart => "massSelectStart",
             Self::MassSelectSelectMultiple => "massSelectSelectMultiple",
             Self::MassSelectAllLayers => "massSelectAllLayers",
+            Self::MassSelectLine => "massSelectLine",
             Self::MassSelectCopy => "massSelectCopy",
             Self::MassSelectCut => "massSelectCut",
             Self::MassSelectClear => "massSelectClear",
@@ -353,6 +357,7 @@ impl Action {
             Self::MassSelectStart
             | Self::MassSelectSelectMultiple
             | Self::MassSelectAllLayers
+            | Self::MassSelectLine
             | Self::MassSelectCopy
             | Self::MassSelectCut
             | Self::MassSelectClear
@@ -388,6 +393,7 @@ impl Action {
                 | Self::ReturnFromMarker
                 | Self::DestroyUnderCursor
                 | Self::MassSelectAllLayers
+                | Self::MassSelectLine
                 | Self::MassSelectInvertWires
                 | Self::Undo
                 | Self::Redo
@@ -479,7 +485,7 @@ impl Action {
             Self::CycleBuildings => C::Tab,
             Self::CopyWireValue => C::KeyZ,
             Self::PlacementDisableAutoOrientation => C::ControlLeft,
-            Self::PlaceInverse | Self::MassSelectAllLayers => C::AltLeft,
+            Self::PlaceInverse | Self::MassSelectAllLayers | Self::MassSelectLine => C::AltLeft,
             Self::DestroyUnderCursor | Self::MassSelectCut => C::KeyX,
             Self::MassSelectStart => C::ControlLeft,
             Self::MassSelectCopy => C::KeyC,
@@ -897,7 +903,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 29 + 24 + 27);
+        assert_eq!(seen.len(), 29 + 24 + 28);
     }
 
     #[test]
