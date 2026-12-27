@@ -17,6 +17,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   cours dans le menu pause ; un clic la copie (#142).
 - Import et export de la configuration dans un fichier : les paramètres généraux depuis les
   options, les touches depuis les contrôles, chacun avec son propre fichier (#150).
+- Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
+  utilisée ; elle se change dans les contrôles (#147).
 
 <details>
 <summary>English</summary>
@@ -31,6 +33,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   pause menu; click it to copy it (#142).
 - Import and export of the configuration as a file: general settings from the settings screen,
   keybindings from the keybindings screen, each with its own file (#150).
+- Creative: Backspace brings the view back to where it was before the last marker used; the
+  key can be changed in the controls (#147).
 
 </details>
 

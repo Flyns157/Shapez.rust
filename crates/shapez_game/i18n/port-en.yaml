@@ -196,6 +196,7 @@ port:
             speedNormal: "Speed x1 (creative)"
             speedDouble: "Speed x2 (creative)"
             speedQuadruple: "Speed x4 (creative)"
+            returnFromMarker: "Go back to where you were before the last marker (creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
             undo: Undo
@@ -240,6 +241,8 @@ port:
     keybindingsScreen:
         # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
         enter: ENTER
+        # Retour arrière (« ⌫ » dans le JS, que la police du jeu peut ne pas avoir).
+        backspace: BACKSPACE
     # --- L5 menu pause
     pause: {}
     # --- L6 améliorations, statistiques, couches
