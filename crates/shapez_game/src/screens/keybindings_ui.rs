@@ -841,7 +841,8 @@ mod tests {
                 "centerMap",
                 "mapZoomIn",
                 "mapZoomOut",
-                "createMarker"
+                "createMarker",
+                "returnFromMarker"
             ]
         );
         assert_eq!(
@@ -871,6 +872,7 @@ mod tests {
                 "massSelectCopy",
                 "massSelectCut",
                 "massSelectClear",
+                "massSelectInvertWires",
                 "confirmMassDelete",
                 "pasteLastBlueprint",
                 "undo",

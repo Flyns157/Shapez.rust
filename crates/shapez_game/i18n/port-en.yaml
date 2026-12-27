@@ -12,6 +12,7 @@ port:
         blueprint: "Blueprint: <count> buildings, costs <cost> blueprint shapes (stored: <stock>) - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
         blueprintFree: "Blueprint: <count> buildings - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
         selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
+        invertWires: Invert wire colors
         placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variant, <pipette> = pipette, <destroyUnderCursor>/right click = delete)
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
@@ -196,9 +197,11 @@ port:
             speedNormal: "Speed x1 (creative)"
             speedDouble: "Speed x2 (creative)"
             speedQuadruple: "Speed x4 (creative)"
+            returnFromMarker: "Go back to where you were before the last marker (creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
             massSelectLine: Select a whole belt or wire (+ click)
+            massSelectInvertWires: Invert the color of selected wires (creative)
             undo: Undo
             redo: Redo
 
@@ -241,6 +244,8 @@ port:
     keybindingsScreen:
         # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
         enter: ENTER
+        # Retour arrière (« ⌫ » dans le JS, que la police du jeu peut ne pas avoir).
+        backspace: BACKSPACE
     # --- L5 menu pause
     pause: {}
     # --- L6 améliorations, statistiques, couches
