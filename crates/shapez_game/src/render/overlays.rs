@@ -31,6 +31,7 @@ use crate::{
     input::placement_ui::PlacementSet,
     persistence::settings::Settings,
     render::buildings_view::WIRES_Z,
+    render::screenshot::{Exporting, map_layers},
     render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
 };
@@ -608,6 +609,11 @@ fn sync_overlays(
         if part.pulse {
             entity.insert(Pulse);
         }
+        // Les étiquettes d'utilisation, venues d'un mod, sont une aide de jeu : pas dans
+        // l'export de la base.
+        if key.1 < UTILIZATION_KEY {
+            entity.insert(map_layers());
+        }
         let id = entity.id();
         shown.insert(key, (id, part));
     }
@@ -645,8 +651,14 @@ fn pill_image() -> Image {
     )
 }
 
-fn hide_in_overview(zoom: Res<Zoom>, mut parts: Query<&mut Visibility, With<OverlayPart>>) {
-    let shown = if zoom.is_overview() {
+/// Masque les éléments en vue d'ensemble, sauf pendant un export (qui dessine la vue
+/// normale).
+fn hide_in_overview(
+    zoom: Res<Zoom>,
+    exporting: Option<Res<Exporting>>,
+    mut parts: Query<&mut Visibility, With<OverlayPart>>,
+) {
+    let shown = if zoom.is_overview() && exporting.is_none() {
         Visibility::Hidden
     } else {
         Visibility::Inherited

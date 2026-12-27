@@ -25,7 +25,8 @@ port:
     notify:
         screenshotStarted: "Exporting the base…"
         screenshotSaved: "Base exported: <path>"
-        screenshotFailed: "Could not export the base to <path>"
+        screenshotSavedAndCopied: "Base exported and copied to the clipboard: <path>"
+        screenshotFailed: "Could not export the base to <path>: <error>"
         upgradeBought: "Upgrade bought: <name>, <tier>"
     editing:
         nothingToUndo: Nothing to undo
