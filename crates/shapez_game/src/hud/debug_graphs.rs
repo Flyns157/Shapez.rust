@@ -25,7 +25,7 @@ const PIXEL_RATIO: f32 = 2.0;
 const HALF_LINE: f32 = 0.75;
 
 /// Fond sombre, lisible sur tous les thèmes et sous le texte blanc.
-const BACKGROUND_ALPHA: f32 = 0.55;
+const BACKGROUND_ALPHA: f32 = 0.85;
 
 /// Opacité de l'aire sous la courbe.
 const FILL_ALPHA: f32 = 0.25;
