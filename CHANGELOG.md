@@ -37,6 +37,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Menu des améliorations : les cartes gardent leurs marges après un achat (#125).
 - Le premier clic sur un bouton après la fermeture de la fenêtre qu'il avait ouverte n'est
   plus perdu (#133).
+- Stockages : les couleurs s'affichent comme dans le jeu d'origine, et le gris n'est plus
+  invisible (#134).
 
 <details>
 <summary>English</summary>
@@ -69,6 +71,7 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Upgrades menu: cards keep their padding after a purchase (#125).
 - The first click on a button after closing the window it had opened is no longer lost
   (#133).
+- Storages: colors look like in the original game, and gray is no longer invisible (#134).
 
 </details>
 
