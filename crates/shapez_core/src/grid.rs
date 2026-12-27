@@ -174,6 +174,11 @@ impl Rotation {
         Self::from_quarter_turns(self.quarter_turns() + other.quarter_turns())
     }
 
+    /// Rotation inverse : celle d'un bâtiment vu dans un miroir.
+    pub const fn inverted(self) -> Self {
+        Self::from_quarter_turns(4 - self.quarter_turns())
+    }
+
     const fn to_direction(self) -> Direction {
         match self {
             Self::R0 => Direction::Top,
@@ -211,6 +216,7 @@ mod tests {
     fn rotation_algebra() {
         for r in Rotation::ALL {
             assert_eq!(r.rotate_cw().rotate_ccw(), r);
+            assert_eq!(r.then(r.inverted()), Rotation::R0);
             assert_eq!(r.rotate_cw().rotate_cw().rotate_cw().rotate_cw(), r);
             assert_eq!(Rotation::from_degrees(r.degrees()), Some(r));
         }

@@ -265,6 +265,12 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
     recule de 1 ou 10 ticks, jusqu'à 60 ticks en arrière, dans l'esprit du mod
     [« Pause »](https://mod.io/g/shapez/m/pause). Reculer annule aussi les actions faites
     pendant ces ticks.
+  - Avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas, comme le
+    mod [« Reflection »](https://mod.io/g/shapez/m/blueprint-reflection) de Stone_Mason. Les
+    convoyeurs, câbles, tunnels, répartiteurs, fusionneurs, peintres simples et transistors
+    restent raccordés. Les bâtiments sans version miroir (découpeur, empileur, mélangeur,
+    filtre…) gardent leur place, mais leurs entrées ou sorties sont à revoir : un message dit
+    combien sont concernés.
 
 Le retour en arrière garde des copies récentes de l'usine. Pour 50 000 bâtiments, une
 copie prend environ 6 ms toutes les 30 ticks. Une copie est aussi prise après chaque
@@ -281,6 +287,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Vider les items de la sélection | B |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Tourner le plan | R |
+| Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
 | Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
 | Poser un repère | M |
 | Épingler une forme du shop | clic sur la forme |
