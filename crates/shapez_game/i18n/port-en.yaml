@@ -198,6 +198,7 @@ port:
             speedQuadruple: "Speed x4 (creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
+            massSelectLine: Select a whole belt or wire (+ click)
             undo: Undo
             redo: Redo
 

@@ -196,6 +196,7 @@ port:
             speedQuadruple: "Vitesse x4 (créatif)"
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
             massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
+            massSelectLine: Sélectionner tout un convoyeur ou câble (+ clic)
             undo: Annuler
             redo: Rétablir
 

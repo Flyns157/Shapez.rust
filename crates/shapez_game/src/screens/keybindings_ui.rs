@@ -867,6 +867,7 @@ mod tests {
                 "massSelectStart",
                 "massSelectSelectMultiple",
                 "massSelectAllLayers",
+                "massSelectLine",
                 "massSelectCopy",
                 "massSelectCut",
                 "massSelectClear",
