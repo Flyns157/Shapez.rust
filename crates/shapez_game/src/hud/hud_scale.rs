@@ -100,7 +100,7 @@ fn apply(
 ) {
     let all = scale.is_changed();
     for (layout, mut node) in &mut nodes {
-        if all || layout.is_added() {
+        if all || layout.is_changed() {
             (layout.0)(&mut node, *scale);
         }
     }
@@ -134,5 +134,24 @@ mod tests {
             (HudScale::effective(1920.0, 1080.0, UiScale::SuperSmall) - base * 0.6).abs() < 1e-5
         );
         assert!((HudScale::effective(1920.0, 1080.0, UiScale::Huge) - base * 1.1).abs() < 1e-5);
+    }
+
+    /// Une carte reconstruite remplace son `Node` : la mise en page doit être refaite.
+    #[test]
+    fn a_replaced_layout_is_applied_again() {
+        let mut app = App::new();
+        app.init_resource::<HudScale>().add_systems(Update, apply);
+        let card = || {
+            (
+                Node::default(),
+                ScaledNode::new(|n, _| n.height = Val::Px(95.0)),
+            )
+        };
+        let entity = app.world_mut().spawn(card()).id();
+        app.update();
+        app.world_mut().entity_mut(entity).insert(card());
+        app.update();
+        let height = app.world().get::<Node>(entity).map(|n| n.height);
+        assert_eq!(height, Some(Val::Px(95.0)));
     }
 }

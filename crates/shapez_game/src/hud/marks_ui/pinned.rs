@@ -10,7 +10,8 @@ use bevy::{
 use shapez_core::ShapeId;
 use shapez_sim::{
     analytics::{DataSource, SLICE_SECONDS},
-    editing::{blueprint_shape, blueprints_unlocked},
+    editing::blueprint_shape,
+    unlocks::blueprints_unlocked,
     upgrades::UpgradeKind,
 };
 
@@ -219,7 +220,9 @@ fn pinned_rows(sim: &Sim) -> Vec<PinnedRow> {
         Some(format!("/{}", format_big_number(goal.required))),
         Kind::Goal,
     )];
-    if blueprints_unlocked(sim)
+    // En mode créatif, les plans sont gratuits : leur stock ne sert à rien.
+    if !sim.mode().is_creative()
+        && blueprints_unlocked(sim)
         && let Some(id) = sim.registry.find(&blueprint_shape())
     {
         let amount = sim.hub.stored(id);

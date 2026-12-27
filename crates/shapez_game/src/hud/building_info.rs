@@ -55,6 +55,7 @@ const TUTORIAL_IMAGES: &[&str] = &[
     "cutter",
     "cutter-quad",
     "display",
+    "item_producer",
     "lever",
     "logic_gate-and",
     "logic_gate-not",
@@ -350,7 +351,7 @@ fn update_panel(
 ) {
     let wide_enough = window.is_none_or(|w| w.width() >= MIN_WINDOW_WIDTH);
     let wanted = state.selected.filter(|_| wide_enough).map(|kind| {
-        let variants = available_variants(kind, &sim.hub);
+        let variants = available_variants(kind, &sim);
         let variant = variants[state.variant_index % variants.len()];
         InfoContent::new(
             kind,

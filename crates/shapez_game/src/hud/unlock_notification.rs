@@ -21,7 +21,7 @@ use crate::{
     i18n::{self, t, tf},
     links::open_link,
     persistence::settings::Settings,
-    sim::{SimEventMsg, SimEventsSet},
+    sim::{Sim, SimEventMsg, SimEventsSet},
     state::{MenuOverlay, PausesGame, Screen},
     ui_kit::{
         ButtonStyle, DialogButtons, DialogKey, DialogSpec, InGameDialog, Modal, RADIUS, UiPalette,
@@ -202,13 +202,15 @@ pub fn strong_runs(key: &str) -> Vec<(String, bool)> {
     runs
 }
 
-/// Ouvre la fenêtre pour chaque niveau de l'histoire terminé (`showForLevel`).
+/// Ouvre la fenêtre pour chaque niveau de l'histoire terminé (`showForLevel`). Le mode
+/// créatif a déjà tout : il n'y a rien à y annoncer.
 fn show_for_level(
     mut commands: Commands,
     mut events: MessageReader<SimEventMsg>,
     windows: Query<Entity, With<UnlockWindow>>,
     settings: Res<Settings>,
     assets: Res<AssetServer>,
+    sim: Option<Res<Sim>>,
 ) {
     let Some(done) = events
         .read()
@@ -221,6 +223,9 @@ fn show_for_level(
     else {
         return;
     };
+    if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        return;
+    }
     for window in &windows {
         commands.entity(window).despawn();
     }
@@ -783,6 +788,17 @@ mod tests {
                 |b| matches!(b, HintButton::WatchVideo(url) if Some(*url) == tutorial_video(21))
             )
         );
+    }
+
+    #[test]
+    fn creative_levels_do_not_open_the_window() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = app_in_game(true);
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
+        complete(&mut app, 20, Reward::WiresPainterAndLevers);
+        let mut windows = app.world_mut().query::<&UnlockWindow>();
+        assert_eq!(windows.iter(app.world()).count(), 0);
+        assert!(!pauses_game(&mut app));
     }
 
     #[test]

@@ -108,6 +108,7 @@ impl Plugin for GamePlugin {
             hud::toolbar_ui::ToolbarUiPlugin,
             hud::hud_scale::HudScalePlugin,
             hud::hud_ui::HudUiPlugin,
+            hud::creative::CreativePlugin,
             hud::fps_counter::FpsCounterPlugin,
             hud::shape_tooltip::ShapeTooltipPlugin,
             hud::hud_toggle::HudTogglePlugin,

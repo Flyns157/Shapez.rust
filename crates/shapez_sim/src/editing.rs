@@ -11,7 +11,6 @@ use shapez_core::{Rotation, ShapeDef, TilePos};
 use crate::{
     SimWorld,
     building::{Building, Layer},
-    hub_goals::Reward,
     placement::{BuildingId, CommandError, Placement, SimCommand, SimEvent},
     upgrades::find_nice_integer_value,
 };
@@ -213,10 +212,9 @@ impl SimWorld {
         if placements.is_empty() {
             return Err(CommandError::Blocked { tile });
         }
+        let cost = blueprint.cost(self);
         let tx = self.apply_all(placements.into_iter().map(SimCommand::Place));
-        let paid = self
-            .hub
-            .take_by_key(BLUEPRINT_SHAPE, blueprint.cost(), &self.registry);
+        let paid = self.hub.take_by_key(BLUEPRINT_SHAPE, cost, &self.registry);
         debug_assert!(paid, "coût vérifié avant la pose");
         Ok(tx)
     }
@@ -299,13 +297,17 @@ impl Blueprint {
         }
     }
 
-    /// Coût en formes de plan.
-    pub fn cost(&self) -> u64 {
-        blueprint_cost(self.entries.len())
+    /// Coût en formes de plan ; gratuit en mode créatif.
+    pub fn cost(&self, world: &SimWorld) -> u64 {
+        if world.mode().is_creative() {
+            0
+        } else {
+            blueprint_cost(self.entries.len())
+        }
     }
 
     pub fn can_afford(&self, world: &SimWorld) -> bool {
-        world.hub.stored_by_key(BLUEPRINT_SHAPE, &world.registry) >= self.cost()
+        world.hub.stored_by_key(BLUEPRINT_SHAPE, &world.registry) >= self.cost(world)
     }
 
     /// `canPlace` : au moins un bâtiment trouve sa place.
@@ -322,11 +324,6 @@ impl Blueprint {
 )]
 pub fn blueprint_cost(n: usize) -> u64 {
     find_nice_integer_value(4.0 * (n as f64).powf(1.1)) as u64
-}
-
-/// Copier-coller réservé aux plans débloqués (niveau 12), comme dans le JS.
-pub fn blueprints_unlocked(world: &SimWorld) -> bool {
-    world.hub.is_reward_unlocked(Reward::Blueprints)
 }
 
 /// Piles d'annulation et de rétablissement.

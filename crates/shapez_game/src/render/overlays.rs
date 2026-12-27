@@ -332,7 +332,8 @@ fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(Buildi
 
 /// Objectif dessiné sur le hub (`HubSystem.redrawHubBaseTexture`). Le JS dessine dans
 /// une texture de 128 × 128 (4 tuiles) puis l'étire sur 144 × 144 avec un débord de 8 :
-/// on reprend ses coordonnées, avec la ligne de base des textes.
+/// on reprend ses coordonnées, avec la ligne de base des textes. En mode créatif, où tout
+/// est débloqué, les boutons du niveau remplacent la récompense (`hud/creative.rs`).
 fn hub_parts(
     sim: &Sim,
     id: BuildingId,
@@ -403,13 +404,6 @@ fn hub_parts(
             74.0,
         );
     }
-    let reward = reward_name(goal.reward).to_uppercase();
-    let size = if reward.chars().count() > 12 {
-        8.0
-    } else {
-        10.0
-    };
-    label(3, reward, RED, size, false, Align::Center, 64.0, 105.0);
     label(
         4,
         sim.hub.level.to_string(),
@@ -432,13 +426,22 @@ fn hub_parts(
     );
     let deliver = t("buildings.hub.deliver").to_uppercase();
     label(6, deliver, GRAY, 10.0, false, Align::Center, 64.0, 30.0);
-    let unlock = t("buildings.hub.toUnlock").to_uppercase();
-    let size = if unlock.chars().count() > 15 {
-        8.0
-    } else {
-        10.0
-    };
-    label(7, unlock, GRAY, size, false, Align::Center, 64.0, 92.0);
+    if !sim.mode().is_creative() {
+        let unlock = t("buildings.hub.toUnlock").to_uppercase();
+        let size = if unlock.chars().count() > 15 {
+            8.0
+        } else {
+            10.0
+        };
+        label(7, unlock, GRAY, size, false, Align::Center, 64.0, 92.0);
+        let reward = reward_name(goal.reward).to_uppercase();
+        let size = if reward.chars().count() > 12 {
+            8.0
+        } else {
+            10.0
+        };
+        label(3, reward, RED, size, false, Align::Center, 64.0, 105.0);
+    }
 
     out.insert(
         (id, 0),
@@ -667,10 +670,26 @@ fn animate_pulses(sim: Res<Sim>, mut query: Query<&mut Sprite, With<Pulse>>) {
 #[cfg(test)]
 mod tests {
     use shapez_core::{Rotation, TilePos};
+    use shapez_sim::mode::GameMode;
     use shapez_sim::placement::{Placement, SimCommand};
 
     use super::*;
     use crate::render::buildings_view::{PIN_Z, WIRES_OVERLAY_Z};
+
+    /// Le hub ne montre la récompense du niveau qu'en survie.
+    #[test]
+    fn creative_hub_has_no_reward_text() {
+        let mut sim = Sim(shapez_sim::SimWorld::new_game(1));
+        let texts = |sim: &Sim| {
+            wanted_parts(sim, &Settings::default(), Layer::Regular)
+                .values()
+                .filter(|part| matches!(part.look, Look::Label(..)))
+                .count()
+        };
+        let survival = texts(&sim);
+        sim.set_mode(GameMode::Creative);
+        assert_eq!(texts(&sim), survival - 2);
+    }
 
     /// La valeur d'un afficheur ne passe au-dessus du voile et du connecteur qu'avec le
     /// réglage et sur la couche wires. Les autres overlays ne bougent pas.

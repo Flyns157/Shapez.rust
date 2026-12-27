@@ -310,21 +310,35 @@ fn random_sub_shape(rng: &mut Alea, weights: &[(SubShape, f64); 4]) -> SubShape 
     SubShape::Circle
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// Carte complète : chunks générés à la demande, mis en cache.
 ///
 /// Le `HashMap` ne sert qu'aux recherches ; la logique n'itère jamais dessus.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Map {
     seed: u32,
+    /// Génère les gisements ; toujours vrai avant l'arrivée de cette option.
+    #[serde(default = "yes")]
+    resources: bool,
     /// Cache, régénéré depuis la graine après un chargement.
     #[serde(skip)]
     chunks: HashMap<ChunkPos, ChunkResources>,
 }
 
 impl Map {
+    /// Carte avec ses gisements.
     pub fn new(seed: u32) -> Self {
+        Self::with_resources(seed, true)
+    }
+
+    /// Carte avec ou sans gisements.
+    pub fn with_resources(seed: u32, resources: bool) -> Self {
         Self {
             seed,
+            resources,
             chunks: HashMap::new(),
         }
     }
@@ -333,11 +347,30 @@ impl Map {
         self.seed
     }
 
+    /// La carte a-t-elle des gisements ?
+    pub fn has_resources(&self) -> bool {
+        self.resources
+    }
+
     pub fn chunk(&mut self, pos: ChunkPos) -> &ChunkResources {
-        let seed = self.seed;
-        self.chunks
-            .entry(pos)
-            .or_insert_with(|| generate_chunk(seed, pos))
+        let (seed, resources) = (self.seed, self.resources);
+        self.chunks.entry(pos).or_insert_with(|| {
+            if resources {
+                generate_chunk(seed, pos)
+            } else {
+                ChunkResources::empty()
+            }
+        })
+    }
+
+    /// Retire les chunks en cache, régénérables, pour copier la carte à peu de frais.
+    pub(crate) fn take_cache(&mut self) -> HashMap<ChunkPos, ChunkResources> {
+        std::mem::take(&mut self.chunks)
+    }
+
+    /// Remet les chunks retirés par [`Self::take_cache`] d'une carte de même graine.
+    pub(crate) fn restore_cache(&mut self, chunks: HashMap<ChunkPos, ChunkResources>) {
+        self.chunks = chunks;
     }
 
     /// Ressource sous une tuile (`getLowerLayerContentXY`).
@@ -367,6 +400,16 @@ mod tests {
             map.resource_at(TilePos::new(5, -7)),
             Some(shape("RuRuRuRu"))
         );
+    }
+
+    #[test]
+    fn a_map_without_resources_is_empty() {
+        let mut map = Map::with_resources(42, false);
+        for x in -8..8 {
+            for y in -8..8 {
+                assert!(map.chunk(ChunkPos::new(x, y)).is_empty());
+            }
+        }
     }
 
     #[test]

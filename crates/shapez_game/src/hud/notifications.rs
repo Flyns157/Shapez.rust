@@ -16,7 +16,7 @@ use crate::{
     input::placement_ui::PlacementState,
     persistence::saves::LastSave,
     persistence::settings::{Settings, TierNumerals},
-    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet},
+    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet, StepTicks},
     state::MenuOverlay,
     theme::ThemeId,
 };
@@ -317,12 +317,34 @@ fn notify_new_upgrades(
     }
 }
 
+/// Ticks d'un grand pas, au clavier comme sur la barre du mode créatif.
+pub const LONG_STEP: i32 = 10;
+
+/// Touches du pas à pas, en ticks.
+const STEP_KEYS: [(Action, i32); 4] = [
+    (Action::StepTickBack, -1),
+    (Action::StepTickForward, 1),
+    (Action::StepTenTicksBack, -LONG_STEP),
+    (Action::StepTenTicksForward, LONG_STEP),
+];
+
+/// Touches qui choisissent une vitesse, dans l'ordre de [`GameSpeed::CHOICES`].
+const SPEED_KEYS: [Action; GameSpeed::CHOICES.len()] = [
+    Action::SpeedTenth,
+    Action::SpeedHalf,
+    Action::SpeedNormal,
+    Action::SpeedDouble,
+    Action::SpeedQuadruple,
+];
+
 fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
     placement: Res<PlacementState>,
     panel: Res<OpenPanel>,
     editor: Res<crate::input::editing_ui::Editor>,
+    sim: Option<Res<Sim>>,
     mut speed: ResMut<GameSpeed>,
+    mut steps: MessageWriter<StepTicks>,
     mut overlay: ResMut<MenuOverlay>,
 ) {
     // Échap ouvre et ferme le menu pause. Un overlay qui vient de changer (retour des
@@ -338,14 +360,22 @@ fn game_keys(
         return;
     }
     if just_pressed(&keys, Action::TogglePause) {
-        speed.0 = if speed.0 == 0 { 1 } else { 0 };
-    } else if just_pressed(&keys, Action::CycleGameSpeed) {
-        // x1 -> x2 -> x4 -> x1
-        speed.0 = match speed.0 {
-            1 => 2,
-            2 => 4,
-            _ => 1,
-        };
+        speed.paused = !speed.paused;
+    } else if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        // Le contrôle du temps appartient au mode créatif.
+        if just_pressed(&keys, Action::CycleGameSpeed) {
+            speed.cycle();
+        }
+        for (action, tenths) in SPEED_KEYS.into_iter().zip(GameSpeed::CHOICES) {
+            if just_pressed(&keys, action) {
+                speed.set(tenths);
+            }
+        }
+        for (action, ticks) in STEP_KEYS {
+            if just_pressed(&keys, action) {
+                steps.write(StepTicks(ticks));
+            }
+        }
     }
     // Echap ferme d'abord le panneau ouvert, puis désélectionne le bâtiment en cours ;
     // sinon menu pause.
@@ -459,5 +489,53 @@ mod tests {
         app.update();
         app.update();
         assert!(toasts(&mut app).is_empty());
+    }
+
+    /// Chaque action du temps a sa touche ; aucune ne répond en survie, sauf la pause.
+    #[test]
+    fn time_keys_belong_to_creative_mode() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<PlacementState>()
+            .init_resource::<OpenPanel>()
+            .init_resource::<crate::input::editing_ui::Editor>()
+            .init_resource::<GameSpeed>()
+            .init_resource::<MenuOverlay>()
+            .add_message::<StepTicks>()
+            .add_systems(Update, game_keys);
+        app.update();
+        let press = |app: &mut App, action: Action| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(action.default_key());
+            app.update();
+            let steps: Vec<i32> = app
+                .world_mut()
+                .resource_mut::<Messages<StepTicks>>()
+                .drain()
+                .map(|s| s.0)
+                .collect();
+            (app.world().resource::<GameSpeed>().tenths, steps)
+        };
+
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
+        for (action, tenths) in SPEED_KEYS.into_iter().zip(GameSpeed::CHOICES) {
+            assert_eq!(press(&mut app, action), (tenths, vec![]), "{action:?}");
+        }
+        for (action, ticks) in STEP_KEYS {
+            assert_eq!(press(&mut app, action).1, [ticks], "{action:?}");
+        }
+
+        app.insert_resource(Sim(SimWorld::new_game(1)))
+            .insert_resource(GameSpeed::default());
+        for action in SPEED_KEYS {
+            assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
+        }
+        for (action, _) in STEP_KEYS {
+            assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
+        }
+        press(&mut app, Action::TogglePause);
+        assert!(app.world().resource::<GameSpeed>().paused);
     }
 }

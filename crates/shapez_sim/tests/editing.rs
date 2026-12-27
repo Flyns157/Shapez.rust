@@ -1,6 +1,7 @@
 //! Annulation, sélection de masse et plans.
 
 use shapez_core::{Alea, Color, Item, Rotation, TilePos};
+use shapez_sim::mode::GameOptions;
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer, Variant, wire_type},
@@ -85,9 +86,19 @@ fn blueprint_cost_follows_the_js_formula() {
     let mut history = History::default();
     line(&mut world, &mut history);
     let one = world.buildings_in_rect(TilePos::new(5, 5), TilePos::new(5, 5), Layer::Regular);
-    assert_eq!(Blueprint::from_buildings(&world, &one).unwrap().cost(), 4);
+    assert_eq!(
+        Blueprint::from_buildings(&world, &one)
+            .unwrap()
+            .cost(&world),
+        4
+    );
     let five = world.buildings_in_rect(TilePos::new(5, 5), TilePos::new(9, 5), Layer::Regular);
-    assert_eq!(Blueprint::from_buildings(&world, &five).unwrap().cost(), 20);
+    assert_eq!(
+        Blueprint::from_buildings(&world, &five)
+            .unwrap()
+            .cost(&world),
+        20
+    );
     // Valeurs du JS (`findNiceIntegerValue(4 * Math.pow(n, 1.1))`).
     for (n, cost) in [
         (1, 4),
@@ -355,7 +366,7 @@ fn a_blueprint_spans_both_layers() {
     let mut blueprint = Blueprint::from_buildings(&world, &ids).unwrap();
     assert!(blueprint.has_layer(Layer::Regular) && blueprint.has_layer(Layer::Wires));
     // Chaque bâtiment compte dans le coût, câbles compris.
-    assert_eq!(blueprint.cost(), blueprint_cost(9));
+    assert_eq!(blueprint.cost(&world), blueprint_cost(9));
 
     let shape = world.registry.intern(blueprint_shape());
     world.hub.add_stored(shape, 1000);
@@ -394,4 +405,17 @@ fn a_blueprint_spans_both_layers() {
     history.record(tx);
     assert!(history.undo(&mut world));
     assert_eq!(layout(&world), before);
+}
+
+/// En mode créatif, coller ne demande aucune forme de plan.
+#[test]
+fn creative_blueprints_are_free() {
+    let mut world = SimWorld::with_options(GameOptions::creative(0));
+    let belt = Placement::new(BuildingKind::Belt, TilePos::new(20, 20), Rotation::R0);
+    let id = world.apply(SimCommand::Place(belt)).unwrap().unwrap();
+    let blueprint = Blueprint::from_buildings(&world, &[id]).unwrap();
+    assert_eq!(blueprint.cost(&world), 0);
+    world
+        .place_blueprint(&blueprint, TilePos::new(25, 20))
+        .expect("collage gratuit");
 }

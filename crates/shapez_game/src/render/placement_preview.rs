@@ -147,7 +147,10 @@ pub fn slot_arrows(buildings: &Buildings, ghost: &Building) -> Vec<SlotArrow> {
 fn shows_wires_preview(kind: BuildingKind) -> bool {
     matches!(
         kind,
-        BuildingKind::Reader | BuildingKind::Filter | BuildingKind::Display
+        BuildingKind::Reader
+            | BuildingKind::Filter
+            | BuildingKind::Display
+            | BuildingKind::ItemProducer
     )
 }
 

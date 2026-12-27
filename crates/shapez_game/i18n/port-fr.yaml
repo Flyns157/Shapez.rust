@@ -7,16 +7,18 @@ port:
         freeplayLevel: Mode libre, niveau <level>
         wiresLayer: "[Couche câbles]"
         blueprint: "Plan : <count> bâtiments, coût <cost> formes de plan (en stock : <stock>) - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
+        blueprintFree: "Plan : <count> bâtiments - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
         selection: "Sélection : <count> bâtiments - <confirmMassDelete>/<destroyUnderCursor> = supprimer, <massSelectClear> = vider, <massSelectCopy> = copier, <massSelectCut> = couper, Échap = annuler"
         placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variante, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer)
         wiresHelp: <switchLayers> = couche normale, clic sur un signal constant = changer sa valeur, clic sur un levier = basculer, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer
         help: <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer, <massSelectStart>+glisser = sélectionner, <undo>/<redo> = annuler/rétablir, <pasteLastBlueprint> = coller, <createMarker> = repère, <menuOpenShop> = améliorations, <menuOpenStats> = statistiques, <exportScreenshot> = exporter la base
         helpWires: ", <switchLayers> = couche câbles"
+        tickCount: "Ticks écoulés : <ticks>"
         tickRate: "Fréquence des ticks : <rate>"
         tickDuration: "Tick : <ms> ms"
         fps: "IPS : <fps> (<ms> ms)"
-        speed: Vitesse x<speed>
         paused: En pause
+        speed: Vitesse <speed>
     notify:
         screenshotStarted: "Export de la base en cours…"
         screenshotSaved: "Base exportée : <path>"
@@ -34,6 +36,7 @@ port:
         shapes: Formes
         savegames: Sauvegardes
         unreadable: <name> - illisible
+        levelAndMode: <level> - <mode>
         confirm: Confirmer
         folder: "Dossier : <path>"
         noSaveFolder: pas de dossier de sauvegardes
@@ -86,6 +89,9 @@ port:
             wiresLayerPickAndDelete:
                 title: Pipette et suppression sur le calque de câblage
                 description: "Sur le calque de câblage, la pipette et la suppression atteignent aussi les lecteurs de débit, interrupteurs, filtres et afficheurs. Un câble posé au même endroit passe d'abord. Ces bâtiments restent aussi en main quand vous changez de calque. Repris du mod « Pipette and Delete on Wires Layer »."
+            tickRewind:
+                title: Retour en arrière en mode créatif
+                description: "Garde les 60 derniers ticks d’une partie créative pour pouvoir y revenir. À désactiver si une grande usine saccade : avancer tick par tick reste possible."
             vsync:
                 title: Synchronisation verticale
                 description: "Activée : une image par rafraîchissement de l’écran, sans déchirement. Avec un écran FreeSync ou G-Sync, l’écran suit le jeu tant qu’il reste sous sa fréquence maximale. Adaptative : jamais plus d’images que la fréquence de l’écran, mais une image en retard s’affiche aussitôt au lieu d’attendre le rafraîchissement suivant. Désactivée : les images s’affichent dès qu’elles sont prêtes, pour la latence la plus basse, au prix d’un peu de déchirement sur un écran à fréquence fixe."
@@ -102,6 +108,26 @@ port:
         rotate180: demi-tour
         stack: empilement
         paint: peinture
+    modes:
+        survival:
+            name: Survie
+            description: Livrez des formes pour débloquer bâtiments et améliorations, à vitesse normale.
+        creative:
+            name: Créatif
+            description: "Un bac à sable : réglez le niveau et les améliorations, contrôlez le temps, remplissez les stockages et produisez n’importe quelle forme."
+    newGame:
+        title: Nouvelle partie
+        mode: Mode de jeu
+        seed: Seed de la carte (vide = au hasard)
+        resources: Gisements de formes et de couleurs sur la carte
+        noResources: Sans gisements, il n’y a rien à extraire et une partie de survie ne peut pas avancer.
+        start: Commencer
+    creative:
+        fillStorage: Remplir
+        clearStorage: Vider
+        allUpgrades: Toutes les catégories
+        maxUpgrades: Tout au maximum
+        resetUpgrades: Tout réinitialiser
     keybindings:
         change: Changer
         reset: Réinitialiser
@@ -109,7 +135,16 @@ port:
         mappings:
             toggleFullscreen: Plein écran / fenêtré
             togglePause: Pause / reprendre
-            cycleGameSpeed: Changer la vitesse du jeu
+            cycleGameSpeed: Vitesse suivante (créatif)
+            stepTickBack: "Reculer d’un tick (créatif)"
+            stepTickForward: "Avancer d’un tick (créatif)"
+            stepTenTicksBack: "Reculer de 10 ticks (créatif)"
+            stepTenTicksForward: "Avancer de 10 ticks (créatif)"
+            speedTenth: "Vitesse x0,1 (créatif)"
+            speedHalf: "Vitesse x0,5 (créatif)"
+            speedNormal: "Vitesse x1 (créatif)"
+            speedDouble: "Vitesse x2 (créatif)"
+            speedQuadruple: "Vitesse x4 (créatif)"
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
             massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
             undo: Annuler

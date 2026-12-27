@@ -7,11 +7,12 @@ use bevy::{
     prelude::*,
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
-use shapez_sim::{hub_goals::Reward, upgrades::UpgradeKind};
+use shapez_sim::{unlocks::wires_unlocked, upgrades::UpgradeKind};
 
 use crate::{
     AppState,
     hud::click_through::ClickThrough,
+    hud::creative::speed_text,
     hud::hud_scale::{ScaledFont, ScaledNode},
     hud::notifications::{NotificationKind, Notify, notification_bg},
     hud::shop::OpenPanel,
@@ -362,7 +363,7 @@ fn update_key_hints(
             When::NotOverview => !overview && editor.blueprint.is_none(),
             When::Selection => selection,
             When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),
-            When::Wires => sim.hub.is_reward_unlocked(Reward::WiresPainterAndLevers),
+            When::Wires => wires_unlocked(&sim),
         };
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
@@ -528,16 +529,19 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
         });
 }
 
-/// Pastille de la vitesse de jeu (Tab : x2, x4 ; Espace : pause).
+/// Pastille de la vitesse de jeu ou de la pause, masquée à x1.
 #[derive(Component, Debug)]
 struct SpeedBadge;
 
 /// Texte de la pastille ; `None` à vitesse normale, où rien ne s'affiche.
-fn speed_label(speed: u32) -> Option<String> {
-    match speed {
-        1 => None,
-        0 => Some(t("port.hud.paused")),
-        n => Some(tf("port.hud.speed", &[("speed", &n.to_string())])),
+fn speed_label(speed: GameSpeed) -> Option<String> {
+    if speed.paused {
+        Some(t("port.hud.paused"))
+    } else if speed.tenths == GameSpeed::NORMAL {
+        None
+    } else {
+        let speed = speed_text(speed.tenths);
+        Some(tf("port.hud.speed", &[("speed", &speed)]))
     }
 }
 
@@ -547,10 +551,7 @@ fn update_speed_badge(
     mut badges: Query<(&mut Node, &mut BackgroundColor, &Children), With<SpeedBadge>>,
     mut texts: Query<&mut Text>,
 ) {
-    if !speed.is_changed() && !settings.is_changed() {
-        return;
-    }
-    let label = speed_label(speed.0);
+    let label = speed_label(*speed);
     for (mut node, mut background, children) in &mut badges {
         let display = if label.is_some() {
             Display::Flex
@@ -612,9 +613,9 @@ fn update_upgrade_badge(
 
 /// Améliorations et statistiques sont accessibles depuis le menu du coin : avec le
 /// réglage `offerHints`, leurs boutons n'apparaissent qu'au niveau 3 (`visible` de
-/// `game_menu.js`). Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
+/// `game_menu.js`), sauf en mode créatif. Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
 pub fn menu_buttons_unlocked(settings: &Settings, sim: &Sim) -> bool {
-    !settings.offer_hints || sim.hub.level >= 3
+    !settings.offer_hints || sim.hub.level >= 3 || sim.mode().is_creative()
 }
 
 fn update_menu_visibility(
@@ -747,10 +748,11 @@ mod tests {
     #[test]
     fn speed_badge_is_hidden_at_normal_speed() {
         crate::i18n::tests::use_test_translations();
-        assert_eq!(speed_label(1), None);
-        assert!(speed_label(0).is_some());
-        assert!(speed_label(2).unwrap().contains('2'));
-        assert!(speed_label(4).unwrap().contains('4'));
+        let label = |tenths, paused| speed_label(GameSpeed { tenths, paused });
+        assert_eq!(label(10, false), None);
+        assert!(label(10, true).is_some());
+        assert!(label(20, false).unwrap().contains("x2"));
+        assert!(label(1, false).unwrap().contains('1'));
     }
 
     #[test]

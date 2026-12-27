@@ -23,6 +23,7 @@ complet du projet est dans [`docs/plan-rust-bevy.md`](docs/plan-rust-bevy.md).
   - [3. Récupérer le code](#3-récupérer-le-code)
   - [4. Importer les assets du jeu d'origine](#4-importer-les-assets-du-jeu-dorigine)
   - [5. Lancer le jeu](#5-lancer-le-jeu)
+    - [Modes de jeu](#modes-de-jeu)
     - [Raccourcis de construction](#raccourcis-de-construction)
   - [6. Lancer les tests](#6-lancer-les-tests)
 - [Distribuer le jeu](#distribuer-le-jeu)
@@ -241,6 +242,34 @@ cargo run --release
 
 Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Windows).
 
+#### Modes de jeu
+
+« Nouvelle partie » demande le mode de jeu, la seed de la carte (vide pour la tirer au
+hasard) et si la carte a des gisements. Ces choix sont enregistrés avec la partie et ne
+changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
+
+- **Survie** : le jeu normal, à vitesse normale.
+- **Créatif** : un bac à sable, sans tutoriel.
+  - Tous les bâtiments, la couche des câbles et le copier-coller sont disponibles dès le
+    début. Coller un plan est gratuit.
+  - Les boutons - et + du hub retirent ou ajoutent un niveau. Dans le menu des
+    améliorations, --, -, + et ++ retirent ou ajoutent 10 ou 1 paliers à une famille, ou à
+    toutes à la fois ; deux autres boutons les mettent toutes au maximum ou à zéro.
+  - Le **producteur de formes** sort sans fin l'item du signal reçu par son connecteur,
+    comme le mod [« Item Producer »](https://mod.io/g/shapez/m/item-producer).
+  - Un clic sur un stockage propose de le vider ou de le remplir, comme le mod
+    [« Fill Storages »](https://mod.io/g/shapez/m/fill-storages). S'il est vide, le jeu
+    demande avec quoi le remplir.
+  - La vitesse va de x0,1 à x4, au clavier. La barre du temps met en pause et avance ou
+    recule de 1 ou 10 ticks, jusqu'à 60 ticks en arrière, dans l'esprit du mod
+    [« Pause »](https://mod.io/g/shapez/m/pause). Reculer annule aussi les actions faites
+    pendant ces ticks.
+
+Le retour en arrière garde des copies récentes de l'usine. Pour 50 000 bâtiments, une
+copie prend environ 6 ms toutes les 30 ticks. Une copie est aussi prise après chaque
+action : un long glisser dans une telle usine peut occuper environ 600 Mo de mémoire.
+L'option « Retour en arrière en mode créatif » (catégorie « Performances ») le désactive.
+
 #### Raccourcis de construction
 
 | Action | Raccourci |
@@ -260,17 +289,21 @@ Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Wind
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
 | Exporter la base en image | F3 |
-| Afficher ou cacher les informations de débogage (fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
+| Afficher ou cacher les informations de débogage (nombre de ticks écoulés, fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
 | Masquer ou afficher le HUD | F2 |
 | Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
 | Recentrer la carte sur le hub | Espace |
 | Zoomer, dézoomer | = (+), - |
 | Pause, reprendre | K |
-| Vitesse x1, x2, x4 | H |
+| Vitesse suivante (créatif) | H |
+| Vitesse x0,1, x0,5, x1, x2, x4 (créatif) | F6, F7, F8, F9, F10 |
+| Reculer, avancer d'un tick (créatif) | , et . |
+| Reculer, avancer de 10 ticks (créatif) | [ et ] |
+| Producteur de formes (créatif) | L |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
 rotation, variante, améliorations, statistiques, couche, repère, export, compteur
-d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse) se changent
+d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
 ### 6. Lancer les tests
@@ -427,12 +460,12 @@ Toutes sont facultatives.
 | `SHAPEZ_EMBED_ASSETS` | la compilation | `0` : n'intègre pas les assets à l'exécutable (compilation plus rapide, le jeu lit alors `assets/` sur disque) | intégrés |
 | `SHAPEZ_BUILD_COMMIT` | la compilation | Commit affiché sous le compteur d'images par seconde (F4), quand la compilation se fait hors d'un dépôt git | `git rev-parse --short=8 HEAD`, sinon `unknown` |
 | `SHAPEZ_SAVE_DIR` | le jeu | Dossier des sauvegardes | voir [Sauvegardes](#sauvegardes) |
-| `SHAPEZ_SANDBOX` | le jeu | Si elle est définie (par exemple `SHAPEZ_SANDBOX=1`), les nouvelles parties démarrent en bac à sable : tous les bâtiments et variantes débloqués, et 1 000 000 formes de plan en stock pour tester le copier-coller | désactivé |
+| `SHAPEZ_SANDBOX` | le jeu | Si elle est définie (par exemple `SHAPEZ_SANDBOX=1`), pour le développement, les nouvelles parties démarrent avec tous les bâtiments et variantes débloqués, et 1 000 000 formes de plan en stock pour tester le copier-coller | désactivé |
 | `SHAPEZ_STRESS` | le jeu | Nombre de tuiles d'une usine de charge ajoutée aux nouvelles parties : des anneaux de convoyeurs chargés d'items, à droite du hub. Le temps d'image s'affiche alors dans les logs, pour profiler le rendu | désactivé |
 | `SHAPEZ_SETTINGS` | le jeu | Fichier des paramètres | voir [Paramètres](#paramètres) |
 | `SHAPEZ_SCREENSHOT_DIR` | le jeu | Dossier des exports de la base (F3) | voir [Paramètres](#paramètres) |
 | `SHAPEZ_LANG` | le jeu | Langue de l'interface : `fr`, `de`, `pt-BR`… (identifiants du jeu d'origine, ou code de langue comme `fr_FR`). Elle passe avant la langue choisie dans les [paramètres](#paramètres), qui passe elle-même avant la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`). Le chinois, le japonais, le coréen, le russe, l'ukrainien et l'hébreu demandent les polices Noto importées par `cargo xtask import-assets --fonts` ; sans elles, ces langues retombent sur l'anglais | langue du système, sinon anglais |
-| `SHAPEZ_SEED` | le jeu | Graine des nouvelles parties, de 0 à 100 000, pour obtenir toujours la même carte | aléatoire |
+| `SHAPEZ_SEED` | le jeu | Graine des nouvelles parties, de 0 à 100 000, quand le champ « Seed » est laissé vide, pour obtenir toujours la même carte | aléatoire |
 | `SHAPEZ_CAPTURE` | le jeu, compilé avec `--features capture` | Taille de la fenêtre (`1920x1080`) ; le jeu obéit alors aux commandes de [`tools/visual-diff`](tools/visual-diff/README.md) | désactivé |
 | `SHAPEZ_GOLDEN_SHAPES`, `SHAPEZ_GOLDEN_BELTS` | tests | Fichier de vecteurs de test plus grand à vérifier (voir [Oracle JS](#oracle-js)) | fichiers de `tests/golden/` |
 
@@ -463,7 +496,8 @@ accepte :
   son dossier de sauvegardes) : elle est décodée, vérifiée puis convertie. Sont repris
   les bâtiments (avec le signal des émetteurs constants, l'état des leviers et le contenu
   des stockages), le niveau, les améliorations, le stock du hub, les repères et les
-  formes épinglées. Les items en transit, les statistiques et ce qui vient de mods ne le
+  formes épinglées. Une partie qui contient des producteurs de formes (mod « Item
+  Producer ») passe en mode créatif. Les items en transit, les statistiques et ce qui vient de mods ne le
   sont pas : le dialogue de fin d'import liste ce qui a été laissé de côté.
 
 Un fichier abîmé, modifié ou d'un format inconnu est refusé avec un message, sans rien

@@ -7,6 +7,7 @@ use shapez_sim::{
     SimWorld, TICKS_PER_SECOND,
     building::{BuildingKind, Layer, Variant},
     factory::Storage,
+    mode::GameOptions,
     placement::{BuildingId, Placement, SimCommand},
 };
 
@@ -278,4 +279,40 @@ fn clearing_items_empties_belts_and_buildings_but_not_storage() {
     world.inject_item(TilePos::new(0, 1), RED);
     world.advance(3 * TICKS_PER_SECOND);
     assert_eq!(items_on(&world, 0, -1), [RED]);
+}
+
+/// Le producteur sort l'item de son signal, et s'arrête sans signal ou sur un conflit.
+#[test]
+fn an_item_producer_ejects_its_signal() {
+    let mut world = SimWorld::new_game_with(GameOptions::creative(0));
+    place(
+        &mut world,
+        at(BuildingKind::ItemProducer, 10, 10, Rotation::R90),
+    );
+    for x in 11..15 {
+        place(&mut world, at(BuildingKind::Belt, x, 10, Rotation::R90));
+    }
+    world.advance(120);
+    assert!(items_on(&world, 11, 10).is_empty(), "aucun signal");
+
+    // Le pin est à l'arrière, donc à gauche une fois tourné.
+    let red = Item::Color(Color::Red);
+    signal(&mut world, 9, 10, Rotation::R90, Some(red));
+    world.advance(240);
+    let items = items_on(&world, 11, 10);
+    assert!(items.len() > 3, "{items:?}");
+    assert!(items.iter().all(|&item| item == red));
+
+    set_signal(&mut world, 9, 10, None);
+    world.advance(2);
+    let id = world
+        .buildings
+        .at(TilePos::new(10, 10))
+        .expect("producteur");
+    world.clear_items(&[
+        id,
+        world.buildings.at(TilePos::new(11, 10)).expect("convoyeur"),
+    ]);
+    world.advance(120);
+    assert!(items_on(&world, 11, 10).is_empty());
 }

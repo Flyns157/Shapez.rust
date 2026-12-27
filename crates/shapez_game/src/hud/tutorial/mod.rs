@@ -5,7 +5,7 @@
 //! 21. L'étape ([`steps`]) dépend de ce qui est posé sur la carte. Le bâtiment à prendre est
 //! mis en évidence dans la barre (`toolbar_ui.rs`) et, une fois en main, la carte montre où
 //! le poser ([`guides`]). Aux niveaux 3 à 11, un bouton ouvre la vidéo du niveau
-//! ([`video_hints`]).
+//! ([`video_hints`]). Le mode créatif n'a pas de tutoriel ([`is_offered`]).
 
 mod gif;
 mod guides;
@@ -87,6 +87,11 @@ impl Plugin for TutorialPlugin {
     }
 }
 
+/// Les aides de début de partie sont-elles proposées ? Jamais en mode créatif.
+pub fn is_offered(settings: &Settings, sim: &Sim) -> bool {
+    settings.offer_hints && !sim.mode().is_creative()
+}
+
 /// Animation d'une étape, relative au dossier des assets.
 fn animation_path(step: TutorialStep) -> String {
     format!("ui/interactive_tutorial/{}.gif", step.id())
@@ -110,11 +115,10 @@ fn update_step(
     }
     *since_check = 0.0;
     // Lire la carte peut générer des chunks, ce qui ne change pas la partie.
-    let world = &mut sim.bypass_change_detection().0;
+    let sim = sim.bypass_change_detection();
     let current = CurrentStep(
-        settings
-            .offer_hints
-            .then(|| steps::current_step(world))
+        is_offered(&settings, sim)
+            .then(|| steps::current_step(&mut sim.0))
             .flatten(),
     );
     if step.set_if_neq(current) && current.0.is_some() {
@@ -287,6 +291,7 @@ mod tests {
     use shapez_sim::{
         SimWorld,
         building::BuildingKind,
+        mode::GameOptions,
         placement::{Placement, SimCommand},
     };
 
@@ -333,6 +338,16 @@ mod tests {
     #[test]
     fn nothing_shows_without_the_hints_setting() {
         let mut app = app(false);
+        app.update();
+        assert_eq!(app.world().resource::<CurrentStep>().0, None);
+        assert_eq!(panels(&mut app), 0);
+    }
+
+    #[test]
+    fn creative_games_have_no_tutorial() {
+        let mut app = app(true);
+        let world = SimWorld::new_game_with(GameOptions::creative(1));
+        app.insert_resource(Sim(world));
         app.update();
         assert_eq!(app.world().resource::<CurrentStep>().0, None);
         assert_eq!(panels(&mut app), 0);

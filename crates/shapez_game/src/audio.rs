@@ -153,7 +153,7 @@ pub fn sfx_for(event: &SimEvent) -> Option<Sfx> {
         SimEvent::BuildingRemoved { .. } => Some(Sfx::DestroyBuilding),
         SimEvent::LevelCompleted(_) => Some(Sfx::LevelComplete),
         SimEvent::UpgradePurchased { .. } => Some(Sfx::UnlockUpgrade),
-        SimEvent::BuildingChanged { .. } => None,
+        SimEvent::BuildingChanged { .. } | SimEvent::ProgressChanged => None,
     }
 }
 
