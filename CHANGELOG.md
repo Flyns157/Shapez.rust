@@ -9,6 +9,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Ajouts
 
+- Option « Dézoom maximal » : choisit jusqu'où la caméra peut s'éloigner, de 5 % (deux fois
+  plus loin que le jeu d'origine) à 50 % (#165).
 - F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
   des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
   cache tout (#162).
@@ -27,6 +29,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Added
 
+- “Maximum zoom out” option: sets how far out the camera can go, from 5% (twice as far as the
+  original game) to 50% (#165).
 - F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
   one the tick computation time graph, and a fourth one hides everything (#162).
 - The screenshot of the whole base (F3) is also copied to the clipboard, and asks for

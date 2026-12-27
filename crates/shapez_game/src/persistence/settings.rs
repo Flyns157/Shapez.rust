@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     input::{
-        camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+        camera::{MAX_ZOOM, MIN_ZOOM, MIN_ZOOM_RANGE, OVERVIEW_ZOOM},
         keybindings::{Action, just_pressed},
     },
     screens::keybindings_ui::capturing_key,
@@ -105,6 +105,9 @@ pub struct Settings {
     /// Zoom sous lequel la vue carte remplace la vue normale (réglage propre au
     /// portage ; le JS fixe `mapChunkOverviewMinZoom` à 0,9).
     pub map_view_zoom: f32,
+    /// Zoom le plus faible, donc distance maximale de dézoom (réglage propre au portage ;
+    /// le JS fixe `minZoomLevel` à 0,1).
+    pub min_zoom: f32,
 }
 
 impl Default for Settings {
@@ -154,6 +157,7 @@ impl Default for Settings {
             pick_miner_on_patch: true,
             map_resources_scale: 0.5,
             map_view_zoom: OVERVIEW_ZOOM,
+            min_zoom: MIN_ZOOM,
         }
     }
 }
@@ -206,7 +210,17 @@ impl Settings {
         } else {
             self.map_view_zoom.clamp(MIN_ZOOM, MAX_ZOOM)
         };
+        self.min_zoom = if self.min_zoom.is_nan() {
+            MIN_ZOOM
+        } else {
+            self.min_zoom.clamp(MIN_ZOOM_RANGE.0, MIN_ZOOM_RANGE.1)
+        };
         self
+    }
+
+    /// `zoom` ramené entre le dézoom maximal choisi et le zoom maximal.
+    pub fn clamp_zoom(&self, zoom: f32) -> f32 {
+        zoom.max(self.min_zoom).min(MAX_ZOOM)
     }
 }
 
@@ -531,6 +545,7 @@ mod tests {
             map_resources_scale: 0.8,
             map_view_zoom: 0.5,
             tick_rewind_limit: 12,
+            min_zoom: 0.05,
             ..Settings::default()
         };
         settings.save(&path).unwrap();
@@ -553,9 +568,14 @@ mod tests {
             std::fs::write(&path, format!(r#"{{"tickRewindLimit": {saved}}}"#)).unwrap();
             assert_eq!(Settings::load(&path).tick_rewind_limit, loaded);
         }
+        assert_eq!(partial.min_zoom, MIN_ZOOM);
 
         std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();
         assert_eq!(Settings::load(&path).map_view_zoom, MAX_ZOOM);
+        for (saved, wanted) in [("0", MIN_ZOOM_RANGE.0), ("2", MIN_ZOOM_RANGE.1)] {
+            std::fs::write(&path, format!(r#"{{"minZoom": {saved}}}"#)).unwrap();
+            assert_eq!(Settings::load(&path).min_zoom, wanted);
+        }
 
         // Identifiants du JS dans le fichier.
         let text = serde_json::to_string(&Settings::default()).unwrap();

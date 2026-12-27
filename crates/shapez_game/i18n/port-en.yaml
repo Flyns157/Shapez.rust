@@ -79,6 +79,9 @@ port:
             mapViewZoom:
                 title: Map view threshold
                 description: "Zoom level below which the normal view switches to the map view. A lower value keeps buildings and items visible further out, but needs more resources. Default: 90%."
+            minZoom:
+                title: Maximum zoom out
+                description: "Lowest zoom level allowed: the lower it is, the further out the camera can go and the more of the map it shows. Below 10%, the map view needs more resources. Default: 10%."
             waypointShapes:
                 title: Shapes in marker names
                 description: "Shape codes between braces in a marker name are drawn as the shape, for example {CuCuCuCu} factory. A name that is only a shape code is always drawn as the shape."

@@ -154,34 +154,48 @@ impl ChoiceField for LanguageField {
     }
 }
 
-/// Seuil de la vue carte (`mapViewZoom`, propre au portage) : zoom sous lequel la vue
-/// d'ensemble remplace la vue normale, de 20 % à 100 % par pas de 10 %.
-struct MapViewZoomField;
+/// Niveau de zoom choisi dans une liste de pourcentages (réglages propres au portage).
+struct ZoomField {
+    choices: &'static [f32],
+    get: fn(&Settings) -> f32,
+    field: fn(&mut Settings) -> &mut f32,
+}
 
-const MAP_VIEW_ZOOMS: [f32; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+/// Seuil de la vue carte (`mapViewZoom`) : zoom sous lequel la vue d'ensemble remplace la
+/// vue normale, de 20 % à 100 % par pas de 10 %.
+static MAP_VIEW_ZOOM: ZoomField = ZoomField {
+    choices: &[0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+    get: |s| s.map_view_zoom,
+    field: |s| &mut s.map_view_zoom,
+};
 
-impl ChoiceField for MapViewZoomField {
+/// Dézoom maximal (`minZoom`), du plus lointain au plus proche ; les extrêmes sont ceux de
+/// [`MIN_ZOOM_RANGE`](crate::input::camera::MIN_ZOOM_RANGE).
+static MIN_ZOOM: ZoomField = ZoomField {
+    choices: &[0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5],
+    get: |s| s.min_zoom,
+    field: |s| &mut s.min_zoom,
+};
+
+impl ChoiceField for ZoomField {
     fn labels(&self) -> Vec<String> {
-        MAP_VIEW_ZOOMS.iter().map(|&z| percent_label(z)).collect()
+        self.choices.iter().map(|&z| percent_label(z)).collect()
     }
 
     /// Choix le plus proche de la valeur enregistrée (un fichier édité à la main peut
     /// en contenir une autre).
     fn index(&self, settings: &Settings) -> usize {
-        MAP_VIEW_ZOOMS
+        let current = (self.get)(settings);
+        self.choices
             .iter()
             .enumerate()
-            .min_by(|(_, a), (_, b)| {
-                (*a - settings.map_view_zoom)
-                    .abs()
-                    .total_cmp(&(*b - settings.map_view_zoom).abs())
-            })
+            .min_by(|(_, a), (_, b)| (*a - current).abs().total_cmp(&(*b - current).abs()))
             .map_or(0, |(i, _)| i)
     }
 
     fn select(&self, settings: &mut Settings, index: usize) {
-        if let Some(&zoom) = MAP_VIEW_ZOOMS.get(index) {
-            settings.map_view_zoom = zoom;
+        if let Some(&zoom) = self.choices.get(index) {
+            *(self.field)(settings) = zoom;
         }
     }
 }
@@ -389,7 +403,8 @@ static SETTINGS: &[Def] = {
         ),
         def("pickMinerOnPatch", Advanced, toggle!(pick_miner_on_patch)),
         def("mapResourcesScale", Advanced, range!(map_resources_scale)),
-        def("mapViewZoom", Advanced, Kind::Choice(&MapViewZoomField)),
+        def("mapViewZoom", Advanced, Kind::Choice(&MAP_VIEW_ZOOM)),
+        def("minZoom", Advanced, Kind::Choice(&MIN_ZOOM)),
         def(
             "refreshRate",
             Performance,
@@ -427,6 +442,7 @@ static SETTINGS: &[Def] = {
 /// Réglages absents du jeu d'origine : leurs textes sont sous `port.settings.labels`.
 const PORT_SETTINGS: &[&str] = &[
     "mapViewZoom",
+    "minZoom",
     "waypointShapes",
     "machineUtilization",
     "displaysOnWiresLayer",
@@ -1029,7 +1045,7 @@ mod tests {
             ]
         );
         let advanced = ids(Category::Advanced);
-        assert_eq!(advanced.len(), 17);
+        assert_eq!(advanced.len(), 18);
         assert_eq!(advanced[0], "autosaveInterval");
         // Juste après `enableTunnelSmartplace`, l'autre réglage des tunnels.
         assert_eq!(advanced[8], "enableTunnelSmartplace");
@@ -1037,6 +1053,7 @@ mod tests {
         assert_eq!(advanced[10], "wiresLayerPickAndDelete");
         assert_eq!(advanced[15], "mapResourcesScale");
         assert_eq!(advanced[16], "mapViewZoom");
+        assert_eq!(advanced[17], "minZoom");
     }
 
     #[test]
@@ -1096,14 +1113,30 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.map_view_zoom, crate::input::camera::OVERVIEW_ZOOM);
         assert_eq!(
-            MAP_VIEW_ZOOMS[MapViewZoomField.index(&settings)],
+            MAP_VIEW_ZOOM.choices[MAP_VIEW_ZOOM.index(&settings)],
             crate::input::camera::OVERVIEW_ZOOM
         );
         let odd = Settings {
             map_view_zoom: 0.43,
             ..Settings::default()
         };
-        assert_eq!(MAP_VIEW_ZOOMS[MapViewZoomField.index(&odd)], 0.4);
+        assert_eq!(MAP_VIEW_ZOOM.choices[MAP_VIEW_ZOOM.index(&odd)], 0.4);
+    }
+
+    #[test]
+    fn min_zoom_defaults_to_the_original_limit_and_covers_its_range() {
+        use crate::input::camera;
+        let settings = Settings::default();
+        assert_eq!(settings.min_zoom, camera::MIN_ZOOM);
+        assert_eq!(
+            MIN_ZOOM.choices[MIN_ZOOM.index(&settings)],
+            camera::MIN_ZOOM
+        );
+        let extremes = (
+            MIN_ZOOM.choices[0],
+            MIN_ZOOM.choices[MIN_ZOOM.choices.len() - 1],
+        );
+        assert_eq!(extremes, camera::MIN_ZOOM_RANGE);
     }
 
     /// Le curseur des ticks arrondit à l'entier et reste entre ses bornes.
