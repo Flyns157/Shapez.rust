@@ -512,6 +512,13 @@ fn place_blueprint(
     if editor.blueprint.is_none() {
         return;
     }
+    // Prendre un bâtiment en main lâche le plan, comme dans le JS
+    // (`selectedPlacementBuildingChanged`) : sinon T et R agiraient sur les deux.
+    if placement.selected.is_some() {
+        editor.blueprint = None;
+        editor.touch();
+        return;
+    }
     if input.keys.just_pressed(KeyCode::Escape) || input.mouse.just_pressed(MouseButton::Right) {
         editor.blueprint = None;
         editor.swallow = true;
@@ -943,6 +950,25 @@ mod tests {
         let sim = app.world().resource::<Sim>();
         assert_eq!(sim.hub.upgrade_level(kind), 0);
         assert!(sim.buildings.at(tile).is_some(), "le convoyeur reste posé");
+    }
+
+    #[test]
+    fn taking_a_building_drops_the_blueprint() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = app_with_selection(2, true);
+        let world = app.world_mut();
+        world.init_resource::<OpenPanel>();
+        let selection = world.resource::<Editor>().selection.clone();
+        let blueprint = Blueprint::from_buildings(world.resource::<Sim>(), &selection);
+        world.resource_mut::<Editor>().blueprint = blueprint;
+        world.run_system_once(place_blueprint).unwrap();
+        assert!(world.resource::<Editor>().blueprint.is_some());
+
+        world
+            .resource_mut::<PlacementState>()
+            .select(Some(shapez_sim::building::BuildingKind::Cutter), false);
+        world.run_system_once(place_blueprint).unwrap();
+        assert!(world.resource::<Editor>().blueprint.is_none());
     }
 
     #[test]
