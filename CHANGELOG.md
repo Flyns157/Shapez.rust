@@ -14,8 +14,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Création d'une partie : seed au choix et carte avec ou sans gisements (#125).
 - Créatif : tous les bâtiments, la couche des câbles et le copier-coller disponibles dès le
   début ; les plans sont gratuits (#125).
-- Créatif : boutons - et + pour le niveau du hub et pour les paliers d'amélioration, un par
-  un ou tous à la fois (#125).
+- Créatif : boutons - et + pour le niveau du hub (#125).
+- Créatif : boutons --, -, + et ++ pour les paliers d'amélioration, de 1 ou de 10, par
+  catégorie ou toutes à la fois ; passage au maximum et remise à zéro (#125).
 - Créatif : pas de tutoriel ni d'astuces de début de partie (#125).
 - Créatif : producteur de formes, et boutons pour remplir ou vider un stockage (#125).
 - Créatif : vitesses x0,1 et x0,5 en plus, avance tick par tick et retour jusqu'à 60 ticks
@@ -43,8 +44,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Game creation: pick the seed, and a map with or without resource patches (#125).
 - Creative: every building, the wires layer and copy-paste are available from the start;
   blueprints are free (#125).
-- Creative: - and + buttons for the hub level and for the upgrade tiers, one by one or all at
-  once (#125).
+- Creative: - and + buttons for the hub level (#125).
+- Creative: --, -, + and ++ buttons for the upgrade tiers, by 1 or by 10, for one category or
+  all at once; max out and reset buttons (#125).
 - Creative: no tutorial and no early game hints (#125).
 - Creative: item producer, and buttons to fill or empty a storage (#125).
 - Creative: extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up to 60 ticks,
