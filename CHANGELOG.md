@@ -7,6 +7,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+## 0.8.0
+
 ### Ajouts
 
 - Thème « OLED (noir pur) », à choisir dans les options : fonds noirs, donc éteints sur un
@@ -63,7 +65,7 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 </details>
 
-## 0.7.0
+## 0.7.0 – 2026-12-27
 
 ### Ajouts
 
