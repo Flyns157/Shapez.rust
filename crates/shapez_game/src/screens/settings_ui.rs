@@ -1117,7 +1117,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<Settings>().add_observer(on_slide);
         let source = app.world_mut().spawn(Widget(index)).id();
-        for (slid, expected) in [(12.4, 12), (0.0, 1), (99.0, 60)] {
+        for (slid, expected) in [(12.4_f32, 12), (0.0, 1), (99.0, 60)] {
             app.world_mut().trigger(ValueChange {
                 source,
                 value: slid,
