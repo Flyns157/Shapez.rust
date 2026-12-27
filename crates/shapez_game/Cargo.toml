@@ -29,6 +29,9 @@ webbrowser = "1.2"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Copie d'images dans le presse-papiers (export de la base) ; Bevy ne la propose pas sur
+# le web, où la fonctionnalité ne compile pas.
+bevy = { workspace = true, features = ["clipboard_image"] }
 # Langue du système sous Windows et macOS (les variables `LANG` n'y existent pas).
 sys-locale = "0.3"
 # Icône de la fenêtre (`main.rs`) : même version que celle de Bevy, sans fonctionnalité en plus.

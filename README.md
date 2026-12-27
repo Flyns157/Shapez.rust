@@ -300,7 +300,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Changer le signal d'un émetteur constant | clic dessus sur la couche câbles, puis choisir une valeur ou taper un code (`1`, `false`, `red`, `CuCuCuCu`…) et Entrée |
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
-| Exporter la base en image | F3 |
+| Exporter la base en image (fichier et presse-papiers) | F3 |
 | Afficher ou cacher les informations de débogage (nombre de ticks écoulés, fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
 | Masquer ou afficher le HUD | F2 |
 | Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
@@ -578,8 +578,9 @@ on change de calque. L'option reprend le mod
 [« Pipette and Delete on Wires Layer »](https://mod.io/g/shapez/m/pipette-and-delete-on-wires-layer)
 de nabbydude.
 
-En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : l'image couvre
-tous les bâtiments (128 pixels par chunk, moins pour une très grande base). Elle est écrite
+En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : après un
+avertissement, l'image, qui couvre tous les bâtiments (128 pixels par chunk, moins pour une
+très grande base), est copiée dans le presse-papiers (sauf dans la version web) et écrite
 dans le dossier `screenshots` du dossier de données (à côté des sauvegardes), ou dans
 celui indiqué par `SHAPEZ_SCREENSHOT_DIR`.
 

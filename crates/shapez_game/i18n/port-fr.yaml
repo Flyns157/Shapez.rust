@@ -23,7 +23,8 @@ port:
     notify:
         screenshotStarted: "Export de la base en cours…"
         screenshotSaved: "Base exportée : <path>"
-        screenshotFailed: "Échec de l'export de la base vers <path>"
+        screenshotSavedAndCopied: "Base exportée et copiée dans le presse-papiers : <path>"
+        screenshotFailed: "Échec de l'export de la base vers <path> : <error>"
         upgradeBought: "Amélioration achetée : <name>, <tier>"
     editing:
         nothingToUndo: Rien à annuler

@@ -7,6 +7,31 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+### Ajouts
+
+- La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
+  confirmation comme dans le jeu d'origine (#160).
+
+### Corrections
+
+- La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
+  montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
+  confirmation like the original game (#160).
+
+### Fixed
+
+- The base screenshot is sharper, keeps its full size for large bases, and no longer shows
+  items on belts, wires or the building in hand (#160).
+
+</details>
+
 ## 0.8.0
 
 ### Ajouts

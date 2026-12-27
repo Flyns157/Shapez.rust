@@ -2,7 +2,8 @@
 //!
 //! Seuls les items à l'écran sont demandés à la simulation, et aucun en vue d'ensemble
 //! (le JS ne les dessine pas non plus à ce zoom) : le coût suit l'écran, pas l'usine.
-//! Pendant l'export de la base (F3), c'est toute la zone exportée.
+//! Pendant l'export de la base (F3), c'est toute la zone exportée ; l'image ne montre pas
+//! les items des convoyeurs, que le JS dessine à part (`drawBeltItems`).
 //!
 //! Avec le réglage « convoyeurs simplifiés » (`simplifiedBelts`), seuls les items du
 //! chemin de convoyeur survolé sont dessinés, et aucun en sortie de bâtiment ni sur la
@@ -16,7 +17,7 @@
 //! selon [`DisplayTick`]. Le rendu a donc au plus un pas de retard, et les items
 //! glissent à 144 Hz au lieu d'avancer par à-coups. La simulation n'en sait rien.
 
-use bevy::{platform::collections::HashMap, prelude::*};
+use bevy::{camera::visibility::RenderLayers, platform::collections::HashMap, prelude::*};
 use shapez_core::{Item, TilePos};
 use shapez_sim::{
     building::Layer,
@@ -31,7 +32,7 @@ use crate::{
     input::placement_ui::PlacementState,
     persistence::settings::Settings,
     render::buildings_view::ITEM_Z,
-    render::screenshot::Exporting,
+    render::screenshot::{Exporting, map_layers},
     render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::{DisplayTick, DisplayTickSet, Sim},
     theme::active,
@@ -146,7 +147,15 @@ fn draw_items(
     mut pool: ResMut<ItemPool>,
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
-    mut sprites: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<ItemSprite>>,
+    mut sprites: Query<
+        (
+            &mut Sprite,
+            &mut Transform,
+            &mut Visibility,
+            &mut RenderLayers,
+        ),
+        With<ItemSprite>,
+    >,
     zoom: Res<Zoom>,
     window: Single<&Window>,
     camera: Single<&Transform, (With<MainCamera>, Without<ItemSprite>)>,
@@ -181,8 +190,8 @@ fn draw_items(
             sim.factory.path_items_in(&sim.buildings, belt, min, max)
         })
     });
-    // (image, taille, teinte, position) de chaque sprite à montrer.
-    let mut shown: Vec<(Handle<Image>, f32, Color, Vec3)> = Vec::new();
+    // (image, taille, teinte, position, couches) de chaque sprite à montrer.
+    let mut shown: Vec<(Handle<Image>, f32, Color, Vec3, RenderLayers)> = Vec::new();
     let mut item_image = |item: Item| -> Option<(Handle<Image>, f32)> {
         match item {
             Item::Shape(id) => Some((
@@ -203,7 +212,11 @@ fn draw_items(
         if let Some((image, size)) = item_image(visible.item) {
             let at = frames.position(visible, blend);
             let at = tile_to_world(at.x, at.y).extend(item_depth(rank, items.len()));
-            shown.push((image, size, Color::WHITE, at));
+            let layers = match visible.key {
+                ItemKey::Belt(..) => RenderLayers::default(),
+                ItemKey::Ejector { .. } => map_layers(),
+            };
+            shown.push((image, size, Color::WHITE, at, layers));
         }
     }
     // `MinerSystem.drawChunk` : par-dessus l'item qui sort, un carré de la couleur du
@@ -232,19 +245,22 @@ fn draw_items(
                 TILE_SIZE - 6.0,
                 Color::srgb_u8(r, g, bl),
                 center.extend(MINER_COVER_Z),
+                map_layers(),
             ));
             shown.push((
                 image,
                 size,
                 Color::WHITE,
                 center.extend(MINER_COVER_Z + 0.01),
+                map_layers(),
             ));
         }
     }
-    for (i, (image, diameter, color, translation)) in shown.iter().cloned().enumerate() {
+    for (i, (image, diameter, color, translation, layers)) in shown.iter().cloned().enumerate() {
         let size = Some(Vec2::splat(diameter));
         if let Some(&entity) = pool.0.get(i)
-            && let Ok((mut sprite, mut transform, mut visibility)) = sprites.get_mut(entity)
+            && let Ok((mut sprite, mut transform, mut visibility, mut shown_on)) =
+                sprites.get_mut(entity)
         {
             if sprite.image != image {
                 sprite.image = image;
@@ -255,6 +271,7 @@ fn draw_items(
             if sprite.color != color {
                 sprite.color = color;
             }
+            shown_on.set_if_neq(layers);
             transform.translation = translation;
             *visibility = Visibility::Inherited;
         } else {
@@ -269,6 +286,7 @@ fn draw_items(
                     },
                     Transform::from_translation(translation),
                     Visibility::Inherited,
+                    layers,
                 ))
                 .id();
             if i < pool.0.len() {
@@ -279,7 +297,7 @@ fn draw_items(
         }
     }
     for &entity in pool.0.iter().skip(shown.len()) {
-        if let Ok((_, _, mut visibility)) = sprites.get_mut(entity) {
+        if let Ok((_, _, mut visibility, _)) = sprites.get_mut(entity) {
             *visibility = Visibility::Hidden;
         }
     }

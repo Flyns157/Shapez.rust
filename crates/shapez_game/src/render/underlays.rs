@@ -16,7 +16,7 @@ use crate::{
     input::camera::{TILE_SIZE, Zoom, tile_to_world},
     render::belt_animation::AnimatedBelt,
     render::buildings_view::{BELT_Z, direction_angle},
-    render::screenshot::Exporting,
+    render::screenshot::{Exporting, map_layers},
     sim::{Sim, SimEventMsg, SimEventsSet},
 };
 
@@ -155,6 +155,7 @@ fn sync_underlays(
                 .spawn((
                     DespawnOnExit(AppState::InGame),
                     Underlay,
+                    map_layers(),
                     AnimatedBelt {
                         belt: None,
                         rotation_variant: belt_variant::STRAIGHT,

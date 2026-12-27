@@ -26,7 +26,7 @@ use crate::{
     persistence::settings::Settings,
     render::belt_animation::AnimatedBelt,
     render::map_render::visible_range,
-    render::screenshot::Exporting,
+    render::screenshot::{Exporting, map_layers},
     sim::{Sim, SimEventMsg, SimEventsSet},
 };
 
@@ -324,6 +324,8 @@ fn spawn_building(
     }
     if building.kind.layer() == Layer::Wires {
         entity.insert((WiresLayer, wires.visibility()));
+    } else {
+        entity.insert(map_layers());
     }
     if renders_pins(building.kind) {
         let (w, h) = dimensions(building.kind, building.variant);
