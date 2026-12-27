@@ -101,15 +101,56 @@ port:
                     enabled: Enabled
                     adaptive: Adaptive
                     disabled: Disabled
-    gallery:
-        title: Shape gallery (Esc = menu)
-        cutLeft: cut left
-        cutRight: cut right
-        rotate: rotate
-        rotateCcw: rotate counter-clockwise
-        rotate180: rotate 180°
-        stack: stack
-        paint: paint
+    viewer:
+        title: Shape viewer
+        generated: Shape generated
+        export: Export
+        exportTitle: Export the shape
+        exportedTitle: Shape exported
+        exportedText: "Image saved:<br><br><path>"
+        exportFailedText: "The shape could not be exported:<br><br><error>"
+        share: Share
+        shareCopied: "Link copied to the clipboard:"
+        shareText: "Link to the shape:"
+        openLink: Open the link
+        view: View
+        randomize: Randomize
+        errors:
+            layerCount: "A shape has at most <max> layers."
+            layerLength: "Layer <layer>: exactly 8 characters are needed."
+            invalidQuadrant: "Layer <layer>, quadrant <quadrant>: unknown shape or color."
+            emptyLayer: "Layer <layer>: a layer cannot be empty."
+        guide:
+            tab: Guide
+            about: "Display any shape of the game from its short key, to analyze it or draft a new one."
+            quadrants: "A shape has 1 to 4 layers of 4 quadrants. The key starts from the upper right quadrant and moves clockwise. Each quadrant is a pair of letters: an uppercase letter for the shape, then a lowercase letter for its color. An empty quadrant is written --."
+            layers: "Layers are separated by \":\", starting with the lowest one."
+            shapeCodes: Shape codes
+            colorCodes: Color codes
+            examples: Examples
+        shapes:
+            circle: Circle
+            rect: Rectangle
+            windmill: Windmill
+            star: Star
+        examples:
+            whiteCircle: White circle
+            halfRectangle: Half rectangle
+            circlesAndStars: Circles and stars mixed
+            layering: Layering example
+            logo: Logo shape
+            random: Random shape
+        discovered:
+            tab: Discovered shapes
+            loading: "Reading the savegames…"
+            none: No shape discovered yet.
+            summary: "Discovered shapes: <shapes>. Games read: <saves>. Click a shape to view it."
+            unreadable: "Unreadable savegames, skipped: <count>."
+            page: Page <page> / <pages>
+            first: First
+            previous: Previous
+            next: Next
+            last: Last
     modes:
         survival:
             name: Survival

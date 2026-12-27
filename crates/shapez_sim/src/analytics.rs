@@ -87,6 +87,14 @@ impl Analytics {
         }
     }
 
+    /// Forme produite ou livrée pendant les [`SLICES`] dernières tranches.
+    pub fn has_seen(&self, shape: ShapeId) -> bool {
+        [DataSource::Produced, DataSource::Delivered]
+            .iter()
+            .flat_map(|source| &self.history[source.index()])
+            .any(|slice| slice.contains_key(&shape))
+    }
+
     /// `getPastShapeRate` : nombre de formes dans la tranche complète `offset`
     /// (0 = la plus récente), sur [`SLICE_SECONDS`] secondes.
     pub fn past_count(&self, source: DataSource, shape: ShapeId, offset: usize) -> u64 {

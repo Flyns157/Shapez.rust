@@ -99,15 +99,56 @@ port:
                     enabled: Activée
                     adaptive: Adaptative
                     disabled: Désactivée
-    gallery:
-        title: Galerie des formes (Échap = menu)
-        cutLeft: découpe gauche
-        cutRight: découpe droite
-        rotate: rotation
-        rotateCcw: rotation inverse
-        rotate180: demi-tour
-        stack: empilement
-        paint: peinture
+    viewer:
+        title: Visualiseur de formes
+        generated: Forme générée
+        export: Exporter
+        exportTitle: Exporter la forme
+        exportedTitle: Forme exportée
+        exportedText: "Image enregistrée :<br><br><path>"
+        exportFailedText: "La forme n’a pas pu être exportée :<br><br><error>"
+        share: Partager
+        shareCopied: "Lien copié dans le presse-papiers :"
+        shareText: "Lien de la forme :"
+        openLink: Ouvrir le lien
+        view: Voir
+        randomize: Au hasard
+        errors:
+            layerCount: "Une forme a <max> couches au plus."
+            layerLength: "Couche <layer> : il faut exactement 8 caractères."
+            invalidQuadrant: "Couche <layer>, quart <quadrant> : forme ou couleur inconnue."
+            emptyLayer: "Couche <layer> : une couche ne peut pas être vide."
+        guide:
+            tab: Guide
+            about: "Affichez n’importe quelle forme du jeu à partir de son code court, pour l’analyser ou en imaginer une nouvelle."
+            quadrants: "Une forme a de 1 à 4 couches de 4 quarts. Le code part du quart en haut à droite et tourne dans le sens horaire. Chaque quart s’écrit avec deux lettres : une majuscule pour la forme, puis une minuscule pour la couleur. Un quart vide s’écrit --."
+            layers: "Les couches sont séparées par « : », en commençant par celle du bas."
+            shapeCodes: Codes des formes
+            colorCodes: Codes des couleurs
+            examples: Exemples
+        shapes:
+            circle: Cercle
+            rect: Rectangle
+            windmill: Moulin
+            star: Étoile
+        examples:
+            whiteCircle: Cercle blanc
+            halfRectangle: Moitié de rectangle
+            circlesAndStars: Cercles et étoiles
+            layering: Exemple de couches
+            logo: Forme du logo
+            random: Forme au hasard
+        discovered:
+            tab: Formes découvertes
+            loading: "Lecture des sauvegardes…"
+            none: Aucune forme découverte pour l’instant.
+            summary: "Formes découvertes : <shapes>. Parties lues : <saves>. Cliquez sur une forme pour l’afficher."
+            unreadable: "Sauvegardes illisibles, ignorées : <count>."
+            page: Page <page> / <pages>
+            first: Début
+            previous: Précédent
+            next: Suivant
+            last: Fin
     modes:
         survival:
             name: Survie

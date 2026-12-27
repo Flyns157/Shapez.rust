@@ -52,18 +52,27 @@ impl SaveDir {
         self.root.join(format!("{name}.{EXTENSION}"))
     }
 
-    /// Sauvegardes, de la plus récente à la plus ancienne.
-    pub fn list(&self) -> Vec<SaveEntry> {
-        let mut entries: Vec<SaveEntry> = disk::list(&self.root)
+    /// Noms des sauvegardes, sans les lire.
+    pub fn names(&self) -> Vec<String> {
+        disk::list(&self.root)
             .into_iter()
             .filter(|p| p.extension().is_some_and(|e| e == EXTENSION))
-            .filter_map(|path| {
-                let name = path.file_stem()?.to_str()?.to_owned();
-                let meta = disk::read(&path)
-                    .map_err(SaveError::from)
+            .filter_map(|p| Some(p.file_stem()?.to_str()?.to_owned()))
+            .collect()
+    }
+
+    /// Sauvegardes, de la plus récente à la plus ancienne.
+    pub fn list(&self) -> Vec<SaveEntry> {
+        let mut entries: Vec<SaveEntry> = self
+            .names()
+            .into_iter()
+            .map(|name| {
+                let path = self.path_of(&name);
+                let meta = self
+                    .read(&name)
                     .and_then(|bytes| read_meta(&bytes))
                     .map_err(|e| e.to_string());
-                Some(SaveEntry { name, path, meta })
+                SaveEntry { name, path, meta }
             })
             .collect();
         entries.sort_by(|a, b| {

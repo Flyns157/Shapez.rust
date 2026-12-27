@@ -26,6 +26,10 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Informations de débogage (F4) : nombre de ticks écoulés (#125).
 - Option « Chiffres du niveau des améliorations » : romains (I, II, III) ou arabes (1, 2, 3)
   (#129).
+- La page « Formes » du menu principal devient un visualiseur, comme viewer.shapez.io : code
+  court à saisir, aperçu, export en PNG, lien à partager, exemples et forme au hasard (#136).
+- Page « Formes » : l'onglet « Formes découvertes » montre, à la demande, les formes de toutes
+  vos parties ; un clic en affiche une dans le visualiseur (#136).
 
 ### Modifications
 
@@ -61,6 +65,10 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   which can be turned off in the settings; each action has its own rebindable key (#125).
 - Debug information (F4): number of elapsed ticks (#125).
 - "Upgrade tier numerals" option: Roman (I, II, III) or Arabic (1, 2, 3) (#129).
+- The "Shapes" page of the main menu is now a viewer, like viewer.shapez.io: type a short key,
+  preview it, export it as a PNG, share a link, try examples or a random shape (#136).
+- "Shapes" page: the "Discovered shapes" tab shows, on demand, the shapes of all your games;
+  click one to open it in the viewer (#136).
 
 ### Changed
 

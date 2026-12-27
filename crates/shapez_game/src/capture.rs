@@ -108,6 +108,7 @@ enum ScreenName {
     About,
     Changelog,
     Mods,
+    Shapes,
     Game,
 }
 
@@ -120,6 +121,7 @@ impl ScreenName {
             Self::About => AppState::About,
             Self::Changelog => AppState::Changelog,
             Self::Mods => AppState::Mods,
+            Self::Shapes => AppState::ShapeGallery,
             Self::Game => AppState::InGame,
         }
     }
@@ -361,11 +363,17 @@ fn start(world: &mut World, command: Command) -> Work {
                 reply(&json!({ "error": format!("touche inconnue : {code}") }));
                 return Work::Idle;
             };
+            let logical_key = logical_key(&code);
+            // Comme un vrai clavier, pour les champs de saisie.
+            let text = match &logical_key {
+                Key::Character(c) if down => Some(c.clone()),
+                _ => None,
+            };
             let typed = KeyboardInput {
                 key_code,
-                logical_key: logical_key(&code),
+                logical_key,
                 state: button_state(down),
-                text: None,
+                text,
                 repeat: false,
                 window: primary_window(world),
             };

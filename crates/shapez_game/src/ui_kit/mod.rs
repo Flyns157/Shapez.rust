@@ -24,7 +24,11 @@ mod dialogs;
 mod screens;
 
 use bevy::{
-    ecs::system::SystemParam, picking::hover::Hovered, prelude::*, ui::InteractionDisabled,
+    ecs::system::SystemParam,
+    picking::hover::Hovered,
+    prelude::*,
+    text::{FontFeatureTag, FontFeatures},
+    ui::InteractionDisabled,
 };
 
 use crate::{
@@ -40,8 +44,8 @@ pub use self::dialogs::{
     spawn_dialog,
 };
 pub use self::screens::{
-    back_button, enum_button, screen_header, screen_panel, screen_root, screen_title, side_tab,
-    spawn_setting_row,
+    back_button, enum_button, list_scrollbar, screen_header, screen_panel, screen_root,
+    screen_title, side_tab, spawn_setting_row,
 };
 
 /// Couleurs de `variables.scss`.
@@ -204,6 +208,36 @@ pub fn text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
         Text::new(value),
         TextFont {
             font_size: bevy::text::FontSize::Px(size),
+            ..default()
+        },
+        ScaledFont(size),
+        TextColor(color),
+    )
+}
+
+/// Réglages de police d'un code court : sans ligatures, car la police du jeu fondrait
+/// « -- » (quart vide) en un seul tiret long.
+pub fn code_features() -> FontFeatures {
+    [
+        FontFeatureTag::STANDARD_LIGATURES,
+        FontFeatureTag::CONTEXTUAL_LIGATURES,
+        FontFeatureTag::DISCRETIONARY_LIGATURES,
+        FontFeatureTag::CONTEXTUAL_ALTERNATES,
+    ]
+    .into_iter()
+    .fold(FontFeatures::builder(), |features, tag| {
+        features.set(tag, 0)
+    })
+    .build()
+}
+
+/// [`text`] pour un code court, ou une phrase qui en cite un.
+pub fn code_text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(value),
+        TextFont {
+            font_size: bevy::text::FontSize::Px(size),
+            font_features: code_features(),
             ..default()
         },
         ScaledFont(size),

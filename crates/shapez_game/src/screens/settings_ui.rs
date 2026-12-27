@@ -10,9 +10,7 @@
 use bevy::{
     prelude::*,
     ui::Checked,
-    ui_widgets::{
-        Activate, ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb, ValueChange,
-    },
+    ui_widgets::{Activate, ScrollArea, ValueChange},
 };
 
 use crate::{
@@ -694,30 +692,7 @@ fn spawn_list(
                     }
                 })
                 .id();
-            // Barre de défilement fine à droite (celle du navigateur dans l'original).
-            area.spawn((
-                Scrollbar {
-                    target: list,
-                    orientation: ControlOrientation::Vertical,
-                    min_thumb_length: 20.0,
-                },
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: px(0),
-                    top: px(0),
-                    bottom: px(0),
-                    ..default()
-                },
-                ScaledNode::new(|n, s| n.width = s.px(4.0)),
-                BackgroundColor(palette.row_bg),
-                children![(
-                    ScrollbarThumb {
-                        border_radius: BorderRadius::all(px(2)),
-                        ..default()
-                    },
-                    BackgroundColor(palette.toggle_off),
-                )],
-            ));
+            area.spawn(ui_kit::list_scrollbar(list, palette));
         });
 }
 
