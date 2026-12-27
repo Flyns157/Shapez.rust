@@ -155,6 +155,8 @@ pub struct TickDuration {
     pub average_ms: f64,
     /// Durées par tick mesurées depuis la dernière moyenne.
     samples: Vec<f64>,
+    /// Somme et nombre des durées mesurées depuis [`Self::take_recent`].
+    recent: (f64, u32),
 }
 
 impl TickDuration {
@@ -163,11 +165,21 @@ impl TickDuration {
         if ticks == 0 {
             return;
         }
-        self.samples.push(elapsed_ms / f64::from(ticks));
+        let per_tick = elapsed_ms / f64::from(ticks);
+        self.recent.0 += per_tick;
+        self.recent.1 += 1;
+        self.samples.push(per_tick);
         if self.samples.len() > 2 * rate.max(1) as usize {
             self.average_ms = self.samples.iter().sum::<f64>() / self.samples.len() as f64;
             self.samples.clear();
         }
+    }
+
+    /// Durée moyenne d'un tick depuis l'appel précédent, pour le graphique du débogage ;
+    /// `None` si aucun tick n'a tourné.
+    pub fn take_recent(&mut self) -> Option<f64> {
+        let (sum, count) = std::mem::take(&mut self.recent);
+        (count > 0).then(|| sum / f64::from(count))
     }
 }
 
@@ -464,6 +476,16 @@ mod tests {
         assert_eq!(d.average_ms, 2.4);
         d.record(5.0, 0, 2);
         assert_eq!(d.average_ms, 2.4);
+    }
+
+    #[test]
+    fn recent_tick_duration_restarts_at_each_reading() {
+        let mut d = TickDuration::default();
+        assert_eq!(d.take_recent(), None);
+        d.record(2.0, 1, 60);
+        d.record(8.0, 2, 60);
+        assert_eq!(d.take_recent(), Some(3.0));
+        assert_eq!(d.take_recent(), None);
     }
 
     #[test]
