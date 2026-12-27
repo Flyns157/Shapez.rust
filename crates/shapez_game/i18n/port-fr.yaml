@@ -10,6 +10,7 @@ port:
         blueprint: "Plan : <count> bâtiments, coût <cost> formes de plan (en stock : <stock>) - clic = poser, <rotateWhilePlacing> = tourner, clic droit/Échap = annuler"
         blueprintFree: "Plan : <count> bâtiments - clic = poser, <rotateWhilePlacing> = tourner, <cycleBuildingVariants> = miroir gauche-droite, <rotateInverseModifier>+<cycleBuildingVariants> = miroir haut-bas, clic droit/Échap = annuler"
         selection: "Sélection : <count> bâtiments - <confirmMassDelete>/<destroyUnderCursor> = supprimer, <massSelectClear> = vider, <massSelectCopy> = copier, <massSelectCut> = couper, Échap = annuler"
+        invertWires: Inverser la couleur des câbles
         placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variante, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer)
         wiresHelp: <switchLayers> = couche normale, clic sur un signal constant = changer sa valeur, clic sur un levier = basculer, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer
         help: <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer, <massSelectStart>+glisser = sélectionner, <undo>/<redo> = annuler/rétablir, <pasteLastBlueprint> = coller, <createMarker> = repère, <menuOpenShop> = améliorations, <menuOpenStats> = statistiques, <exportScreenshot> = exporter la base
@@ -198,6 +199,7 @@ port:
             returnFromMarker: "Revenir où vous étiez avant la dernière balise (créatif)"
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
             massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
+            massSelectInvertWires: Inverser la couleur des câbles sélectionnés (créatif)
             undo: Annuler
             redo: Rétablir
 

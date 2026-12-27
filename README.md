@@ -285,6 +285,7 @@ L'option « Retour en arrière en mode créatif » (catégorie « Performances �
 | Sélectionner sur les deux calques à la fois (bâtiments et câbles), pour les copier, couper ou supprimer ensemble | Ctrl + Alt + glisser |
 | Supprimer la sélection | Suppr ou X |
 | Vider les items de la sélection | B |
+| Inverser la couleur des câbles de la sélection (créatif) | N |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Tourner le plan | R |
 | Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
