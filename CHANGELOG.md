@@ -15,6 +15,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   soit l'orientation choisie à la pose. Reprise du mod « Trash Fixer » (#143).
 - La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
   cours dans le menu pause ; un clic la copie (#142).
+- Les variantes du bâtiment en main s'affichent sous son panneau d'information ; un clic ou
+  la touche T en choisit une, et la dernière choisie est retenue pour chaque bâtiment (#153).
 - Créatif : avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas.
   Repris du mod « Reflection » (#149).
 - Alt + clic sélectionne un convoyeur entier, ou un câble entier sur la couche des câbles,
@@ -25,6 +27,11 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
   utilisée ; elle se change dans les contrôles (#147).
 - Créatif : N inverse la couleur des câbles de la sélection ; la touche est réglable (#148).
+
+### Corrections
+
+- Le passage important de la description d'un bâtiment ressort de nouveau en blanc (#153).
+- Prendre un bâtiment en main lâche le plan en cours de pose (#153).
 
 <details>
 <summary>English</summary>
@@ -37,6 +44,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   placed. Taken from the “Trash Fixer” mod (#143).
 - The seed of each savegame is shown in the main menu, and the seed of the current game in the
   pause menu; click it to copy it (#142).
+- The variants of the building in hand are shown below its info panel; click one or press T to
+  choose it, and the last choice is remembered for each building (#153).
 - Creative: with a blueprint in hand, T mirrors it left to right and Shift+T top to bottom.
   Taken from the “Reflection” mod (#149).
 - Alt + click selects a whole belt, or a whole wire on the wires layer, including tunnels; with
@@ -46,6 +55,11 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Creative: Backspace brings the view back to where it was before the last marker used; the
   key can be changed in the controls (#147).
 - Creative: N inverts the color of the selected wires; the key can be changed (#148).
+
+### Fixed
+
+- The important part of a building's description stands out in white again (#153).
+- Taking a building in hand drops the blueprint being placed (#153).
 
 </details>
 
