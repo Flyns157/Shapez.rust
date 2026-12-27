@@ -43,6 +43,8 @@ impl Default for ShapeTheme {
     }
 }
 
+/// Largeur d'une forme, disque de fond compris.
+const SHAPE_UNITS: f32 = 23.0;
 const QUADRANT_SIZE: f32 = 10.0;
 const QUADRANT_HALF: f32 = QUADRANT_SIZE / 2.0;
 /// Constante de Bézier pour approcher un quart de cercle.
@@ -54,8 +56,23 @@ const QUADRANT_OFFSETS: [(f32, f32); 4] = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0),
 /// Dessine la forme dans une image carrée de `size` pixels (alpha prémultiplié).
 pub fn render_pixmap(def: &ShapeDef, size: u32, theme: &ShapeTheme) -> Pixmap {
     let mut pixmap = Pixmap::new(size.max(1), size.max(1)).expect("taille non nulle");
-    let s = size as f32;
-    let base = Transform::from_translate(s / 2.0, s / 2.0).pre_scale(s / 23.0, s / 23.0);
+    draw_shape(&mut pixmap, def, SHAPE_UNITS, theme);
+    pixmap
+}
+
+/// Image PNG de la forme sur fond blanc, avec la marge de `renderShape` de
+/// `shapez.io-viewer` (28 unités de large).
+pub fn render_png(def: &ShapeDef, size: u32) -> Result<Vec<u8>, String> {
+    let mut pixmap = Pixmap::new(size.max(1), size.max(1)).expect("taille non nulle");
+    pixmap.fill(tiny_skia::Color::WHITE);
+    draw_shape(&mut pixmap, def, 28.0, &ShapeTheme::LIGHT);
+    pixmap.encode_png().map_err(|e| e.to_string())
+}
+
+/// Dessine la forme au centre de l'image, large de `units` unités de forme.
+fn draw_shape(pixmap: &mut Pixmap, def: &ShapeDef, units: f32, theme: &ShapeTheme) {
+    let s = pixmap.width() as f32;
+    let base = Transform::from_translate(s / 2.0, s / 2.0).pre_scale(s / units, s / units);
 
     let mut paint = Paint {
         anti_alias: true,
@@ -96,7 +113,6 @@ pub fn render_pixmap(def: &ShapeDef, size: u32, theme: &ShapeTheme) -> Pixmap {
             pixmap.stroke_path(&path, &outline, &stroke, transform, None);
         }
     }
-    pixmap
 }
 
 /// Chemin d'une sous-forme dans le repère local du quadrant (avant rotation).
@@ -204,6 +220,21 @@ mod tests {
         assert_eq!(pixel(&rgba, size, 26, 66)[3], 26);
         // Coin de l'image : transparent.
         assert_eq!(pixel(&rgba, size, 0, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn png_has_a_white_margin() {
+        let def: ShapeDef = "Rr------".parse().unwrap();
+        let png = render_png(&def, 280).unwrap();
+        let image = Pixmap::decode_png(&png).unwrap();
+        assert_eq!((image.width(), image.height()), (280, 280));
+        let at = |x, y| {
+            image
+                .pixel(x, y)
+                .map(|p| [p.red(), p.green(), p.blue(), p.alpha()])
+        };
+        assert_eq!(at(0, 140), Some([255; 4]));
+        assert_eq!(at(140 + 45, 140 - 45), Some([0xff, 0x66, 0x6a, 0xff]));
     }
 
     #[test]
