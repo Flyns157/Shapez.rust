@@ -17,6 +17,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   cours dans le menu pause ; un clic la copie (#142).
 - Créatif : avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas.
   Repris du mod « Reflection » (#149).
+- Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
+  utilisée ; elle se change dans les contrôles (#147).
 
 <details>
 <summary>English</summary>
@@ -31,6 +33,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   pause menu; click it to copy it (#142).
 - Creative: with a blueprint in hand, T mirrors it left to right and Shift+T top to bottom.
   Taken from the “Reflection” mod (#149).
+- Creative: Backspace brings the view back to where it was before the last marker used; the
+  key can be changed in the controls (#147).
 
 </details>
 

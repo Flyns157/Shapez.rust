@@ -195,6 +195,7 @@ port:
             speedNormal: "Vitesse x1 (créatif)"
             speedDouble: "Vitesse x2 (créatif)"
             speedQuadruple: "Vitesse x4 (créatif)"
+            returnFromMarker: "Revenir où vous étiez avant la dernière balise (créatif)"
             destroyUnderCursor: Supprimer sous le curseur (maintenir)
             massSelectAllLayers: Sélectionner sur tous les calques (maintenir)
             undo: Annuler
@@ -239,6 +240,8 @@ port:
     keybindingsScreen:
         # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
         enter: ENTRÉE
+        # Retour arrière (« ⌫ » dans le JS, que la police du jeu peut ne pas avoir).
+        backspace: RETOUR ARR.
     # --- L5 menu pause
     pause: {}
     # --- L6 améliorations, statistiques, couches
