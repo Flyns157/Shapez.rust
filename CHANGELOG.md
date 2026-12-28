@@ -7,62 +7,6 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
-### Ajouts
-
-- Option « Dézoom maximal » : un curseur choisit jusqu'où la caméra peut s'éloigner, de 1 %
-  (dix fois plus loin que le jeu d'origine) à 50 % (#165, #170).
-- Le seuil de la vue carte se règle avec un curseur, de 20 à 100 % (#170).
-- F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
-  des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
-  cache tout (#162).
-- La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
-  confirmation comme dans le jeu d'origine (#160).
-- Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
-  de 1 à 60. Moins de ticks rendent chaque retour plus rapide dans une grande usine (#164).
-- Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
-  et « -1 » disparaissent de la barre du temps (#175).
-
-### Corrections
-
-- Les grandes usines ne s'arrêtent plus un instant à chaque sauvegarde, préparée en
-  arrière-plan, ni en mode créatif pour garder les derniers ticks (#168).
-- Créatif : garder les derniers ticks pour revenir en arrière ne ralentit plus la partie, sauf
-  dans la version web (#180).
-- La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
-  carte se remplit du centre vers les bords (#171).
-- La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
-  montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
-
-<details>
-<summary>English</summary>
-
-### Added
-
-- “Maximum zoom out” option: a slider sets how far out the camera can go, from 1% (ten times
-  as far as the original game) to 50% (#165, #170).
-- The map view threshold is set with a slider, from 20 to 100% (#170).
-- F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
-  one the tick computation time graph, and a fourth one hides everything (#162).
-- The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
-  confirmation like the original game (#160).
-- Creative: a slider in the performance settings sets how many ticks you can step back, from
-  1 to 60. Fewer ticks make each step back faster in a large factory (#164).
-- Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
-  disappear from the time bar (#175).
-
-### Fixed
-
-- Large factories no longer freeze for a moment at each save, now prepared in the
-  background, nor in creative mode to keep the last ticks (#168).
-- Creative: keeping the last ticks to step back no longer slows the game down, except in the
-  web version (#180).
-- The map overview stays smooth when zoomed far out, and no longer freezes the game when
-  opening it: the map fills in from the centre (#171).
-- The base screenshot is sharper, keeps its full size for large bases, and no longer shows
-  items on belts, wires or the building in hand (#160).
-
-</details>
-
 ## 0.8.0
 
 ### Ajouts
@@ -85,11 +29,31 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
   utilisée ; elle se change dans les contrôles (#147).
 - Créatif : N inverse la couleur des câbles de la sélection ; la touche est réglable (#148).
+- Option « Dézoom maximal » : un curseur choisit jusqu'où la caméra peut s'éloigner, de 1 %
+  (dix fois plus loin que le jeu d'origine) à 50 % (#165, #170).
+- Le seuil de la vue carte se règle avec un curseur, de 20 à 100 % (#170).
+- F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
+  des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
+  cache tout (#162).
+- La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
+  confirmation comme dans le jeu d'origine (#160).
+- Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
+  de 1 à 60. Moins de ticks rendent chaque retour plus rapide dans une grande usine (#164).
+- Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
+  et « -1 » disparaissent de la barre du temps (#175).
 
 ### Corrections
 
 - Le passage important de la description d'un bâtiment ressort de nouveau en blanc (#153).
 - Prendre un bâtiment en main lâche le plan en cours de pose (#153).
+- Les grandes usines ne s'arrêtent plus un instant à chaque sauvegarde, préparée en
+  arrière-plan, ni en mode créatif pour garder les derniers ticks (#168).
+- Créatif : garder les derniers ticks pour revenir en arrière ne ralentit plus la partie, sauf
+  dans la version web (#180).
+- La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
+  carte se remplit du centre vers les bords (#171).
+- La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
+  montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
 
 <details>
 <summary>English</summary>
@@ -113,11 +77,30 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Creative: Backspace brings the view back to where it was before the last marker used; the
   key can be changed in the controls (#147).
 - Creative: N inverts the color of the selected wires; the key can be changed (#148).
+- “Maximum zoom out” option: a slider sets how far out the camera can go, from 1% (ten times
+  as far as the original game) to 50% (#165, #170).
+- The map view threshold is set with a slider, from 20 to 100% (#170).
+- F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
+  one the tick computation time graph, and a fourth one hides everything (#162).
+- The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
+  confirmation like the original game (#160).
+- Creative: a slider in the performance settings sets how many ticks you can step back, from
+  1 to 60. Fewer ticks make each step back faster in a large factory (#164).
+- Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
+  disappear from the time bar (#175).
 
 ### Fixed
 
 - The important part of a building's description stands out in white again (#153).
 - Taking a building in hand drops the blueprint being placed (#153).
+- Large factories no longer freeze for a moment at each save, now prepared in the
+  background, nor in creative mode to keep the last ticks (#168).
+- Creative: keeping the last ticks to step back no longer slows the game down, except in the
+  web version (#180).
+- The map overview stays smooth when zoomed far out, and no longer freezes the game when
+  opening it: the map fills in from the centre (#171).
+- The base screenshot is sharper, keeps its full size for large bases, and no longer shows
+  items on belts, wires or the building in hand (#160).
 
 </details>
 
