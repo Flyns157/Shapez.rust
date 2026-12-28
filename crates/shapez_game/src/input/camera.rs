@@ -37,8 +37,8 @@ pub const TILE_SIZE: f32 = 32.0;
 /// défaut du réglage `minZoom`.
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 3.0;
-/// Bornes du réglage `minZoom`, en pourcentage. Le nombre de chunks affichés croît comme
-/// l'inverse du carré du zoom.
+/// Bornes du réglage `minZoom`, en pourcentage. À 1 %, des dizaines de milliers de chunks
+/// sont à l'écran : `render/overview.rs` les regroupe en régions.
 pub const MIN_ZOOM_PERCENT: (u32, u32) = (1, 50);
 /// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`) : valeur par
 /// défaut du réglage `mapViewZoom`.
