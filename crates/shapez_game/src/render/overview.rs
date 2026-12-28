@@ -1032,7 +1032,7 @@ mod tests {
             let mut sim = app.world_mut().resource_mut::<Sim>();
             sim.drain_events();
             sim.apply(SimCommand::Place(storage)).expect("place libre");
-            sim.drain_events().into_iter().next().expect("événement")
+            sim.drain_events().next().expect("événement")
         };
         app.world_mut().write_message(SimEventMsg(event));
         app.world_mut()
