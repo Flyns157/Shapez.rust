@@ -492,10 +492,16 @@ fn sync_overlays(
     zoom: Res<Zoom>,
     settings: Res<Settings>,
     layer: Res<ActiveLayer>,
+    exporting: Option<Res<Exporting>>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
     mut pill: Local<Option<Handle<Image>>>,
     alive: Query<(), With<OverlayPart>>,
 ) {
+    // En vue carte, tout est masqué : inutile de parcourir l'usine. Le premier passage au
+    // retour en vue normale rattrape les changements.
+    if zoom.is_overview() && exporting.is_none() {
+        return;
+    }
     let mut wanted = wanted_parts(&sim, &settings, layer.0);
     if settings.machine_utilization {
         miner_group_parts(&mut sim, &mut wanted);
@@ -709,6 +715,37 @@ mod tests {
         let survival = texts(&sim);
         sim.set_mode(GameMode::Creative);
         assert_eq!(texts(&sim), survival - 2);
+    }
+
+    /// En vue carte, rien n'est calculé ; le retour en vue normale rattrape les
+    /// bâtiments posés entre-temps.
+    #[test]
+    fn overlays_wait_for_the_normal_view() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<ShapeTextures>()
+            .init_resource::<Settings>()
+            .init_resource::<ActiveLayer>()
+            .init_resource::<Zoom>()
+            .insert_resource(Sim::default())
+            .add_systems(Update, sync_overlays);
+        let count = |app: &mut App| {
+            let world = app.world_mut();
+            let mut parts = world.query::<&OverlayPart>();
+            parts.iter(world).count()
+        };
+        app.world_mut().resource_mut::<Zoom>().0 = 0.1;
+        let reader = Placement::new(BuildingKind::Reader, TilePos::new(10, 10), Rotation::R0);
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .apply(SimCommand::Place(reader))
+            .expect("pose possible");
+        app.update();
+        assert_eq!(count(&mut app), 0);
+        app.world_mut().resource_mut::<Zoom>().0 = 1.0;
+        app.update();
+        assert_eq!(count(&mut app), 2);
     }
 
     /// Un stockage montre l'item couleur, gris compris, et non l'image des afficheurs.
