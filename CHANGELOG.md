@@ -19,9 +19,13 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   confirmation comme dans le jeu d'origine (#160).
 - Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
   de 1 à 60. Moins de ticks prennent moins de mémoire dans une grande usine (#164).
+- Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
+  et « -1 » disparaissent de la barre du temps (#175).
 
 ### Corrections
 
+- La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
+  carte se remplit du centre vers les bords (#171).
 - La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
   montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
 
@@ -39,9 +43,13 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   confirmation like the original game (#160).
 - Creative: a slider in the performance settings sets how many ticks you can step back, from
   1 to 60. Fewer ticks use less memory in a large factory (#164).
+- Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
+  disappear from the time bar (#175).
 
 ### Fixed
 
+- The map overview stays smooth when zoomed far out, and no longer freezes the game when
+  opening it: the map fills in from the centre (#171).
 - The base screenshot is sharper, keeps its full size for large bases, and no longer shows
   items on belts, wires or the building in hand (#160).
 

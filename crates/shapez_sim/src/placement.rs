@@ -44,6 +44,11 @@ impl OccupancyGrid {
         self.chunks.get(&chunk).and_then(|g| g[x][y])
     }
 
+    /// Cases occupées d'un chunk (indexées `[x][y]`), ou `None` si rien n'y a été posé.
+    fn chunk(&self, pos: ChunkPos) -> Option<&ChunkGrid> {
+        self.chunks.get(&pos).map(Box::as_ref)
+    }
+
     fn set(&mut self, tile: TilePos, value: Option<BuildingId>) {
         let (chunk, x, y) = Self::split(tile);
         if value.is_none() && !self.chunks.contains_key(&chunk) {
@@ -310,6 +315,20 @@ impl Buildings {
     ) -> Option<(BuildingId, &Building)> {
         let id = self.grid(layer).get(tile)?;
         Some((id, &self.arena[id]))
+    }
+
+    /// Bâtiments d'une couche sur les tuiles d'un chunk : position locale (0..16) et
+    /// bâtiment de chaque tuile occupée. Une seule recherche pour tout le chunk.
+    pub fn in_chunk(
+        &self,
+        pos: ChunkPos,
+        layer: Layer,
+    ) -> impl Iterator<Item = ((usize, usize), &Building)> + '_ {
+        let columns = self.grid(layer).chunk(pos).into_iter().flatten();
+        columns.enumerate().flat_map(move |(x, column)| {
+            let tiles = column.iter().enumerate();
+            tiles.filter_map(move |(y, id)| Some(((x, y), &self.arena[(*id)?])))
+        })
     }
 
     /// Bâtiments des deux couches sur cette tuile, couche normale d'abord

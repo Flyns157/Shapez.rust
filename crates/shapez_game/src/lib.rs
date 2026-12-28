@@ -115,6 +115,7 @@ impl Plugin for GamePlugin {
             hud::shape_tooltip::ShapeTooltipPlugin,
             hud::hud_toggle::HudTogglePlugin,
             render::low_quality::LowQualityPlugin,
+            render::overview::OverviewPlugin,
         ))
         // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
         // (`reference-ui/LOTS.md` dans les fichiers du projet).

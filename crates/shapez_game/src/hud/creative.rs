@@ -299,8 +299,8 @@ fn spawn_step(parent: &mut ChildSpawnerCommands, ticks: i32) {
     ));
 }
 
-/// Icône de pause, et boutons de recul grisés quand il n'y a plus rien à
-/// remonter.
+/// Icône de pause, et boutons de recul : masqués quand le retour en arrière est désactivé
+/// dans les paramètres, grisés quand il n'y a plus rien à remonter.
 fn update_time_bar(
     mut commands: Commands,
     sim: Res<Sim>,
@@ -312,16 +312,21 @@ fn update_time_bar(
         &Tool,
         &Hovered,
         &mut BackgroundColor,
+        &mut Node,
         Has<InteractionDisabled>,
     )>,
-    mut icons: Query<(&PauseIcon, &mut Node)>,
+    mut icons: Query<(&PauseIcon, &mut Node), Without<Tool>>,
 ) {
-    let past = if keeps_history(&sim, Some(&settings)) {
+    let can_rewind = keeps_history(&sim, Some(&settings));
+    let past = if can_rewind {
         rewind.available(&sim)
     } else {
         0
     };
-    for (entity, tool, hovered, mut background, disabled) in &mut buttons {
+    for (entity, tool, hovered, mut background, mut node, disabled) in &mut buttons {
+        if matches!(*tool, Tool::Step(ticks) if ticks < 0) {
+            show(&mut node, can_rewind);
+        }
         let (color, enabled) = match *tool {
             Tool::Step(ticks) => (colors::THEME, ticks > 0 || past > 0),
             Tool::Pause if speed.paused => (colors::BLUE, true),
@@ -344,14 +349,15 @@ fn update_time_bar(
         }
     }
     for (icon, mut node) in &mut icons {
-        let display = if icon.shown_when_paused == speed.paused {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        show(&mut node, icon.shown_when_paused == speed.paused);
+    }
+}
+
+/// Affiche `node`, ou le retire de la mise en page.
+fn show(node: &mut Mut<Node>, shown: bool) {
+    let display = if shown { Display::Flex } else { Display::None };
+    if node.display != display {
+        node.display = display;
     }
 }
 
@@ -496,6 +502,37 @@ mod tests {
     fn speeds_are_short() {
         let texts = GameSpeed::CHOICES.map(speed_text);
         assert_eq!(texts.map(|t| t.len()), [4, 4, 2, 2, 2]);
+    }
+
+    /// Sans retour en arrière, seuls les boutons de recul disparaissent, et ils reviennent
+    /// dès que l'option est réactivée.
+    #[test]
+    fn rewind_buttons_follow_the_setting() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = App::new();
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))))
+            .init_resource::<GameSpeed>()
+            .init_resource::<Rewind>()
+            .init_resource::<Settings>()
+            .add_systems(Update, update_time_bar);
+        let tools = [
+            Tool::Step(-LONG_STEP),
+            Tool::Step(-1),
+            Tool::Pause,
+            Tool::Step(1),
+            Tool::Step(LONG_STEP),
+        ];
+        let buttons = tools.map(|tool| app.world_mut().spawn(bar_button(tool)).id());
+        let shown = |app: &mut App, tick_rewind| {
+            app.world_mut().resource_mut::<Settings>().tick_rewind = tick_rewind;
+            app.update();
+            buttons.map(|b| app.world().get::<Node>(b).unwrap().display != Display::None)
+        };
+        assert_eq!(shown(&mut app, true), [true; 5]);
+        // Rien à remonter : affiché, mais grisé.
+        assert!(app.world().get::<InteractionDisabled>(buttons[1]).is_some());
+        assert_eq!(shown(&mut app, false), [false, false, true, true, true]);
+        assert_eq!(shown(&mut app, true), [true; 5]);
     }
 
     #[test]
