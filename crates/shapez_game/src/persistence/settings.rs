@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     input::{
-        camera::{MAX_ZOOM, MIN_ZOOM, MIN_ZOOM_RANGE, OVERVIEW_ZOOM},
+        camera::{MAX_ZOOM, MIN_ZOOM, MIN_ZOOM_PERCENT, OVERVIEW_ZOOM, OVERVIEW_ZOOM_PERCENT},
         keybindings::{Action, just_pressed},
     },
     screens::keybindings_ui::capturing_key,
@@ -205,16 +205,9 @@ impl Settings {
         } else {
             self.map_resources_scale.clamp(0.0, 1.0)
         };
-        self.map_view_zoom = if self.map_view_zoom.is_nan() {
-            OVERVIEW_ZOOM
-        } else {
-            self.map_view_zoom.clamp(MIN_ZOOM, MAX_ZOOM)
-        };
-        self.min_zoom = if self.min_zoom.is_nan() {
-            MIN_ZOOM
-        } else {
-            self.min_zoom.clamp(MIN_ZOOM_RANGE.0, MIN_ZOOM_RANGE.1)
-        };
+        self.map_view_zoom =
+            clamp_percent(self.map_view_zoom, OVERVIEW_ZOOM_PERCENT, OVERVIEW_ZOOM);
+        self.min_zoom = clamp_percent(self.min_zoom, MIN_ZOOM_PERCENT, MIN_ZOOM);
         self
     }
 
@@ -418,6 +411,15 @@ pub fn clamp_volume(v: f32) -> f32 {
     v.clamp(0.0, 1.0)
 }
 
+/// Fraction ramenée entre les bornes `min` et `max`, données en pourcentage ; `default`
+/// si elle n'est pas un nombre.
+fn clamp_percent(value: f32, (min, max): (u32, u32), default: f32) -> f32 {
+    if value.is_nan() {
+        return default;
+    }
+    value.clamp(min as f32 / 100.0, max as f32 / 100.0)
+}
+
 /// Langue des paramètres au lancement : une autre demande de relancer le jeu.
 #[derive(Resource, Debug, Clone)]
 pub struct LaunchLanguage(pub Option<String>);
@@ -570,11 +572,11 @@ mod tests {
         }
         assert_eq!(partial.min_zoom, MIN_ZOOM);
 
-        std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();
-        assert_eq!(Settings::load(&path).map_view_zoom, MAX_ZOOM);
-        for (saved, wanted) in [("0", MIN_ZOOM_RANGE.0), ("2", MIN_ZOOM_RANGE.1)] {
-            std::fs::write(&path, format!(r#"{{"minZoom": {saved}}}"#)).unwrap();
-            assert_eq!(Settings::load(&path).min_zoom, wanted);
+        for (saved, map_view, min) in [("0", 0.2, 0.05), ("7", 1.0, 0.5)] {
+            let text = format!(r#"{{"mapViewZoom": {saved}, "minZoom": {saved}}}"#);
+            std::fs::write(&path, text).unwrap();
+            let settings = Settings::load(&path);
+            assert_eq!((settings.map_view_zoom, settings.min_zoom), (map_view, min));
         }
 
         // Identifiants du JS dans le fichier.

@@ -19,6 +19,7 @@ use crate::{
     AppState,
     hud::hud_scale::ScaledNode,
     i18n::{LANGUAGES, language_by_id, t, tf},
+    input::camera::{MIN_ZOOM_PERCENT, OVERVIEW_ZOOM_PERCENT},
     persistence::{
         config_files::ConfigKind,
         settings::{
@@ -154,52 +155,6 @@ impl ChoiceField for LanguageField {
     }
 }
 
-/// Niveau de zoom choisi dans une liste de pourcentages (réglages propres au portage).
-struct ZoomField {
-    choices: &'static [f32],
-    get: fn(&Settings) -> f32,
-    field: fn(&mut Settings) -> &mut f32,
-}
-
-/// Seuil de la vue carte (`mapViewZoom`) : zoom sous lequel la vue d'ensemble remplace la
-/// vue normale, de 20 % à 100 % par pas de 10 %.
-static MAP_VIEW_ZOOM: ZoomField = ZoomField {
-    choices: &[0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
-    get: |s| s.map_view_zoom,
-    field: |s| &mut s.map_view_zoom,
-};
-
-/// Dézoom maximal (`minZoom`), du plus lointain au plus proche ; les extrêmes sont ceux de
-/// [`MIN_ZOOM_RANGE`](crate::input::camera::MIN_ZOOM_RANGE).
-static MIN_ZOOM: ZoomField = ZoomField {
-    choices: &[0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5],
-    get: |s| s.min_zoom,
-    field: |s| &mut s.min_zoom,
-};
-
-impl ChoiceField for ZoomField {
-    fn labels(&self) -> Vec<String> {
-        self.choices.iter().map(|&z| percent_label(z)).collect()
-    }
-
-    /// Choix le plus proche de la valeur enregistrée (un fichier édité à la main peut
-    /// en contenir une autre).
-    fn index(&self, settings: &Settings) -> usize {
-        let current = (self.get)(settings);
-        self.choices
-            .iter()
-            .enumerate()
-            .min_by(|(_, a), (_, b)| (*a - current).abs().total_cmp(&(*b - current).abs()))
-            .map_or(0, |(i, _)| i)
-    }
-
-    fn select(&self, settings: &mut Settings, index: usize) {
-        if let Some(&zoom) = self.choices.get(index) {
-            *(self.field)(settings) = zoom;
-        }
-    }
-}
-
 /// Thème : celui du système (propre au portage, voir `system_theme.rs`) puis ceux du jeu.
 struct ThemeField;
 
@@ -256,6 +211,12 @@ enum Kind {
         get: fn(&Settings) -> u32,
         field: fn(&mut Settings) -> &mut u32,
     },
+    /// Fraction réglée de 1 % en 1 %, entre deux bornes en pourcentage.
+    Percent {
+        bounds: (u32, u32),
+        get: fn(&Settings) -> f32,
+        field: fn(&mut Settings) -> &mut f32,
+    },
     Choice(&'static dyn ChoiceField),
 }
 
@@ -263,7 +224,9 @@ impl Kind {
     /// Texte affiché à gauche d'un curseur ; `None` pour les autres contrôles.
     fn slider_label(self, settings: &Settings) -> Option<String> {
         match self {
-            Self::Range { get, .. } => Some(percent_label(get(settings))),
+            Self::Range { get, .. } | Self::Percent { get, .. } => {
+                Some(percent_label(get(settings)))
+            }
             Self::Count { unit, get, .. } => {
                 Some(tf(unit, &[("amount", &get(settings).to_string())]))
             }
@@ -292,6 +255,16 @@ macro_rules! toggle {
 macro_rules! range {
     ($field:ident) => {
         Kind::Range {
+            get: |s| s.$field,
+            field: |s| &mut s.$field,
+        }
+    };
+}
+
+macro_rules! percent {
+    ($field:ident, $bounds:expr) => {
+        Kind::Percent {
+            bounds: $bounds,
             get: |s| s.$field,
             field: |s| &mut s.$field,
         }
@@ -403,8 +376,12 @@ static SETTINGS: &[Def] = {
         ),
         def("pickMinerOnPatch", Advanced, toggle!(pick_miner_on_patch)),
         def("mapResourcesScale", Advanced, range!(map_resources_scale)),
-        def("mapViewZoom", Advanced, Kind::Choice(&MAP_VIEW_ZOOM)),
-        def("minZoom", Advanced, Kind::Choice(&MIN_ZOOM)),
+        def(
+            "mapViewZoom",
+            Advanced,
+            percent!(map_view_zoom, OVERVIEW_ZOOM_PERCENT),
+        ),
+        def("minZoom", Advanced, percent!(min_zoom, MIN_ZOOM_PERCENT)),
         def(
             "refreshRate",
             Performance,
@@ -472,10 +449,15 @@ fn settings_of(category: Category) -> impl Iterator<Item = (usize, &'static Def)
         .filter(move |(_, d)| d.category == category)
 }
 
+/// Fraction en pourcentage entier.
+fn to_percent(value: f32) -> u32 {
+    (value * 100.0).round() as u32
+}
+
 fn percent_label(value: f32) -> String {
     tf(
         "settings.rangeSliderPercentage",
-        &[("amount", &((value * 100.0).round() as i32).to_string())],
+        &[("amount", &to_percent(value).to_string())],
     )
 }
 
@@ -786,7 +768,7 @@ fn spawn_row(
                 ChildOf(control),
             ));
         }
-        Kind::Range { .. } | Kind::Count { .. } => {
+        Kind::Range { .. } | Kind::Count { .. } | Kind::Percent { .. } => {
             commands.spawn((
                 SliderText(index),
                 ui_kit::text(
@@ -804,6 +786,10 @@ fn spawn_row(
                 }
                 Kind::Count { min, max, get, .. } => {
                     slider.insert(ui_kit::count_slider(get(settings), min, max));
+                }
+                Kind::Percent { bounds, get, .. } => {
+                    let (min, max) = bounds;
+                    slider.insert(ui_kit::count_slider(to_percent(get(settings)), min, max));
                 }
                 Kind::Toggle { .. } | Kind::Choice(_) => {}
             }
@@ -899,6 +885,14 @@ fn on_slide(
             ..
         } => {
             let value = (change.value.round() as u32).clamp(min, max);
+            if get(&settings) != value {
+                *field(&mut settings) = value;
+            }
+        }
+        Kind::Percent { bounds, get, field } => {
+            let (min, max) = bounds;
+            let percent = (change.value.round() as u32).clamp(min, max);
+            let value = percent as f32 / 100.0;
             if get(&settings) != value {
                 *field(&mut settings) = value;
             }
@@ -1067,7 +1061,7 @@ mod tests {
                     assert_eq!(get(&settings), !before, "{}", def.id);
                     assert_ne!(settings, Settings::default(), "{}", def.id);
                 }
-                Kind::Range { get, field } => {
+                Kind::Range { get, field } | Kind::Percent { get, field, .. } => {
                     *field(&mut settings) = 0.25;
                     assert_eq!(get(&settings), 0.25, "{}", def.id);
                 }
@@ -1108,35 +1102,41 @@ mod tests {
         }
     }
 
+    /// Les curseurs des zooms vont de 1 % en 1 % entre leurs bornes, et le défaut du jeu
+    /// d'origine y tombe juste.
     #[test]
-    fn map_view_zoom_defaults_to_the_original_threshold() {
-        let settings = Settings::default();
-        assert_eq!(settings.map_view_zoom, crate::input::camera::OVERVIEW_ZOOM);
-        assert_eq!(
-            MAP_VIEW_ZOOM.choices[MAP_VIEW_ZOOM.index(&settings)],
-            crate::input::camera::OVERVIEW_ZOOM
-        );
-        let odd = Settings {
-            map_view_zoom: 0.43,
-            ..Settings::default()
-        };
-        assert_eq!(MAP_VIEW_ZOOM.choices[MAP_VIEW_ZOOM.index(&odd)], 0.4);
-    }
-
-    #[test]
-    fn min_zoom_defaults_to_the_original_limit_and_covers_its_range() {
-        use crate::input::camera;
-        let settings = Settings::default();
-        assert_eq!(settings.min_zoom, camera::MIN_ZOOM);
-        assert_eq!(
-            MIN_ZOOM.choices[MIN_ZOOM.index(&settings)],
-            camera::MIN_ZOOM
-        );
-        let extremes = (
-            MIN_ZOOM.choices[0],
-            MIN_ZOOM.choices[MIN_ZOOM.choices.len() - 1],
-        );
-        assert_eq!(extremes, camera::MIN_ZOOM_RANGE);
+    fn the_zoom_sliders_store_whole_percents() {
+        crate::i18n::tests::use_test_translations();
+        let cases = [
+            (
+                "mapViewZoom",
+                0.9,
+                [(43.4_f32, 0.43), (0.0, 0.2), (500.0, 1.0)],
+            ),
+            ("minZoom", 0.1, [(6.6_f32, 0.07), (0.0, 0.05), (500.0, 0.5)]),
+        ];
+        for (id, default, slides) in cases {
+            let index = SETTINGS.iter().position(|d| d.id == id).unwrap();
+            let Kind::Percent { get, .. } = SETTINGS[index].kind else {
+                panic!("{id} n'est pas un curseur en pourcentage");
+            };
+            let mut app = App::new();
+            app.init_resource::<Settings>().add_observer(on_slide);
+            let source = app.world_mut().spawn(Widget(index)).id();
+            let slide = |app: &mut App, value: f32| {
+                app.world_mut().trigger(ValueChange {
+                    source,
+                    value,
+                    is_final: true,
+                });
+                get(app.world().resource::<Settings>())
+            };
+            assert_eq!(get(app.world().resource::<Settings>()), default, "{id}");
+            assert_eq!(slide(&mut app, default * 100.0), default, "{id}");
+            for (slid, expected) in slides {
+                assert_eq!(slide(&mut app, slid), expected, "{id}");
+            }
+        }
     }
 
     /// Le curseur des ticks arrondit à l'entier et reste entre ses bornes.
