@@ -24,6 +24,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Corrections
 
+- La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
+  carte se remplit du centre vers les bords (#171).
 - La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
   montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
 
@@ -46,6 +48,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Fixed
 
+- The map overview stays smooth when zoomed far out, and no longer freezes the game when
+  opening it: the map fills in from the centre (#171).
 - The base screenshot is sharper, keeps its full size for large bases, and no longer shows
   items on belts, wires or the building in hand (#160).
 
