@@ -46,10 +46,11 @@ const CHUNK_PIXELS: usize = CHUNK_SIZE as usize * OVERLAY_RES;
 const FRAME_BUDGET: Duration = Duration::from_millis(4);
 /// Textures gardées au plus, en octets ; les régions à l'écran ne sont jamais libérées.
 const CACHE_BYTES: usize = 96 << 20;
-/// Profondeurs : fond uni, détail précédent, détail courant (les gisements sont à +1).
+/// Profondeurs : fond uni, détail précédent, détail courant (les gisements sont à +1),
+/// sous les chunks de la vue normale, que l'export F3 affiche par-dessus.
 const BACKDROP_Z: f32 = -0.8;
 const BEHIND_Z: f32 = -0.4;
-const FRONT_Z: f32 = 0.0;
+const FRONT_Z: f32 = -0.1;
 /// Écart de profondeur entre deux formes de gisement : celles d'une même forme se
 /// suivent alors, et se dessinent ensemble.
 const PATCH_Z_STEP: f32 = 1.0 / 4096.0;
