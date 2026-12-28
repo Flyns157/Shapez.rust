@@ -206,76 +206,60 @@ fn overview_image(
     layer: Layer,
 ) -> Image {
     let n = CHUNK_SIZE as usize * OVERLAY_RES;
-    let origin = pos.origin();
-    let tile = |x: i32, y: i32| TilePos::new(origin.x + x, origin.y + y);
-    let tiles = || (0..CHUNK_SIZE).flat_map(|y| (0..CHUNK_SIZE).map(move |x| (x, y)));
-    let filled = tiles().any(|(x, y)| buildings.contents_at(tile(x, y)).next().is_some());
-    let [r, g, b] = if filled {
+    // Tout ce qui est sous le voile est opaque : voiler chaque couleur avant de peindre
+    // donne la même image que voiler chaque pixel ensuite.
+    let veil = |[r, g, b]: [u8; 3]| match layer {
+        Layer::Regular => [r, g, b, 0xff],
+        Layer::Wires => blend_over([r, g, b, 0xff], WIRES_OVERVIEW_TINT),
+    };
+    let filled = [Layer::Regular, Layer::Wires]
+        .into_iter()
+        .any(|layer| buildings.in_chunk(pos, layer).next().is_some());
+    let base = if filled {
         theme.overview_filled
     } else {
         theme.overview_empty
     };
-    let mut data: Vec<u8> = [r, g, b, 0xff].repeat(n * n);
+    let mut data = veil(base).repeat(n * n);
     if let Some(color) = style.borders {
-        paint_border(&mut data, n, color);
+        let [r, g, b] = base;
+        let [r, g, b, _] = blend_over([r, g, b, 0xff], color);
+        let border = veil([r, g, b]);
+        for k in 0..n {
+            data[k * 4..k * 4 + 4].copy_from_slice(&border);
+            data[k * n * 4..k * n * 4 + 4].copy_from_slice(&border);
+        }
     }
-    let mut paint = |px: usize, py: usize, [r, g, b]: [u8; 3]| {
-        let i = (py * n + px) * 4;
-        data[i..i + 4].copy_from_slice(&[r, g, b, 0xff]);
+    let mut paint = |(x, y): (usize, usize), color: [u8; 4], matrix: Option<[u8; 9]>| {
+        for (k, on) in matrix.unwrap_or([1; 9]).into_iter().enumerate() {
+            if on != 0 {
+                let (px, py) = (k % OVERLAY_RES, k / OVERLAY_RES);
+                let i = ((y * OVERLAY_RES + py) * n + x * OVERLAY_RES + px) * 4;
+                data[i..i + 4].copy_from_slice(&color);
+            }
+        }
     };
-    for (x, y) in tiles() {
-        let (px, py) = (x as usize * OVERLAY_RES, y as usize * OVERLAY_RES);
-        let fill = |color: [u8; 3], paint: &mut dyn FnMut(usize, usize, [u8; 3])| {
-            for dy in 0..OVERLAY_RES {
-                for dx in 0..OVERLAY_RES {
-                    paint(px + dx, py + dy, color);
-                }
-            }
-        };
-        let resource = chunk.get(x, y).map(|r| theme.resource_color(r));
-        match buildings.building_at_layer(tile(x, y), Layer::Regular) {
-            Some((_, building)) => {
-                let color = silhouettes::color(building, theme);
-                match silhouettes::matrix(building, shown_rotation(building, style.upright_trash)) {
-                    Some(matrix) => {
-                        // La ressource « transparaît » sous le motif.
-                        if let Some(resource) = resource {
-                            fill(resource, &mut paint);
-                        }
-                        for (k, &on) in matrix.iter().enumerate() {
-                            if on != 0 {
-                                paint(px + k % OVERLAY_RES, py + k / OVERLAY_RES, color);
-                            }
-                        }
-                    }
-                    None => fill(color, &mut paint),
-                }
-            }
-            None => {
-                if let Some(resource) = resource {
-                    fill(resource, &mut paint);
+    if !chunk.is_empty() {
+        for x in 0..CHUNK_SIZE {
+            for y in 0..CHUNK_SIZE {
+                if let Some(resource) = chunk.get(x, y) {
+                    let color = veil(theme.resource_color(resource));
+                    paint((x as usize, y as usize), color, None);
                 }
             }
         }
+    }
+    // La ressource « transparaît » sous le motif d'un bâtiment.
+    for (tile, building) in buildings.in_chunk(pos, Layer::Regular) {
+        let color = veil(silhouettes::color(building, theme));
+        let rotation = shown_rotation(building, style.upright_trash);
+        paint(tile, color, silhouettes::matrix(building, rotation));
     }
     if layer == Layer::Wires {
-        for k in (0..data.len()).step_by(4) {
-            let px = [data[k], data[k + 1], data[k + 2], data[k + 3]];
-            data[k..k + 4].copy_from_slice(&blend_over(px, WIRES_OVERVIEW_TINT));
-        }
-        for (x, y) in tiles() {
-            let Some((_, building)) = buildings.building_at_layer(tile(x, y), Layer::Wires) else {
-                continue;
-            };
+        for (tile, building) in buildings.in_chunk(pos, Layer::Wires) {
             let [r, g, b] = silhouettes::color(building, theme);
-            let (px, py) = (x as usize * OVERLAY_RES, y as usize * OVERLAY_RES);
-            let matrix = silhouettes::matrix(building, building.rotation).unwrap_or([1; 9]);
-            for (k, &on) in matrix.iter().enumerate() {
-                if on != 0 {
-                    let i = ((py + k / OVERLAY_RES) * n + px + k % OVERLAY_RES) * 4;
-                    data[i..i + 4].copy_from_slice(&[r, g, b, 0xff]);
-                }
-            }
+            let matrix = silhouettes::matrix(building, building.rotation);
+            paint(tile, [r, g, b, 0xff], matrix);
         }
     }
     rgba_image(n, data)
@@ -819,6 +803,123 @@ mod tests {
             pixel(&wires, 0, 1),
             blend_over(pixel(&regular, 0, 1), WIRES_OVERVIEW_TINT)
         );
+    }
+
+    /// Version d'origine, tuile par tuile et pixel par pixel : la référence.
+    fn reference_overview(
+        chunk: &ChunkResources,
+        pos: ChunkPos,
+        buildings: &Buildings,
+        theme: &Theme,
+        style: ChunkStyle,
+        layer: Layer,
+    ) -> Image {
+        let n = CHUNK_SIZE as usize * OVERLAY_RES;
+        let origin = pos.origin();
+        let tile = |x: i32, y: i32| TilePos::new(origin.x + x, origin.y + y);
+        let tiles = || (0..CHUNK_SIZE).flat_map(|y| (0..CHUNK_SIZE).map(move |x| (x, y)));
+        let filled = tiles().any(|(x, y)| buildings.contents_at(tile(x, y)).next().is_some());
+        let [r, g, b] = if filled {
+            theme.overview_filled
+        } else {
+            theme.overview_empty
+        };
+        let mut data: Vec<u8> = [r, g, b, 0xff].repeat(n * n);
+        if let Some(color) = style.borders {
+            paint_border(&mut data, n, color);
+        }
+        let mut paint = |px: usize, py: usize, [r, g, b]: [u8; 3]| {
+            let i = (py * n + px) * 4;
+            data[i..i + 4].copy_from_slice(&[r, g, b, 0xff]);
+        };
+        for (x, y) in tiles() {
+            let (px, py) = (x as usize * OVERLAY_RES, y as usize * OVERLAY_RES);
+            let fill = |color: [u8; 3], paint: &mut dyn FnMut(usize, usize, [u8; 3])| {
+                for dy in 0..OVERLAY_RES {
+                    for dx in 0..OVERLAY_RES {
+                        paint(px + dx, py + dy, color);
+                    }
+                }
+            };
+            let resource = chunk.get(x, y).map(|r| theme.resource_color(r));
+            match buildings.building_at_layer(tile(x, y), Layer::Regular) {
+                Some((_, building)) => {
+                    let color = silhouettes::color(building, theme);
+                    match silhouettes::matrix(
+                        building,
+                        shown_rotation(building, style.upright_trash),
+                    ) {
+                        Some(matrix) => {
+                            // La ressource « transparaît » sous le motif.
+                            if let Some(resource) = resource {
+                                fill(resource, &mut paint);
+                            }
+                            for (k, &on) in matrix.iter().enumerate() {
+                                if on != 0 {
+                                    paint(px + k % OVERLAY_RES, py + k / OVERLAY_RES, color);
+                                }
+                            }
+                        }
+                        None => fill(color, &mut paint),
+                    }
+                }
+                None => {
+                    if let Some(resource) = resource {
+                        fill(resource, &mut paint);
+                    }
+                }
+            }
+        }
+        if layer == Layer::Wires {
+            for k in (0..data.len()).step_by(4) {
+                let px = [data[k], data[k + 1], data[k + 2], data[k + 3]];
+                data[k..k + 4].copy_from_slice(&blend_over(px, WIRES_OVERVIEW_TINT));
+            }
+            for (x, y) in tiles() {
+                let Some((_, building)) = buildings.building_at_layer(tile(x, y), Layer::Wires)
+                else {
+                    continue;
+                };
+                let [r, g, b] = silhouettes::color(building, theme);
+                let (px, py) = (x as usize * OVERLAY_RES, y as usize * OVERLAY_RES);
+                let matrix = silhouettes::matrix(building, building.rotation).unwrap_or([1; 9]);
+                for (k, &on) in matrix.iter().enumerate() {
+                    if on != 0 {
+                        let i = ((py + k / OVERLAY_RES) * n + px + k % OVERLAY_RES) * 4;
+                        data[i..i + 4].copy_from_slice(&[r, g, b, 0xff]);
+                    }
+                }
+            }
+        }
+        rgba_image(n, data)
+    }
+
+    #[test]
+    fn overview_matches_the_tile_by_tile_reference() {
+        let mut world = shapez_sim::SimWorld::new_game(7);
+        shapez_sim::stress::add_factory(&mut world, TilePos::new(8, 0), 300);
+        shapez_sim::stress::add_circuits(&mut world, TilePos::new(-60, -20), 12);
+        for (theme, borders) in [(ThemeId::Light, false), (ThemeId::Dark, true)] {
+            let settings = Settings {
+                theme,
+                display_chunk_borders: borders,
+                ..Settings::default()
+            };
+            let style = ChunkStyle::of(&settings);
+            for (cx, cy) in (-5..5).flat_map(|x| (-4..4).map(move |y| (x, y))) {
+                let pos = ChunkPos::new(cx, cy);
+                let chunk = world.map.chunk(pos).clone();
+                for layer in [Layer::Regular, Layer::Wires] {
+                    let draw = |f: fn(_, _, _, _, _, _) -> Image| {
+                        f(&chunk, pos, &world.buildings, theme.colors(), style, layer).data
+                    };
+                    assert!(
+                        draw(overview_image) == draw(reference_overview),
+                        "{pos:?} {layer:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
