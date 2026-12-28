@@ -5,7 +5,7 @@
 //! graine donne **la même carte** que le jeu d'origine. Les flottants ne servent qu'ici,
 //! à la création du terrain ; la logique par tick reste en entiers.
 
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 use shapez_core::{Alea, Color, ShapeDef, SubShape, TilePos, rng::js_round};
 
@@ -354,13 +354,26 @@ impl Map {
 
     pub fn chunk(&mut self, pos: ChunkPos) -> &ChunkResources {
         let (seed, resources) = (self.seed, self.resources);
-        self.chunks.entry(pos).or_insert_with(|| {
-            if resources {
-                generate_chunk(seed, pos)
-            } else {
-                ChunkResources::empty()
-            }
-        })
+        self.chunks
+            .entry(pos)
+            .or_insert_with(|| Self::generate(seed, resources, pos))
+    }
+
+    /// Comme [`Self::chunk`], sans garder en cache un chunk qui n'y est pas : pour lire
+    /// une grande étendue de la carte sans remplir la mémoire, ou depuis plusieurs fils.
+    pub fn peek(&self, pos: ChunkPos) -> Cow<'_, ChunkResources> {
+        match self.chunks.get(&pos) {
+            Some(chunk) => Cow::Borrowed(chunk),
+            None => Cow::Owned(Self::generate(self.seed, self.resources, pos)),
+        }
+    }
+
+    fn generate(seed: u32, resources: bool, pos: ChunkPos) -> ChunkResources {
+        if resources {
+            generate_chunk(seed, pos)
+        } else {
+            ChunkResources::empty()
+        }
     }
 
     /// Retire les chunks en cache, régénérables, pour copier la carte à peu de frais.
@@ -415,6 +428,16 @@ mod tests {
                 assert!(map.chunk(ChunkPos::new(x, y)).is_empty());
             }
         }
+    }
+
+    #[test]
+    fn peeking_gives_the_same_chunk_without_keeping_it() {
+        let mut map = Map::new(7);
+        let pos = ChunkPos::new(13, -8);
+        let peeked = map.peek(pos).into_owned();
+        assert!(map.chunks.is_empty());
+        assert_eq!(&peeked, map.chunk(pos));
+        assert!(matches!(map.peek(pos), Cow::Borrowed(_)));
     }
 
     #[test]
