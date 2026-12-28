@@ -1,7 +1,7 @@
 //! Rendu de la carte par chunk : fond, ressources et vue d'ensemble au dézoom
 //! (port de `systems/map_resources.js` et `map_chunk_view.js`). Réglages appliqués :
 //! `displayChunkBorders`, `disableTileGrid`, `lowQualityMapResources`,
-//! `mapResourcesScale` ; tout changement de réglage redessine les chunks.
+//! `mapResourcesScale` ; changer l'un d'eux, ou le thème, redessine les chunks.
 
 use std::collections::{HashMap, HashSet};
 
@@ -326,13 +326,17 @@ fn sync_visible_chunks(
     settings: Res<Settings>,
     exporting: Option<Res<Exporting>>,
     layer: Res<ActiveLayer>,
+    mut drawn: Local<Option<(ThemeId, ChunkStyle)>>,
 ) {
     let half = Vec2::new(window.width(), window.height()) / (2.0 * zoom.0);
     let (min, max) = visible_range(camera.translation.truncate(), half);
     let theme = active(&settings);
     let style = ChunkStyle::of(&settings);
-    // Un changement de réglage (thème, bordures, ressources) redessine tous les chunks.
-    let retheme = settings.is_changed();
+    // Un réglage qui change leur aspect (thème, bordures, ressources) redessine tous les
+    // chunks ; les autres non, car un curseur des options change à chaque cran.
+    let look = Some((settings.theme, style));
+    let retheme = *drawn != look;
+    *drawn = look;
     // Pendant un export, toute la base reste chargée.
     let export = exporting.map(|e| e.area);
     let wanted = |pos: &ChunkPos| {
