@@ -18,12 +18,14 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
   confirmation comme dans le jeu d'origine (#160).
 - Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
-  de 1 à 60. Moins de ticks prennent moins de mémoire dans une grande usine (#164).
+  de 1 à 60. Moins de ticks rendent chaque retour plus rapide dans une grande usine (#164).
 - Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
   et « -1 » disparaissent de la barre du temps (#175).
 
 ### Corrections
 
+- Les grandes usines ne s'arrêtent plus un instant à chaque sauvegarde, préparée en
+  arrière-plan, ni en mode créatif pour garder les derniers ticks (#168).
 - La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
   carte se remplit du centre vers les bords (#171).
 - La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
@@ -42,12 +44,14 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
   confirmation like the original game (#160).
 - Creative: a slider in the performance settings sets how many ticks you can step back, from
-  1 to 60. Fewer ticks use less memory in a large factory (#164).
+  1 to 60. Fewer ticks make each step back faster in a large factory (#164).
 - Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
   disappear from the time bar (#175).
 
 ### Fixed
 
+- Large factories no longer freeze for a moment at each save, now prepared in the
+  background, nor in creative mode to keep the last ticks (#168).
 - The map overview stays smooth when zoomed far out, and no longer freezes the game when
   opening it: the map fills in from the centre (#171).
 - The base screenshot is sharper, keeps its full size for large bases, and no longer shows

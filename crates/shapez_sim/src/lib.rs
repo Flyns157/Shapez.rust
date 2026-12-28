@@ -46,6 +46,16 @@ use units::TICK;
 /// Fréquence fixe de la simulation.
 pub const TICKS_PER_SECOND: u32 = 60;
 
+/// Mutation du monde autre qu'un tick, telle que le journal la garde pour la rejouer.
+#[derive(Debug, Clone)]
+pub(crate) enum Action {
+    Command(SimCommand),
+    RestoreState(BuildingId, Building),
+    ReplaceStorage(TilePos, Storage),
+    ClearItems(Vec<BuildingId>),
+    InjectItem(TilePos, Item),
+}
+
 /// État complet de la simulation.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SimWorld {
@@ -73,10 +83,10 @@ pub struct SimWorld {
     pub wiring: wires::Wiring,
     #[serde(skip)]
     events: Vec<SimEvent>,
-    /// Change à chaque action du joueur : ce que les ticks seuls ne rejoueraient pas
-    /// (voir [`history`]).
+    /// Actions du joueur à rejouer pour revenir en arrière ; `None` si [`history`] ne les
+    /// demande pas.
     #[serde(skip)]
-    revision: u64,
+    journal: Option<Vec<Action>>,
 }
 
 impl Default for SimWorld {
@@ -107,7 +117,7 @@ impl SimWorld {
             marks: marks::Marks::default(),
             wiring: wires::Wiring::default(),
             events: Vec::new(),
-            revision: 0,
+            journal: None,
         }
     }
 
@@ -141,7 +151,65 @@ impl SimWorld {
         if command.is_creative_only() && !self.mode.is_creative() {
             return Err(CommandError::CreativeOnly);
         }
-        self.revision += 1;
+        self.journaled(
+            || Action::Command(command),
+            |world| world.run_command(command),
+        )
+    }
+
+    /// Exécute `run` après avoir noté `action` dans le journal. Les mutations que `run`
+    /// déclenche à son tour n'y vont pas : rejouer `action` les refera.
+    fn journaled<T>(
+        &mut self,
+        action: impl FnOnce() -> Action,
+        run: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let mut journal = self.journal.take();
+        if let Some(journal) = &mut journal {
+            journal.push(action());
+        }
+        let result = run(self);
+        self.journal = journal;
+        result
+    }
+
+    /// Refait une action du journal. Elle a la même issue que la première fois, puisque le
+    /// monde est dans le même état.
+    pub(crate) fn replay(&mut self, action: &Action) {
+        match action {
+            Action::Command(command) => {
+                let _ = self.apply(*command);
+            }
+            Action::RestoreState(id, state) => self.restore_state(*id, state),
+            Action::ReplaceStorage(tile, storage) => {
+                let _ = self.replace_storage(*tile, *storage);
+            }
+            Action::ClearItems(ids) => self.clear_items(ids),
+            Action::InjectItem(tile, item) => {
+                self.inject_item(*tile, *item);
+            }
+        }
+    }
+
+    /// Commence (ou arrête) à noter les actions du joueur.
+    pub(crate) fn set_journaling(&mut self, on: bool) {
+        self.journal = on.then(Vec::new);
+    }
+
+    pub(crate) fn is_journaling(&self) -> bool {
+        self.journal.is_some()
+    }
+
+    /// Actions notées depuis le dernier appel, dans l'ordre.
+    pub(crate) fn take_actions(&mut self) -> Vec<Action> {
+        self.journal
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// Exécute une commande acceptée par [`Self::apply`].
+    fn run_command(&mut self, command: SimCommand) -> Result<Option<BuildingId>, CommandError> {
         let start = self.events.len();
         let result = match command {
             SimCommand::Place(p) => self.buildings.place(p, &mut self.events).map(Some),
@@ -224,12 +292,16 @@ impl SimWorld {
     ) -> Result<(), CommandError> {
         let (id, previous) = self.storage_at(tile)?;
         let origin = self.buildings.get(id).map_or(tile, |b| b.origin);
-        self.revision += 1;
-        self.factory.set_storage(id, storage);
-        self.events.push(SimEvent::StorageSet {
-            tile: origin,
-            previous,
-        });
+        self.journaled(
+            || Action::ReplaceStorage(tile, storage),
+            |world| {
+                world.factory.set_storage(id, storage);
+                world.events.push(SimEvent::StorageSet {
+                    tile: origin,
+                    previous,
+                });
+            },
+        );
         Ok(())
     }
 
@@ -288,7 +360,14 @@ impl SimWorld {
         let Some(&current) = self.buildings.get(id) else {
             return;
         };
-        self.revision += 1;
+        self.journaled(
+            || Action::RestoreState(id, *state),
+            |world| world.run_restore(id, &current, state),
+        );
+    }
+
+    /// Fait le travail de [`Self::restore_state`].
+    fn run_restore(&mut self, id: BuildingId, current: &Building, state: &Building) {
         if current.config != state.config {
             let _ = self.apply(SimCommand::Configure {
                 tile: current.origin,
@@ -345,19 +424,25 @@ impl SimWorld {
 
     /// Vide les items de ces bâtiments (`HUDMassSelector.clearBelts`).
     pub fn clear_items(&mut self, ids: &[BuildingId]) {
-        self.revision += 1;
-        for &id in ids {
-            self.factory.clear_items(id);
-        }
+        self.journaled(
+            || Action::ClearItems(ids.to_vec()),
+            |world| {
+                for &id in ids {
+                    world.factory.clear_items(id);
+                }
+            },
+        );
     }
 
     /// Dépose un item au début du chemin du convoyeur posé sur `tile`.
     pub fn inject_item(&mut self, tile: TilePos, item: shapez_core::Item) -> bool {
-        self.revision += 1;
-        match self.buildings.at(tile) {
-            Some(id) => self.factory.inject(id, item, &self.hub.upgrades()),
-            None => false,
-        }
+        self.journaled(
+            || Action::InjectItem(tile, item),
+            |world| match world.buildings.at(tile) {
+                Some(id) => world.factory.inject(id, item, &world.hub.upgrades()),
+                None => false,
+            },
+        )
     }
 
     /// Signale chaque bâtiment existant par un `BuildingPlaced`, pour que les vues
@@ -392,11 +477,6 @@ impl SimWorld {
         self.time = self.tick * TICK;
     }
 
-    /// Compteur des actions du joueur.
-    pub(crate) fn revision(&self) -> u64 {
-        self.revision
-    }
-
     /// Copie du monde pour [`history`], sans ce qu'un retour en arrière garde du présent :
     /// cache de la carte, formes connues et marques.
     pub(crate) fn keyframe(&mut self) -> Self {
@@ -404,25 +484,30 @@ impl SimWorld {
         let registry = std::mem::take(&mut self.registry);
         let marks = std::mem::take(&mut self.marks);
         let events = std::mem::take(&mut self.events);
+        let journal = self.journal.take();
         let copy = self.clone();
         self.map.restore_cache(map);
         self.registry = registry;
         self.marks = marks;
         self.events = events;
+        self.journal = journal;
         copy
     }
 
-    /// Revient à l'état du tick `target` en rejouant la partie depuis `keyframe`, puis
-    /// signale les bâtiments qui diffèrent. Les marques sont celles du présent, et la liste
-    /// des formes ne perd rien, pour que les images déjà dessinées restent valables.
-    pub(crate) fn return_to(&mut self, keyframe: &Self, target: u64) {
-        let mut past = keyframe.clone();
-        past.map.restore_cache(self.map.take_cache());
-        past.registry = std::mem::take(&mut self.registry);
+    /// Échange avec `other` la liste des formes connues et le cache de la carte. Un monde du
+    /// passé les emprunte au présent pour avancer : les formes y gardent leur numéro.
+    pub(crate) fn swap_shared(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.registry, &mut other.registry);
+        self.map.swap_cache(&mut other.map);
+    }
+
+    /// Remplace le monde par `past`, l'un de ses états passés, et signale les bâtiments qui
+    /// diffèrent. Les marques, les formes connues et le cache de la carte sont ceux du
+    /// présent, pour que les images déjà dessinées restent valables.
+    pub(crate) fn return_to(&mut self, mut past: Self) {
+        past.swap_shared(self);
         past.marks = std::mem::take(&mut self.marks);
-        while past.tick < target {
-            past.tick();
-        }
+        past.journal = self.journal.take();
         past.events = std::mem::take(&mut self.events);
         for (id, &building) in self.buildings.iter() {
             match past.buildings.get(id) {

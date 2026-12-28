@@ -386,6 +386,11 @@ impl Map {
         self.chunks = chunks;
     }
 
+    /// Échange le cache avec celui d'une carte de même graine.
+    pub(crate) fn swap_cache(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.chunks, &mut other.chunks);
+    }
+
     /// Ressource sous une tuile (`getLowerLayerContentXY`).
     pub fn resource_at(&mut self, tile: TilePos) -> Option<MapResource> {
         let pos = ChunkPos::of_tile(tile);

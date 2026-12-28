@@ -271,7 +271,7 @@ pub fn notification_for(event: &SimEvent, numerals: TierNumerals) -> Option<Noti
     }
 }
 
-/// La sauvegarde automatique réussie s'annonce aussi (`signals.gameSaved`).
+/// Une sauvegarde réussie, automatique ou demandée, s'annonce aussi (`signals.gameSaved`).
 fn notify_autosave(last: Res<LastSave>, mut notes: MessageWriter<Notify>) {
     if last.is_changed() && matches!(last.0, Some(Ok(_))) {
         notes.write(Notify(

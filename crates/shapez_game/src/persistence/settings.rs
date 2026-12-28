@@ -77,7 +77,7 @@ pub struct Settings {
     pub low_quality_textures: bool,
     pub simplified_belts: bool,
     /// Garde les derniers ticks d'une partie créative pour y revenir (réglage propre au
-    /// portage : il coûte de la mémoire et du temps de calcul dans une grande usine).
+    /// portage : la partie est alors calculée deux fois).
     pub tick_rewind: bool,
     /// Nombre de ticks que `tick_rewind` permet de remonter, de 1 à [`MAX_REWIND_TICKS`].
     pub tick_rewind_limit: u32,

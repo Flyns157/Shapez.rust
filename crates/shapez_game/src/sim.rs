@@ -416,7 +416,7 @@ fn step_by_hand(
             (true, false) => {}
             (false, true) => rewind.advance(&mut sim, count),
             (false, false) => {
-                rewind.clear();
+                rewind.stop(&mut sim);
                 sim.advance(count);
             }
         }
@@ -443,15 +443,18 @@ fn step_sim(
     if !steps.try_step(rate) {
         return;
     }
-    // Même en pause, pour libérer la mémoire dès que la limite baisse.
+    let history = keeps_history(&sim, settings.as_deref());
     apply_rewind_limit(&mut rewind, settings.as_deref());
+    // Même en pause, pour libérer la mémoire dès que l'option est désactivée.
+    if !history && rewind.is_active() {
+        rewind.stop(&mut sim);
+    }
     let ticks = budget.step(rate, speed.current());
     if ticks > 0 {
         let start = web_time::Instant::now();
-        if keeps_history(&sim, settings.as_deref()) {
+        if history {
             rewind.advance(&mut sim, ticks);
         } else {
-            rewind.clear();
             sim.advance(ticks);
         }
         duration.record(start.elapsed().as_secs_f64() * 1000.0, ticks, rate);
