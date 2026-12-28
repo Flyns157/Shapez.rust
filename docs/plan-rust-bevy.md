@@ -5,7 +5,7 @@
 > au 25/11/2026, 0.20.1).
 
 > [!NOTE]
-> **État au 16/12/2026.** Les jalons M0 à M10 sont livrés et le projet s'appelle
+> **État au 28/12/2026.** Les jalons M0 à M10 sont livrés et le projet s'appelle
 > **Shapez.rust** (identifiant technique `shapez-rs` pour les dossiers de données et les
 > archives). Le plan est conservé tel qu'il a été écrit, sauf la §4, mise à jour. Écarts
 > principaux avec ce qui a été réalisé :
@@ -15,7 +15,9 @@
 > - `xtask` fournit `import-assets`, `dist`, `web`, `lint` et `install-hooks` ;
 >   `pack-atlas`, `gen-golden` et `bench-report` n'ont pas été nécessaires ;
 > - les benchmarks sont dans `crates/shapez_sim/benches`, pas dans un dossier `benches/`
->   à la racine.
+>   à la racine ;
+> - des ajouts hors plan sont venus ensuite, dont les modes survie et créatif : voir
+>   [`CHANGELOG.md`](../CHANGELOG.md).
 >
 > Le [README](../README.md#organisation-du-code) décrit l'organisation actuelle du code.
 
@@ -304,6 +306,7 @@ Shapez.rust/
 │   ├── shapez_sim/            # SimWorld, map, belts, processors, hub, niveaux, upgrades, wires
 │   │   └── benches/           # criterion : tick complet
 │   ├── shapez_save/           # format natif versionné + import des sauvegardes JS (.bin)
+│   ├── shapez_assets/         # assets importés, intégrés à l'exécutable
 │   ├── shapez_render_shapes/  # rastérisation ShapeDef -> RGBA (tiny-skia), indépendante de Bevy
 │   └── shapez_game/           # binaire Bevy (plugins ci-dessus), traductions du port (i18n/)
 │       └── src/               # render/, screens/, hud/, input/, persistence/ (voir le README)
@@ -313,6 +316,7 @@ Shapez.rust/
 ├── branding/                  # logo et icônes
 ├── docs/                      # ce plan, guide du kit d'interface
 ├── tools/
+│   ├── visual-diff/           # comparaison visuelle avec le jeu d'origine
 │   └── js-oracle/             # scripts Node qui exécutent le code JS d'origine pour générer des vecteurs de test
 ├── web/                       # page de la version web
 └── xtask/                     # import-assets, dist, web, lint, install-hooks
@@ -324,7 +328,7 @@ chargées depuis `assets/data/*.ron`) et les tâches `xtask pack-atlas`, `gen-go
 
 Règles :
 
-- `shapez_core`, `shapez_sim`, `shapez_save` et `shapez_render_shapes`
+- `shapez_core`, `shapez_sim`, `shapez_save`, `shapez_assets` et `shapez_render_shapes`
   n'ont **aucune dépendance Bevy**. On peut ajouter `serde` et une feature `bevy_reflect`
   optionnelle si l'inspecteur en a besoin.
 - Profil dev : `[profile.dev.package."*"] opt-level = 3` pour que Bevy reste fluide en debug.
