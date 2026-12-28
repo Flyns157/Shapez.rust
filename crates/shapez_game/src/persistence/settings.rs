@@ -572,7 +572,7 @@ mod tests {
         }
         assert_eq!(partial.min_zoom, MIN_ZOOM);
 
-        for (saved, map_view, min) in [("0", 0.2, 0.05), ("7", 1.0, 0.5)] {
+        for (saved, map_view, min) in [("0", 0.2, 0.01), ("7", 1.0, 0.5)] {
             let text = format!(r#"{{"mapViewZoom": {saved}, "minZoom": {saved}}}"#);
             std::fs::write(&path, text).unwrap();
             let settings = Settings::load(&path);

@@ -37,9 +37,9 @@ pub const TILE_SIZE: f32 = 32.0;
 /// défaut du réglage `minZoom`.
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 3.0;
-/// Bornes du réglage `minZoom`, en pourcentage. Le nombre de chunks affichés croît comme
-/// l'inverse du carré du zoom.
-pub const MIN_ZOOM_PERCENT: (u32, u32) = (5, 50);
+/// Bornes du réglage `minZoom`, en pourcentage. À 1 %, des dizaines de milliers de chunks
+/// sont à l'écran : `render/overview.rs` les regroupe en régions.
+pub const MIN_ZOOM_PERCENT: (u32, u32) = (1, 50);
 /// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`) : valeur par
 /// défaut du réglage `mapViewZoom`.
 pub const OVERVIEW_ZOOM: f32 = 0.9;
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn wheel_stops_at_the_min_zoom_setting() {
-        for min_zoom in [0.05, MIN_ZOOM, 0.3] {
+        for min_zoom in [0.01, MIN_ZOOM, 0.3] {
             let mut app = camera_app(min_zoom);
             scroll(&mut app, -100.0);
             assert_eq!(app.world().resource::<Zoom>().0, min_zoom);

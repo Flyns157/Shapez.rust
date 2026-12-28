@@ -1113,7 +1113,7 @@ mod tests {
                 0.9,
                 [(43.4_f32, 0.43), (0.0, 0.2), (500.0, 1.0)],
             ),
-            ("minZoom", 0.1, [(6.6_f32, 0.07), (0.0, 0.05), (500.0, 0.5)]),
+            ("minZoom", 0.1, [(6.6_f32, 0.07), (0.0, 0.01), (500.0, 0.5)]),
         ];
         for (id, default, slides) in cases {
             let index = SETTINGS.iter().position(|d| d.id == id).unwrap();
