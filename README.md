@@ -273,9 +273,10 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
     filtre…) gardent leur place, mais leurs entrées ou sorties sont à revoir : un message dit
     combien sont concernés.
 
-Le retour en arrière fait tourner une seconde simulation, en retard de quelques ticks. Pour
-50 000 bâtiments, chaque tick demande environ deux fois plus de calcul (1 ms au lieu de
-0,5 ms) et la mémoire augmente d'environ 20 Mo.
+Le retour en arrière fait tourner une seconde simulation, en retard de quelques ticks, sur un
+autre cœur du processeur : elle ne ralentit pas la partie. Pour 50 000 bâtiments, la mémoire
+augmente d'environ 20 Mo. La version web n'a qu'un seul fil : chaque tick y demande environ
+deux fois plus de calcul.
 L'option « Retour en arrière en mode créatif » (catégorie « Performances ») le désactive et
 retire les boutons « -10 » et « -1 » de la barre du temps.
 

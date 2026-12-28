@@ -26,6 +26,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 - Les grandes usines ne s'arrêtent plus un instant à chaque sauvegarde, préparée en
   arrière-plan, ni en mode créatif pour garder les derniers ticks (#168).
+- Créatif : garder les derniers ticks pour revenir en arrière ne ralentit plus la partie, sauf
+  dans la version web (#180).
 - La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
   carte se remplit du centre vers les bords (#171).
 - La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
@@ -52,6 +54,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 - Large factories no longer freeze for a moment at each save, now prepared in the
   background, nor in creative mode to keep the last ticks (#168).
+- Creative: keeping the last ticks to step back no longer slows the game down, except in the
+  web version (#180).
 - The map overview stays smooth when zoomed far out, and no longer freezes the game when
   opening it: the map fills in from the centre (#171).
 - The base screenshot is sharper, keeps its full size for large bases, and no longer shows

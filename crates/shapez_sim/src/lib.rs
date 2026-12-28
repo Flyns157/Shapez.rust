@@ -478,34 +478,27 @@ impl SimWorld {
     }
 
     /// Copie du monde pour [`history`], sans ce qu'un retour en arrière garde du présent :
-    /// cache de la carte, formes connues et marques.
+    /// cache de la carte et marques. Les formes connues suivent, pour garder leur numéro.
     pub(crate) fn keyframe(&mut self) -> Self {
         let map = self.map.take_cache();
-        let registry = std::mem::take(&mut self.registry);
         let marks = std::mem::take(&mut self.marks);
         let events = std::mem::take(&mut self.events);
         let journal = self.journal.take();
         let copy = self.clone();
         self.map.restore_cache(map);
-        self.registry = registry;
         self.marks = marks;
         self.events = events;
         self.journal = journal;
         copy
     }
 
-    /// Échange avec `other` la liste des formes connues et le cache de la carte. Un monde du
-    /// passé les emprunte au présent pour avancer : les formes y gardent leur numéro.
-    pub(crate) fn swap_shared(&mut self, other: &mut Self) {
-        std::mem::swap(&mut self.registry, &mut other.registry);
-        self.map.swap_cache(&mut other.map);
-    }
-
     /// Remplace le monde par `past`, l'un de ses états passés, et signale les bâtiments qui
     /// diffèrent. Les marques, les formes connues et le cache de la carte sont ceux du
-    /// présent, pour que les images déjà dessinées restent valables.
-    pub(crate) fn return_to(&mut self, mut past: Self) {
-        past.swap_shared(self);
+    /// présent, pour que les images déjà dessinées restent valables. Renvoie l'ancien
+    /// présent, dont il ne reste qu'à libérer la mémoire.
+    pub(crate) fn return_to(&mut self, mut past: Self) -> Self {
+        past.registry = std::mem::take(&mut self.registry);
+        past.map.swap_cache(&mut self.map);
         past.marks = std::mem::take(&mut self.marks);
         past.journal = self.journal.take();
         past.events = std::mem::take(&mut self.events);
@@ -533,7 +526,7 @@ impl SimWorld {
                 past.events.push(SimEvent::BuildingPlaced { id, building });
             }
         }
-        *self = past;
+        std::mem::replace(self, past)
     }
 
     /// Désactive tous les raccourcis de calcul (chemins dormants, cibles d'éjection,
