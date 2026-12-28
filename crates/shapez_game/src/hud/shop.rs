@@ -2,11 +2,12 @@
 //! et ouverture des panneaux de la partie (améliorations, statistiques).
 //!
 //! Le dialogue est un [`ui_kit`](crate::ui_kit) modal : une carte par famille
-//! d'améliorations, avec le palier en chiffres romains, le gain de vitesse, chaque
+//! d'améliorations, avec le palier en chiffres romains ou arabes, le gain de vitesse, chaque
 //! forme requise (épingle, bouton « i » vers le dialogue des couches, barre de
 //! progression) et le bouton AMÉLIORER. La carte n'est reconstruite que lorsque sa
-//! structure change (palier, épingles, achat possible) ; les compteurs et les barres
-//! suivent le stock à chaque image.
+//! structure change (palier et ses chiffres, épingles, achat possible) ; les compteurs et
+//! les barres suivent le stock à chaque image. En mode créatif, des boutons changent le palier
+//! d'une famille, ou de toutes à la fois, de 1 ou de 10.
 
 use bevy::{
     picking::hover::Hovered,
@@ -14,7 +15,11 @@ use bevy::{
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
 use shapez_core::ShapeDef;
-use shapez_sim::{placement::SimCommand, units::IMPROVEMENT_ONE, upgrades::UpgradeKind};
+use shapez_sim::{
+    placement::SimCommand,
+    units::IMPROVEMENT_ONE,
+    upgrades::{TIER_COUNT, UpgradeKind},
+};
 
 use crate::{
     AppState,
@@ -22,15 +27,16 @@ use crate::{
     hud::shape_viewer::ViewShapeDetails,
     i18n::{format_big_number, t, tf, upgrade_name},
     input::camera::CameraSet,
+    input::editing_ui::Editor,
     input::keybindings::{Action, just_pressed},
-    persistence::settings::Settings,
+    persistence::settings::{Settings, TierNumerals},
     render::shape_textures::ShapeTextures,
     sim::Sim,
     state::MenuOverlay,
     theme::ThemeId,
     ui_kit::{
-        ButtonStyle, DialogDismissed, DialogSpec, HoverFade, InGameDialog, Modal, RADIUS,
-        UiPalette, colors, font, spawn_dialog, styled_button, text, upper,
+        ButtonStyle, DialogDismissed, DialogSpec, HoverFade, InGameDialog, Modal, OledLighten,
+        RADIUS, UiPalette, colors, font, spawn_dialog, styled_button, text, upper,
     },
 };
 
@@ -90,7 +96,7 @@ impl Plugin for ShopPlugin {
 }
 
 /// Chiffres romains des paliers (`getRomanNumber`).
-pub fn roman(mut n: usize) -> String {
+fn roman(mut n: usize) -> String {
     const TABLE: [(usize, &str); 13] = [
         (1000, "M"),
         (900, "CM"),
@@ -114,6 +120,17 @@ pub fn roman(mut n: usize) -> String {
         }
     }
     s
+}
+
+/// Palier affiché au joueur (« Niveau II » ou « Niveau 2 ») pour `level` améliorations
+/// achetées : le premier palier est 1.
+pub fn tier_label(level: usize, numerals: TierNumerals) -> String {
+    let tier = level + 1;
+    let number = match numerals {
+        TierNumerals::Roman => roman(tier),
+        TierNumerals::Arabic => tier.to_string(),
+    };
+    tf("ingame.shop.tier", &[("x", &number)])
 }
 
 /// Multiplicateur de vitesse à deux décimales (`toFixed(2)` du JS, sans séparateur
@@ -170,6 +187,13 @@ fn shop_colors(theme: ThemeId) -> ShopColors {
             amount_bg: Color::srgb_u8(0x33, 0x34, 0x38),
             amount_text: Color::WHITE,
             progress: Color::srgb_u8(0x8c, 0x8d, 0x96),
+        },
+        ThemeId::Oled => ShopColors {
+            card: crate::ui_kit::OLED.row_bg,
+            title: crate::ui_kit::OLED.heading,
+            amount_bg: Color::BLACK,
+            amount_text: crate::ui_kit::OLED.heading,
+            progress: Color::srgb_u8(0x4a, 0x4d, 0x58),
         },
     }
 }
@@ -272,11 +296,136 @@ struct CardModel {
     /// Pour chaque forme requise : (code court, quantité, épinglée, objectif).
     requirements: Vec<(&'static str, u64, bool, bool)>,
     affordable: bool,
+    /// Boutons du mode créatif.
+    creative: bool,
+    numerals: TierNumerals,
     theme: ThemeId,
 }
 
 #[derive(Component, Debug, Clone, Copy)]
 struct BuyButton(UpgradeKind);
+
+/// Bouton du mode créatif : change des paliers sans rien payer.
+#[derive(Component, Debug, Clone, Copy)]
+struct TierButton {
+    /// Famille, ou `None` pour toutes à la fois.
+    kind: Option<UpgradeKind>,
+    change: TierChange,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum TierChange {
+    /// Ajoute ou retire des paliers, sans dépasser les bornes.
+    Add(isize),
+    Max,
+    Reset,
+}
+
+impl TierChange {
+    /// Palier obtenu depuis `level`.
+    fn apply(self, level: usize) -> usize {
+        match self {
+            Self::Add(n) => level.saturating_add_signed(n).min(TIER_COUNT),
+            Self::Max => TIER_COUNT,
+            Self::Reset => 0,
+        }
+    }
+}
+
+/// Boutons « -- », « - », « + » et « ++ ». Le signe moins (U+2212) évite la ligature de la
+/// police, qui réunit deux tirets en un seul trait.
+const TIER_STEPS: [(&str, isize); 4] = [
+    ("\u{2212}\u{2212}", -10),
+    ("\u{2212}", -1),
+    ("+", 1),
+    ("++", 10),
+];
+
+/// Boutons qui changent le palier d'une famille, ou de toutes. `level` est le palier de la
+/// famille : un bouton sans effet est grisé.
+fn spawn_tier_buttons(
+    commands: &mut Commands,
+    parent: Entity,
+    kind: Option<UpgradeKind>,
+    level: Option<usize>,
+) {
+    let row = commands
+        .spawn((
+            Node::default(),
+            ScaledNode::new(|n, s| n.column_gap = s.px(5.0)),
+            ChildOf(parent),
+        ))
+        .id();
+    for (label, step) in TIER_STEPS {
+        let change = TierChange::Add(step);
+        let style = if level.is_some_and(|level| change.apply(level) == level) {
+            ButtonStyle::Disabled
+        } else {
+            ButtonStyle::Blue
+        };
+        commands
+            .spawn((
+                TierButton { kind, change },
+                styled_button(style, label, font::PLAIN),
+                ChildOf(row),
+            ))
+            .insert(ScaledNode::new(|n, s| {
+                n.width = s.px(24.0);
+                n.height = s.px(24.0);
+                n.border_radius = BorderRadius::all(s.px(0.8 * RADIUS));
+            }));
+    }
+}
+
+/// Rangée du mode créatif qui change toutes les familles à la fois.
+fn spawn_all_tiers(commands: &mut Commands, content: Entity, theme: ThemeId) {
+    let c = shop_colors(theme);
+    let row = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::axes(s.px(10.0), s.px(4.0));
+                n.border_radius = BorderRadius::all(s.px(RADIUS));
+            }),
+            BackgroundColor(c.card),
+            ChildOf(content),
+        ))
+        .id();
+    commands.spawn((
+        text(t("port.creative.allUpgrades"), font::PLAIN, c.title),
+        ChildOf(row),
+    ));
+    spawn_tier_buttons(commands, row, None, None);
+    let column = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            ScaledNode::new(|n, s| n.row_gap = s.px(2.0)),
+            ChildOf(row),
+        ))
+        .id();
+    for (change, label) in [
+        (TierChange::Max, "port.creative.maxUpgrades"),
+        (TierChange::Reset, "port.creative.resetUpgrades"),
+    ] {
+        commands
+            .spawn((
+                TierButton { kind: None, change },
+                styled_button(ButtonStyle::Blue, t(label), 0.8 * font::SMALL),
+                ChildOf(column),
+            ))
+            .insert(ScaledNode::new(|n, s| {
+                n.padding = UiRect::axes(s.px(8.0), s.px(1.5));
+                n.border_radius = BorderRadius::all(s.px(0.5 * RADIUS));
+            }));
+    }
+}
 
 /// Épingle d'une forme requise : un clic l'épingle ou la désépingle.
 #[derive(Component, Debug, Clone, Copy)]
@@ -300,7 +449,7 @@ struct ProgressFill {
     required: u64,
 }
 
-fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
+fn card_model(sim: &Sim, kind: UpgradeKind, settings: &Settings) -> CardModel {
     let hub = &sim.hub;
     let goal = sim.registry.get(hub.goal().shape).short_key();
     let requirements = hub
@@ -323,7 +472,9 @@ fn card_model(sim: &Sim, kind: UpgradeKind, theme: ThemeId) -> CardModel {
         level: hub.upgrade_level(kind),
         requirements,
         affordable: hub.can_unlock_upgrade(kind, &sim.registry),
-        theme,
+        creative: sim.mode().is_creative(),
+        numerals: settings.upgrade_tier_numerals,
+        theme: settings.theme,
     }
 }
 
@@ -348,8 +499,12 @@ fn sync_shop(
         *open,
         OpenPanel::Shop,
         existing,
-        // `.content` : 500 px plus 10 px de marge à droite, et 12 px de bord de carte.
-        || DialogSpec::new(t("ingame.shop.title")).width(500.0 + 10.0 + 24.0),
+        // `.content` : 500 px plus 10 px de marge à droite, et 12 px de bord de carte. Le
+        // mode créatif ajoute la place de ses boutons à côté des formes requises.
+        || {
+            let extra = if sim.mode().is_creative() { 80.0 } else { 0.0 };
+            DialogSpec::new(t("ingame.shop.title")).width(500.0 + 10.0 + 24.0 + extra)
+        },
         ui.get(),
     ) {
         commands.entity(content).insert((
@@ -359,6 +514,9 @@ fn sync_shop(
                 n.padding = UiRect::right(s.px(10.0));
             }),
         ));
+        if sim.mode().is_creative() {
+            spawn_all_tiers(&mut commands, content, settings.theme);
+        }
         for kind in UpgradeKind::ALL {
             commands.spawn((
                 ShopCard {
@@ -373,10 +531,9 @@ fn sync_shop(
     if *open != OpenPanel::Shop {
         return;
     }
-    let theme = settings.theme;
     for (entity, mut card) in &mut cards {
         let Some(kind) = card.kind else { continue };
-        let model = card_model(&sim, kind, theme);
+        let model = card_model(&sim, kind, &settings);
         if card.shown.as_ref() == Some(&model) {
             continue;
         }
@@ -477,7 +634,7 @@ fn build_card(
         }),
         BackgroundColor(tier_color(model.level)),
         children![text(
-            upper(tf("ingame.shop.tier", &[("x", &roman(model.level + 1))])),
+            upper(tier_label(model.level, model.numerals)),
             font::PLAIN,
             Color::WHITE,
         )],
@@ -497,10 +654,10 @@ fn build_card(
         ChildOf(head),
     ));
 
-    let Some(tier) = tier else {
+    if tier.is_none() && !model.creative {
         // Niveau maximal : ni exigences ni bouton.
         return;
-    };
+    }
 
     let body = commands
         .spawn((
@@ -513,18 +670,24 @@ fn build_card(
             ChildOf(card),
         ))
         .id();
+    // En mode créatif, cinq formes requises se serrent pour laisser la place aux boutons.
+    let (width, gap) = if model.creative && model.requirements.len() > 4 {
+        (64.0, 1.0)
+    } else {
+        (70.0, 9.0)
+    };
     let requirements = commands
         .spawn((
             Node {
                 align_items: AlignItems::Center,
                 ..default()
             },
-            ScaledNode::new(|n, s| n.column_gap = s.px(9.0)),
+            ScaledNode::new(move |n, s| n.column_gap = s.px(gap)),
             ChildOf(body),
         ))
         .id();
-    for (&(key, amount), &(_, _, pinned, is_goal)) in tier.required.iter().zip(&model.requirements)
-    {
+    let required = tier.iter().flat_map(|tier| &tier.required);
+    for (&(key, amount), &(_, _, pinned, is_goal)) in required.zip(&model.requirements) {
         let def = ShapeDef::from_const_key(key);
         spawn_requirement(
             commands,
@@ -533,10 +696,27 @@ fn build_card(
             amount,
             pinned,
             is_goal,
+            width,
             &c,
             assets,
             textures.get_or_render(def, images),
         );
+    }
+    let actions = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ScaledNode::new(|n, s| n.column_gap = s.px(10.0)),
+            ChildOf(body),
+        ))
+        .id();
+    if model.creative {
+        spawn_tier_buttons(commands, actions, Some(kind), Some(model.level));
+    }
+    if tier.is_none() {
+        return;
     }
     let style = if model.affordable {
         ButtonStyle::Green
@@ -546,12 +726,12 @@ fn build_card(
     commands.spawn((
         BuyButton(kind),
         styled_button(style, t("ingame.shop.buttonUnlock"), font::BUTTON * 1.15),
-        ChildOf(body),
+        ChildOf(actions),
     ));
 }
 
 /// `.requirement` : forme de 40 px, épingle et « i » à droite, barre de progression
-/// dessous ; 70 px de large.
+/// dessous ; `width` pixels de large (70 dans le JS).
 fn spawn_requirement(
     commands: &mut Commands,
     parent: Entity,
@@ -559,6 +739,7 @@ fn spawn_requirement(
     amount: u64,
     pinned: bool,
     is_goal: bool,
+    width: f32,
     c: &ShopColors,
     assets: &AssetServer,
     shape: Handle<Image>,
@@ -570,7 +751,7 @@ fn spawn_requirement(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            ScaledNode::new(|n, s| n.width = s.px(70.0)),
+            ScaledNode::new(move |n, s| n.width = s.px(width)),
             ChildOf(parent),
         ))
         .id();
@@ -594,6 +775,7 @@ fn spawn_requirement(
     };
     let mut pin = commands.spawn((
         ImageNode::new(assets.load(icon)).with_color(Color::WHITE.with_alpha(rest)),
+        OledLighten,
         Node {
             position_type: PositionType::Absolute,
             ..default()
@@ -629,6 +811,7 @@ fn spawn_requirement(
         },
         ImageNode::new(assets.load("ui/icons/info_button.png"))
             .with_color(Color::WHITE.with_alpha(0.5)),
+        OledLighten,
         Node {
             position_type: PositionType::Absolute,
             ..default()
@@ -736,10 +919,12 @@ fn big(n: u64) -> String {
 fn on_activate(
     activate: On<Activate>,
     buy: Query<&BuyButton>,
+    tiers: Query<&TierButton>,
     pins: Query<&PinButton>,
     infos: Query<&InfoButton>,
     // Absent hors partie (boutons du menu principal).
     sim: Option<ResMut<Sim>>,
+    mut editor: ResMut<Editor>,
     mut commands: Commands,
 ) {
     let target = activate.event_target();
@@ -751,6 +936,16 @@ fn on_activate(
     if let Ok(&BuyButton(kind)) = buy.get(target) {
         // Refus silencieux si les formes manquent : le bouton est alors grisé.
         let _ = sim.apply(SimCommand::UnlockUpgrade(kind));
+    } else if let Ok(&TierButton { kind, change }) = tiers.get(target) {
+        let commands: Vec<SimCommand> = UpgradeKind::ALL
+            .into_iter()
+            .filter(|&k| kind.is_none_or(|kind| kind == k))
+            .map(|kind| SimCommand::SetUpgradeLevel {
+                kind,
+                level: change.apply(sim.hub.upgrade_level(kind)),
+            })
+            .collect();
+        editor.record(sim.apply_all(commands));
     } else if let Ok(&PinButton(def)) = pins.get(target) {
         let id = sim.registry.intern(def);
         sim.marks.toggle_pin(id);
@@ -767,6 +962,49 @@ mod tests {
         assert_eq!(roman(4), "IV");
         assert_eq!(roman(14), "XIV");
         assert_eq!(roman(999), "CMXCIX");
+    }
+
+    #[test]
+    fn tier_numerals_follow_the_setting_and_rebuild_the_card() {
+        crate::i18n::tests::use_test_translations();
+        assert_eq!(tier_label(3, TierNumerals::Roman), "Tier IV");
+        assert_eq!(tier_label(3, TierNumerals::Arabic), "Tier 4");
+        assert_eq!(tier_label(0, TierNumerals::Arabic), "Tier 1");
+
+        // Changer le réglage change le modèle, donc la carte ouverte se reconstruit.
+        let sim = Sim::default();
+        let model = |upgrade_tier_numerals| {
+            let settings = Settings {
+                upgrade_tier_numerals,
+                ..Settings::default()
+            };
+            card_model(&sim, UpgradeKind::ALL[0], &settings)
+        };
+        assert_ne!(model(TierNumerals::Roman), model(TierNumerals::Arabic));
+    }
+
+    /// La largeur du dialogue créatif est prévue pour cinq formes requises.
+    #[test]
+    fn tiers_ask_for_at_most_five_shapes() {
+        let most = UpgradeKind::ALL
+            .into_iter()
+            .flat_map(shapez_sim::upgrades::tiers)
+            .map(|tier| tier.required.len())
+            .max();
+        assert_eq!(most, Some(5));
+    }
+
+    #[test]
+    fn creative_buttons_stay_within_the_tiers() {
+        let after = |level| TIER_STEPS.map(|(_, step)| TierChange::Add(step).apply(level));
+        assert_eq!(after(0), [0, 0, 1, 10]);
+        assert_eq!(after(50), [40, 49, 51, 60]);
+        assert_eq!(
+            after(TIER_COUNT),
+            [TIER_COUNT - 10, TIER_COUNT - 1, TIER_COUNT, TIER_COUNT]
+        );
+        assert_eq!(TierChange::Max.apply(3), TIER_COUNT);
+        assert_eq!(TierChange::Reset.apply(3), 0);
     }
 
     #[test]

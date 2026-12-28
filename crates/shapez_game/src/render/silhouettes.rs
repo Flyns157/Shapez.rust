@@ -52,7 +52,7 @@ pub fn color(building: &Building, theme: &Theme) -> [u8; 3] {
             V::Not => 0xf44184,
             _ => 0xf48d41,
         },
-        K::Miner => 0xb37dcd,
+        K::Miner | K::ItemProducer => 0xb37dcd,
         K::Mixer => 0xcdbb7d,
         K::Painter => 0xcd9b7d,
         K::Reader => 0x25fff2,
@@ -80,9 +80,9 @@ pub fn color(building: &Building, theme: &Theme) -> [u8; 3] {
     })
 }
 
-/// Motif d'une tuile (`getSpecialOverlayRenderMatrix`), déjà tourné ; `None` : la tuile
-/// est pleine.
-pub fn matrix(building: &Building) -> Option<Matrix> {
+/// Motif d'une tuile (`getSpecialOverlayRenderMatrix`), tourné selon `rotation`,
+/// l'orientation affichée du bâtiment ; `None` : la tuile est pleine.
+pub fn matrix(building: &Building, rotation: Rotation) -> Option<Matrix> {
     use BuildingKind as K;
     use Variant as V;
     let m: Matrix = match building.kind {
@@ -133,7 +133,7 @@ pub fn matrix(building: &Building) -> Option<Matrix> {
         K::ConstantSignal => [0, 1, 0, 1, 1, 1, 1, 1, 1],
         _ => return None,
     };
-    Some(rotated(m, building.rotation))
+    Some(rotated(m, rotation))
 }
 
 #[cfg(test)]

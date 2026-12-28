@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use bevy::{clipboard::Clipboard, prelude::*};
 use shapez_core::{Direction, Rotation, TilePos};
 use shapez_sim::{
+    SimWorld,
     building::{
         Building, BuildingKind, Layer, Variant, belt_variant, tunnel_range, tunnel_variant,
     },
@@ -30,7 +31,7 @@ use crate::{
     hud::shop::OpenPanel,
     hud::tutorial::{CurrentStep, PANEL_WIDTH},
     hud::wires_ui::{ActiveLayer, WiresUiSet},
-    i18n::{building_name, t},
+    i18n::t,
     input::auto_tunnels::{self, Step},
     input::camera::{
         CameraSet, CameraView, MainCamera, RightDrag, TILE_SIZE, Zoom, tile_to_world, world_to_tile,
@@ -47,7 +48,7 @@ use crate::{
 };
 
 /// Barre de la couche normale (`HUDBuildingsToolbar`), dans l'ordre du JS.
-pub const REGULAR_TOOLBAR: [BuildingKind; 15] = {
+pub const REGULAR_TOOLBAR: [BuildingKind; 16] = {
     use BuildingKind as K;
     [
         K::Belt,
@@ -65,11 +66,12 @@ pub const REGULAR_TOOLBAR: [BuildingKind; 15] = {
         K::Lever,
         K::Filter,
         K::Display,
+        K::ItemProducer,
     ]
 };
 
 /// Barre de la couche wires (`HUDWiresToolbar`).
-pub const WIRES_TOOLBAR: [BuildingKind; 13] = {
+pub const WIRES_TOOLBAR: [BuildingKind; 14] = {
     use BuildingKind as K;
     [
         K::Wire,
@@ -85,6 +87,7 @@ pub const WIRES_TOOLBAR: [BuildingKind; 13] = {
         K::Lever,
         K::Filter,
         K::Display,
+        K::ItemProducer,
     ]
 };
 
@@ -121,7 +124,11 @@ pub struct PlacementSet;
 pub struct PlacementState {
     /// Bâtiment sélectionné, `None` = mode navigation.
     pub selected: Option<BuildingKind>,
-    pub variant_index: usize,
+    /// Variante demandée pour le bâtiment en main ; celle qui sera posée est donnée par
+    /// [`PlacementState::current_variant`].
+    variant: Variant,
+    /// Dernière variante choisie pour chaque bâtiment (`preferredVariants`).
+    preferred_variants: HashMap<BuildingKind, Variant>,
     pub rotation: Rotation,
     /// Tuile sous le curseur.
     pub cursor_tile: Option<TilePos>,
@@ -248,19 +255,49 @@ fn next_in_toolbar(
     None
 }
 
-/// Variante sélectionnée parmi celles déverrouillées.
-fn current_variant(kind: BuildingKind, index: usize, sim: &Sim) -> Variant {
-    let variants = available_variants(kind, &sim.hub);
-    variants[index % variants.len()]
-}
-
 impl PlacementState {
     /// Change le bâtiment en main. Avec `rotationByBuilding`, la rotation du bâtiment
     /// quitté est retenue et celle du nouveau reprise (ou la rotation générale s'il
-    /// n'en a pas) ; sinon tous les bâtiments partagent la même.
+    /// n'en a pas) ; sinon tous les bâtiments partagent la même. La variante est la
+    /// dernière choisie pour ce bâtiment.
     pub fn select(&mut self, kind: Option<BuildingKind>, by_building: bool) {
         self.selected = kind;
+        self.variant = kind
+            .and_then(|k| self.preferred_variants.get(&k).copied())
+            .unwrap_or_default();
         self.sync_rotation(by_building);
+    }
+
+    /// Variante posée pour un bâtiment en main : celle demandée si elle est débloquée,
+    /// sinon la première proposée.
+    pub(crate) fn current_variant(&self, kind: BuildingKind, sim: &SimWorld) -> Variant {
+        let variants = available_variants(kind, sim);
+        if variants.contains(&self.variant) {
+            self.variant
+        } else {
+            variants[0]
+        }
+    }
+
+    /// Choisit une variante du bâtiment en main et la retient pour la prochaine fois
+    /// (`setVariant`).
+    pub(crate) fn choose_variant(&mut self, variant: Variant) {
+        if let Some(kind) = self.selected {
+            self.variant = variant;
+            self.preferred_variants.insert(kind, variant);
+        }
+    }
+
+    /// Passe à la variante suivante, ou précédente (`cycleVariants`).
+    fn cycle_variant(&mut self, backwards: bool, sim: &SimWorld) {
+        let Some(kind) = self.selected else {
+            return;
+        };
+        let variants = available_variants(kind, sim);
+        let current = self.current_variant(kind, sim);
+        let index = variants.iter().position(|&v| v == current).unwrap_or(0);
+        let step = if backwards { variants.len() - 1 } else { 1 };
+        self.choose_variant(variants[(index + step) % variants.len()]);
     }
 
     /// Range la rotation courante chez son propriétaire et prend celle du bâtiment en
@@ -308,7 +345,7 @@ impl PlacementState {
 
     pub(crate) fn placement_at(&self, sim: &Sim, tile: TilePos) -> Option<Placement> {
         let kind = self.selected?;
-        let variant = current_variant(kind, self.variant_index, sim);
+        let variant = self.current_variant(kind, sim);
         let mut p = Placement::new(kind, tile, self.rotation).with_variant(variant);
         match kind {
             BuildingKind::Belt => {
@@ -332,7 +369,7 @@ impl PlacementState {
         let kind = self
             .selected
             .filter(|&k| k == BuildingKind::UndergroundBelt)?;
-        let variant = current_variant(kind, self.variant_index, sim);
+        let variant = self.current_variant(kind, sim);
         sim.buildings.tunnel_link(tile, self.rotation, variant).2
     }
 }
@@ -404,7 +441,11 @@ fn smartplace_removals(buildings: &Buildings, receiver: &Building) -> Vec<TilePo
 pub(crate) fn is_reachable_from_wires(kind: BuildingKind) -> bool {
     matches!(
         kind,
-        BuildingKind::Reader | BuildingKind::Lever | BuildingKind::Filter | BuildingKind::Display
+        BuildingKind::Reader
+            | BuildingKind::Lever
+            | BuildingKind::Filter
+            | BuildingKind::Display
+            | BuildingKind::ItemProducer
     )
 }
 
@@ -567,13 +608,12 @@ fn selection_keys(
     state.remember_toolbar_index();
     let inverse = keybindings::pressed(&keys, Action::RotateInverseModifier);
     for &kind in toolbar(layer.0) {
-        if just_pressed(&keys, Action::Building(kind)) && is_unlocked(kind, &sim.hub) {
+        if just_pressed(&keys, Action::Building(kind)) && is_unlocked(kind, &sim) {
             // Retaper la même touche désélectionne, comme dans le JS.
             if state.selected == Some(kind) {
                 state.select(None, by_building);
             } else {
                 state.select(Some(kind), by_building);
-                state.variant_index = 0;
             }
         }
     }
@@ -586,10 +626,9 @@ fn selection_keys(
             last,
             inverse,
             state.selected,
-            |k| is_unlocked(k, &sim.hub),
+            |k| is_unlocked(k, &sim),
         ) {
             state.select(Some(kind), by_building);
-            state.variant_index = 0;
             state.last_toolbar_index[layer_index(layer.0)] = index;
         }
     }
@@ -613,13 +652,8 @@ fn selection_keys(
             }
         }
     }
-    if just_pressed(&keys, Action::CycleBuildingVariants)
-        && let Some(kind) = state.selected
-    {
-        // Variante précédente avec Maj, comme dans `cycleVariants`.
-        let len = available_variants(kind, &sim.hub).len();
-        let step = if inverse { len - 1 } else { 1 };
-        state.variant_index = (state.variant_index % len + step) % len;
+    if just_pressed(&keys, Action::CycleBuildingVariants) {
+        state.cycle_variant(inverse, &sim);
     }
     if just_pressed(&keys, Action::SwitchDirectionLockSide) {
         state.lock_side = 1 - state.lock_side;
@@ -633,17 +667,14 @@ fn selection_keys(
                 building_under_cursor(&sim.buildings, t, layer.0, through)
             })
             .copied()
-            .filter(|b| b.kind.is_rotatable() && is_unlocked(b.kind, &sim.hub));
+            .filter(|b| b.kind.is_rotatable() && is_unlocked(b.kind, &sim));
         let on_empty = state
             .cursor_tile
             .filter(|&t| sim.buildings.at_layer(t, layer.0).is_none());
         match picked {
             Some(b) => {
                 state.select(Some(b.kind), by_building);
-                state.variant_index = available_variants(b.kind, &sim.hub)
-                    .iter()
-                    .position(|v| *v == b.variant)
-                    .unwrap_or(0);
+                state.variant = b.variant;
                 state.rotation = b.rotation;
             }
             None => {
@@ -654,12 +685,11 @@ fn selection_keys(
                         settings.pick_miner_on_patch,
                         layer.0,
                         has_resource,
-                        is_unlocked(BuildingKind::Miner, &sim.hub),
+                        is_unlocked(BuildingKind::Miner, &sim),
                     )
                 });
                 // L'extracteur chaînable est la seule variante une fois débloqué.
                 state.select(miner, by_building);
-                state.variant_index = 0;
             }
         }
     }
@@ -1144,8 +1174,8 @@ fn auto_tunnel_plan(
     let tunnel = BuildingKind::UndergroundBelt;
     (settings.auto_tunnels
         && state.selected == Some(BuildingKind::Belt)
-        && is_unlocked(tunnel, &sim.hub))
-    .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, &sim.hub)))
+        && is_unlocked(tunnel, sim))
+    .then(|| auto_tunnels::plan(&sim.buildings, path, &available_variants(tunnel, sim)))
 }
 
 /// Aperçu du planificateur (`drawDirectionLock`) : une pastille au curseur, puis une
@@ -1320,6 +1350,7 @@ fn update_ghost(
     state: Res<PlacementState>,
     sim: Res<Sim>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     assets: Res<AssetServer>,
     mut ghost: Query<(Entity, &mut Sprite, &mut Transform), With<Ghost>>,
 ) {
@@ -1335,7 +1366,8 @@ fn update_ghost(
         return;
     };
     let building = p.building();
-    let (mut sprite, mut transform) = building_sprite(&building, &assets, GHOST_Z);
+    let (mut sprite, mut transform) =
+        building_sprite(&building, &assets, GHOST_Z, settings.upright_trash);
     sprite.image = assets.load(blueprint_sprite_path(&building));
     // `origin = worldPos / tileSize - (0.5, 0.5)` : la tuile d'origine est centrée sur
     // le curseur, quelle que soit la rotation.
@@ -1373,7 +1405,6 @@ fn spawn_toolbar(mut commands: Commands) {
 }
 
 fn update_toolbar(
-    state: Res<PlacementState>,
     sim: Res<Sim>,
     editor: Res<Editor>,
     layer: Res<ActiveLayer>,
@@ -1400,12 +1431,17 @@ fn update_toolbar(
         let stock = sim
             .hub
             .stored_by_key(shapez_sim::editing::BLUEPRINT_SHAPE, &sim.registry);
+        let key = if sim.mode().is_creative() {
+            "port.hud.blueprintFree"
+        } else {
+            "port.hud.blueprint"
+        };
         s.push('\n');
         s.push_str(&tk_with(
-            "port.hud.blueprint",
+            key,
             &[
                 ("count", &bp.len().to_string()),
-                ("cost", &bp.cost().to_string()),
+                ("cost", &bp.cost(&sim).to_string()),
                 ("stock", &stock.to_string()),
             ],
         ));
@@ -1414,20 +1450,6 @@ fn update_toolbar(
         s.push_str(&tk_with(
             "port.hud.selection",
             &[("count", &editor.selection.len().to_string())],
-        ));
-    } else if let Some(kind) = state.selected
-        && available_variants(kind, &sim.hub).len() > 1
-    {
-        // Seulement pour dire comment changer de variante : le reste est dans l'aide des
-        // touches et le panneau du bâtiment. Le JS montre là la liste des variantes.
-        let variant = current_variant(kind, state.variant_index, &sim);
-        s.push('\n');
-        s.push_str(&tk_with(
-            "port.hud.placing",
-            &[
-                ("variant", &building_name(kind, variant)),
-                ("degrees", &state.rotation.degrees().to_string()),
-            ],
         ));
     }
     if let Some((message, _)) = &editor.message {
@@ -1480,6 +1502,35 @@ mod tests {
         state.rotation = Rotation::R90;
         state.select(Some(BuildingKind::Miner), false);
         assert_eq!(state.rotation, Rotation::R90);
+    }
+
+    #[test]
+    fn the_last_chosen_variant_is_remembered_per_building() {
+        use shapez_sim::hub_goals::Reward;
+        let mut sim = SimWorld::new(0);
+        sim.hub.grant_reward(Reward::PainterDouble);
+        let painter = BuildingKind::Painter;
+        let mut state = PlacementState::default();
+        state.select(Some(painter), false);
+        assert_eq!(state.current_variant(painter, &sim), Variant::Default);
+        state.cycle_variant(true, &sim);
+        assert_eq!(state.current_variant(painter, &sim), Variant::Double);
+        state.cycle_variant(false, &sim);
+        assert_eq!(state.current_variant(painter, &sim), Variant::Default);
+        state.choose_variant(Variant::Mirrored);
+
+        // Un autre bâtiment garde la sienne ; le peintre retrouve son choix.
+        state.select(Some(BuildingKind::Cutter), false);
+        assert_eq!(
+            state.current_variant(BuildingKind::Cutter, &sim),
+            Variant::Default
+        );
+        state.select(Some(painter), false);
+        assert_eq!(state.current_variant(painter, &sim), Variant::Mirrored);
+
+        // Une variante verrouillée laisse la place à la première proposée.
+        state.choose_variant(Variant::Quad);
+        assert_eq!(state.current_variant(painter, &sim), Variant::Default);
     }
 
     #[test]
@@ -1621,6 +1672,7 @@ mod tests {
             BuildingKind::Lever,
             BuildingKind::Filter,
             BuildingKind::Display,
+            BuildingKind::ItemProducer,
         ];
         // Une ligne par bâtiment : les filtres font deux tuiles de large.
         for (y, kind) in (0..).zip(reachable) {

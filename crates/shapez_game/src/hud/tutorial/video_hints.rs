@@ -42,8 +42,9 @@ pub(super) fn build(app: &mut App) {
 }
 
 /// Niveau dont la vidéo est proposée.
-fn offered_level(settings: &Settings, level: u32) -> Option<u32> {
-    (settings.offer_hints && LEVELS.contains(&level)).then_some(level)
+fn offered_level(settings: &Settings, sim: &Sim) -> Option<u32> {
+    let level = sim.hub.level;
+    (super::is_offered(settings, sim) && LEVELS.contains(&level)).then_some(level)
 }
 
 fn video_url(level: u32) -> String {
@@ -57,7 +58,7 @@ fn update_hint(
     assets: Res<AssetServer>,
     shown: Query<(Entity, &VideoHint)>,
 ) {
-    let wanted = offered_level(&settings, sim.hub.level).map(|level| (level, settings.theme));
+    let wanted = offered_level(&settings, &sim).map(|level| (level, settings.theme));
     if let Ok((entity, hint)) = shown.single() {
         if wanted == Some((hint.level, hint.theme)) {
             return;
@@ -105,7 +106,7 @@ fn update_hint(
                     }),
                 ));
                 let color = match theme {
-                    ThemeId::Dark => HUD_TEXT_INVERTED,
+                    ThemeId::Dark | ThemeId::Oled => HUD_TEXT_INVERTED,
                     ThemeId::Light => HUD_TEXT,
                 };
                 title.spawn(text(t("ingame.tutorialHints.title"), font::SMALL, color));
@@ -129,16 +130,26 @@ fn on_show(activate: On<Activate>, buttons: Query<&ShowVideoButton>) {
 
 #[cfg(test)]
 mod tests {
+    use shapez_sim::mode::GameMode;
+
     use super::*;
 
     #[test]
     fn only_levels_with_a_video_offer_it() {
         let mut settings = Settings::default();
+        let mut sim = Sim::default();
         let offered: Vec<u32> = (1..=30)
-            .filter_map(|level| offered_level(&settings, level))
+            .filter_map(|level| {
+                sim.hub.level = level;
+                offered_level(&settings, &sim)
+            })
             .collect();
         assert_eq!(offered, LEVELS);
+        sim.hub.level = 3;
+        sim.set_mode(GameMode::Creative);
+        assert_eq!(offered_level(&settings, &sim), None);
+        sim.set_mode(GameMode::Survival);
         settings.offer_hints = false;
-        assert_eq!(offered_level(&settings, 3), None);
+        assert_eq!(offered_level(&settings, &sim), None);
     }
 }

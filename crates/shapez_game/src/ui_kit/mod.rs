@@ -19,12 +19,17 @@
 
 mod buttons;
 mod controls;
+mod copy_text;
 mod dark_invert;
 mod dialogs;
 mod screens;
 
 use bevy::{
-    ecs::system::SystemParam, picking::hover::Hovered, prelude::*, ui::InteractionDisabled,
+    ecs::system::SystemParam,
+    picking::hover::Hovered,
+    prelude::*,
+    text::{FontFeatureTag, FontFeatures},
+    ui::InteractionDisabled,
 };
 
 use crate::{
@@ -32,16 +37,17 @@ use crate::{
 };
 
 pub use self::buttons::{ButtonStyle, icon_button, key_badge, styled_button};
-pub use self::controls::{slider, toggle};
-pub use self::dark_invert::DarkThemeInvert;
+pub use self::controls::{count_slider, slider, toggle};
+pub use self::copy_text::{CopyText, copy_text};
+pub use self::dark_invert::{DarkThemeInvert, OledLighten};
 pub use self::dialogs::{
     ChoiceMade, DialogButtons, DialogClose, DialogDismissed, DialogKey, DialogParts, DialogSpec,
     FocusOnOpen, InGameDialog, Modal, dialog_button, spawn_choice_dialog, spawn_confirm_dialog,
     spawn_dialog,
 };
 pub use self::screens::{
-    back_button, enum_button, screen_header, screen_panel, screen_root, screen_title, side_tab,
-    spawn_setting_row,
+    back_button, enum_button, list_scrollbar, screen_header, screen_panel, screen_root,
+    screen_title, side_tab, spawn_setting_row,
 };
 
 /// Couleurs de `variables.scss`.
@@ -98,6 +104,13 @@ pub struct Palette {
     pub slider_track: Color,
     /// Choix non sélectionné dans un dialogue de liste.
     pub choice_bg: Color,
+    /// Voile derrière les dialogues.
+    pub veil: Color,
+    /// Filet autour des panneaux et des dialogues, là où le fond ne suffit pas à les
+    /// détacher.
+    pub outline: Color,
+    /// Fond des panneaux du HUD posés sur la carte (`$ingameHudBg`).
+    pub hud_bg: Color,
 }
 
 pub const LIGHT: Palette = Palette {
@@ -112,6 +125,9 @@ pub const LIGHT: Palette = Palette {
     toggle_on: Color::srgb_u8(0x39, 0x3a, 0x42),
     slider_track: Color::srgb_u8(0xdd, 0xdf, 0xe5),
     choice_bg: Color::srgb_u8(0xec, 0xed, 0xee),
+    veil: colors::MODAL_VEIL,
+    outline: Color::NONE,
+    hud_bg: colors::INGAME_HUD_BG,
 };
 
 pub const DARK: Palette = Palette {
@@ -126,6 +142,27 @@ pub const DARK: Palette = Palette {
     toggle_on: colors::GREEN,
     slider_track: Color::srgb_u8(0x6a, 0x6d, 0x75),
     choice_bg: Color::srgb_u8(0x5a, 0x5d, 0x65),
+    veil: colors::MODAL_VEIL,
+    outline: Color::NONE,
+    hud_bg: colors::INGAME_HUD_BG,
+};
+
+/// Thème OLED : pages en noir pur, surfaces en gris presque noirs séparées par un filet.
+pub const OLED: Palette = Palette {
+    page_bg: Color::BLACK,
+    panel_bg: Color::BLACK,
+    row_bg: Color::srgb_u8(0x15, 0x16, 0x1a),
+    heading: Color::srgb_u8(0xd6, 0xd7, 0xdc),
+    text: Color::srgb_u8(0xb4, 0xb5, 0xba),
+    text_dim: Color::srgb_u8(0x86, 0x88, 0x90),
+    dialog_bg: Color::BLACK,
+    toggle_off: Color::srgb_u8(0x34, 0x36, 0x3e),
+    toggle_on: colors::GREEN,
+    slider_track: Color::srgb_u8(0x34, 0x36, 0x3e),
+    choice_bg: Color::srgb_u8(0x1a, 0x1b, 0x20),
+    veil: Color::srgba(0.0, 0.0, 0.0, 0.8),
+    outline: Color::srgb_u8(0x2a, 0x2c, 0x33),
+    hud_bg: Color::srgba(8.0 / 255.0, 8.0 / 255.0, 10.0 / 255.0, 0.9),
 };
 
 /// Palette du thème choisi dans les paramètres.
@@ -133,6 +170,7 @@ pub fn palette(theme: ThemeId) -> &'static Palette {
     match theme {
         ThemeId::Light => &LIGHT,
         ThemeId::Dark => &DARK,
+        ThemeId::Oled => &OLED,
     }
 }
 
@@ -179,7 +217,9 @@ impl Plugin for UiKitPlugin {
                 .run_if(game_input_allowed),
         )
         .add_systems(Update, hover_fade);
+        buttons::build(app);
         controls::build(app);
+        copy_text::build(app);
         dark_invert::build(app);
         dialogs::build(app);
     }
@@ -203,6 +243,36 @@ pub fn text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
         Text::new(value),
         TextFont {
             font_size: bevy::text::FontSize::Px(size),
+            ..default()
+        },
+        ScaledFont(size),
+        TextColor(color),
+    )
+}
+
+/// Réglages de police d'un code court : sans ligatures, car la police du jeu fondrait
+/// « -- » (quart vide) en un seul tiret long.
+pub fn code_features() -> FontFeatures {
+    [
+        FontFeatureTag::STANDARD_LIGATURES,
+        FontFeatureTag::CONTEXTUAL_LIGATURES,
+        FontFeatureTag::DISCRETIONARY_LIGATURES,
+        FontFeatureTag::CONTEXTUAL_ALTERNATES,
+    ]
+    .into_iter()
+    .fold(FontFeatures::builder(), |features, tag| {
+        features.set(tag, 0)
+    })
+    .build()
+}
+
+/// [`text`] pour un code court, ou une phrase qui en cite un.
+pub fn code_text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(value),
+        TextFont {
+            font_size: bevy::text::FontSize::Px(size),
+            font_features: code_features(),
             ..default()
         },
         ScaledFont(size),

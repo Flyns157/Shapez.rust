@@ -60,7 +60,8 @@ pub(super) fn rename_save(dir: &SaveDir, old: &str, new: &str) -> Result<(), Ren
     dir.delete(old).map_err(|e| RenameError::Io(e.to_string()))
 }
 
-/// Relève le résultat du sélecteur de fichiers (import ou export) et l'annonce.
+/// Relève le résultat du sélecteur de fichiers (import ou export) et l'annonce, dans le
+/// menu principal comme dans la page « Formes ».
 pub(super) fn finish_file_dialog(
     mut files: ResMut<FileTask>,
     saves: Res<Saves>,
@@ -85,6 +86,14 @@ pub(super) fn finish_file_dialog(
         FileOutcome::Exported(Err(e)) => (
             t("port.mainMenu.exportFailedTitle"),
             tf("port.mainMenu.exportFailedText", &[("error", &e)]),
+        ),
+        FileOutcome::ShapeExported(Ok(path)) => (
+            t("port.viewer.exportedTitle"),
+            tf("port.viewer.exportedText", &[("path", &path)]),
+        ),
+        FileOutcome::ShapeExported(Err(e)) => (
+            t("port.mainMenu.exportFailedTitle"),
+            tf("port.viewer.exportFailedText", &[("error", &e)]),
         ),
     };
     show_info(&mut commands, palette, title, body);

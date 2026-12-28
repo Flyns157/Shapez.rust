@@ -7,7 +7,182 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
-## 0.6.0
+## 0.8.0
+
+### Ajouts
+
+- Thème « OLED (noir pur) », à choisir dans les options : fonds noirs, donc éteints sur un
+  écran OLED, et textes fixes atténués pour ménager la dalle (#140).
+- Option « Poubelles toujours à l'endroit » : les poubelles s'affichent droites, quelle que
+  soit l'orientation choisie à la pose. Reprise du mod « Trash Fixer » (#143).
+- La seed de chaque sauvegarde s'affiche dans le menu principal, et celle de la partie en
+  cours dans le menu pause ; un clic la copie (#142).
+- Les variantes du bâtiment en main s'affichent sous son panneau d'information ; un clic ou
+  la touche T en choisit une, et la dernière choisie est retenue pour chaque bâtiment (#153).
+- Créatif : avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas.
+  Repris du mod « Reflection » (#149).
+- Alt + clic sélectionne un convoyeur entier, ou un câble entier sur la couche des câbles,
+  tunnels compris ; avec Maj, il s'ajoute à la sélection. La touche se change dans les
+  contrôles (#146).
+- Import et export de la configuration dans un fichier : les paramètres généraux depuis les
+  options, les touches depuis les contrôles, chacun avec son propre fichier (#150).
+- Créatif : la touche Retour arrière ramène la vue où elle était avant la dernière balise
+  utilisée ; elle se change dans les contrôles (#147).
+- Créatif : N inverse la couleur des câbles de la sélection ; la touche est réglable (#148).
+- Option « Dézoom maximal » : un curseur choisit jusqu'où la caméra peut s'éloigner, de 1 %
+  (dix fois plus loin que le jeu d'origine) à 50 % (#165, #170).
+- Le seuil de la vue carte se règle avec un curseur, de 20 à 100 % (#170).
+- F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
+  des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
+  cache tout (#162).
+- La capture de toute la base (F3) est aussi copiée dans le presse-papiers, et demande
+  confirmation comme dans le jeu d'origine (#160).
+- Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
+  de 1 à 60. Moins de ticks rendent chaque retour plus rapide dans une grande usine (#164).
+- Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
+  et « -1 » disparaissent de la barre du temps (#175).
+
+### Corrections
+
+- Le passage important de la description d'un bâtiment ressort de nouveau en blanc (#153).
+- Prendre un bâtiment en main lâche le plan en cours de pose (#153).
+- Les grandes usines ne s'arrêtent plus un instant à chaque sauvegarde, préparée en
+  arrière-plan, ni en mode créatif pour garder les derniers ticks (#168).
+- Créatif : garder les derniers ticks pour revenir en arrière ne ralentit plus la partie, sauf
+  dans la version web (#180).
+- La vue carte reste fluide au grand dézoom et ne fige plus le jeu quand on y passe : la
+  carte se remplit du centre vers les bords (#171).
+- La capture de la base est plus nette, garde sa pleine taille pour les grandes bases, et ne
+  montre plus ni les items des convoyeurs, ni les câbles, ni le bâtiment en main (#160).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- “OLED (pure black)” theme, available in the settings: black backgrounds, so switched off on
+  an OLED screen, and dimmed static text to spare the panel (#140).
+- “Trash always upright” option: trash is shown upright, whichever way it was turned when
+  placed. Taken from the “Trash Fixer” mod (#143).
+- The seed of each savegame is shown in the main menu, and the seed of the current game in the
+  pause menu; click it to copy it (#142).
+- The variants of the building in hand are shown below its info panel; click one or press T to
+  choose it, and the last choice is remembered for each building (#153).
+- Creative: with a blueprint in hand, T mirrors it left to right and Shift+T top to bottom.
+  Taken from the “Reflection” mod (#149).
+- Alt + click selects a whole belt, or a whole wire on the wires layer, including tunnels; with
+  Shift, it is added to the selection. The key can be changed in the keybindings (#146).
+- Import and export of the configuration as a file: general settings from the settings screen,
+  keybindings from the keybindings screen, each with its own file (#150).
+- Creative: Backspace brings the view back to where it was before the last marker used; the
+  key can be changed in the controls (#147).
+- Creative: N inverts the color of the selected wires; the key can be changed (#148).
+- “Maximum zoom out” option: a slider sets how far out the camera can go, from 1% (ten times
+  as far as the original game) to 50% (#165, #170).
+- The map view threshold is set with a slider, from 20 to 100% (#170).
+- F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
+  one the tick computation time graph, and a fourth one hides everything (#162).
+- The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
+  confirmation like the original game (#160).
+- Creative: a slider in the performance settings sets how many ticks you can step back, from
+  1 to 60. Fewer ticks make each step back faster in a large factory (#164).
+- Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
+  disappear from the time bar (#175).
+
+### Fixed
+
+- The important part of a building's description stands out in white again (#153).
+- Taking a building in hand drops the blueprint being placed (#153).
+- Large factories no longer freeze for a moment at each save, now prepared in the
+  background, nor in creative mode to keep the last ticks (#168).
+- Creative: keeping the last ticks to step back no longer slows the game down, except in the
+  web version (#180).
+- The map overview stays smooth when zoomed far out, and no longer freezes the game when
+  opening it: the map fills in from the centre (#171).
+- The base screenshot is sharper, keeps its full size for large bases, and no longer shows
+  items on belts, wires or the building in hand (#160).
+
+</details>
+
+## 0.7.0 – 2026-12-27
+
+### Ajouts
+
+- Modes de jeu « Survie » et « Créatif », choisis à la création d'une partie et gardés dans
+  sa sauvegarde (#125).
+- Création d'une partie : seed au choix et carte avec ou sans gisements (#125).
+- Créatif : tous les bâtiments, la couche des câbles et le copier-coller disponibles dès le
+  début ; les plans sont gratuits (#125).
+- Créatif : boutons - et + pour le niveau du hub (#125).
+- Créatif : boutons --, -, + et ++ pour les paliers d'amélioration, de 1 ou de 10, par
+  catégorie ou toutes à la fois ; passage au maximum et remise à zéro (#125).
+- Créatif : Ctrl+Z et Ctrl+Y annulent et rétablissent aussi le niveau, les paliers
+  d'amélioration et le contenu des stockages remplis ou vidés à la main (#132).
+- Créatif : pas de tutoriel ni d'astuces de début de partie (#125).
+- Créatif : producteur de formes, et boutons pour remplir ou vider un stockage (#125).
+- Créatif : vitesses x0,1 et x0,5 en plus, avance tick par tick et retour jusqu'à 60 ticks
+  en arrière, désactivable dans les paramètres ; chaque action a sa touche, réglable (#125).
+- Informations de débogage (F4) : nombre de ticks écoulés (#125).
+- Option « Chiffres du niveau des améliorations » : romains (I, II, III) ou arabes (1, 2, 3)
+  (#129).
+- La page « Formes » du menu principal devient un visualiseur, comme viewer.shapez.io : code
+  court à saisir, aperçu, export en PNG, lien à partager, exemples et forme au hasard (#136).
+- Page « Formes » : l'onglet « Formes découvertes » montre, à la demande, les formes de toutes
+  vos parties ; un clic en affiche une dans le visualiseur (#136).
+
+### Modifications
+
+- Le contrôle de la vitesse (H) est réservé au mode créatif ; les parties existantes sont en
+  survie (#125).
+
+### Corrections
+
+- Menu des améliorations : les cartes gardent leurs marges après un achat (#125).
+- Le premier clic sur un bouton après la fermeture de la fenêtre qu'il avait ouverte n'est
+  plus perdu (#133).
+- Stockages : les couleurs s'affichent comme dans le jeu d'origine, et le gris n'est plus
+  invisible (#134).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- "Survival" and "Creative" game modes, chosen when creating a game and kept in its save
+  (#125).
+- Game creation: pick the seed, and a map with or without resource patches (#125).
+- Creative: every building, the wires layer and copy-paste are available from the start;
+  blueprints are free (#125).
+- Creative: - and + buttons for the hub level (#125).
+- Creative: --, -, + and ++ buttons for the upgrade tiers, by 1 or by 10, for one category or
+  all at once; max out and reset buttons (#125).
+- Creative: Ctrl+Z and Ctrl+Y also undo and redo the level, the upgrade tiers and the content
+  of storages filled or emptied by hand (#132).
+- Creative: no tutorial and no early game hints (#125).
+- Creative: item producer, and buttons to fill or empty a storage (#125).
+- Creative: extra x0.1 and x0.5 speeds, tick by tick stepping and rewind of up to 60 ticks,
+  which can be turned off in the settings; each action has its own rebindable key (#125).
+- Debug information (F4): number of elapsed ticks (#125).
+- "Upgrade tier numerals" option: Roman (I, II, III) or Arabic (1, 2, 3) (#129).
+- The "Shapes" page of the main menu is now a viewer, like viewer.shapez.io: type a short key,
+  preview it, export it as a PNG, share a link, try examples or a random shape (#136).
+- "Shapes" page: the "Discovered shapes" tab shows, on demand, the shapes of all your games;
+  click one to open it in the viewer (#136).
+
+### Changed
+
+- Speed control (H) is now creative only; existing games are survival games (#125).
+
+### Fixed
+
+- Upgrades menu: cards keep their padding after a purchase (#125).
+- The first click on a button after closing the window it had opened is no longer lost
+  (#133).
+- Storages: colors look like in the original game, and gray is no longer invisible (#134).
+
+</details>
+
+## 0.6.0 – 2026-12-26
 
 ### Ajouts
 

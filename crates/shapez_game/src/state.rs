@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-/// `Boot → Loading → MainMenu → InGame` (et la galerie des formes depuis le menu).
+/// `Boot → Loading → MainMenu → InGame` (et le visualiseur de formes depuis le menu).
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, States)]
 pub enum AppState {
     #[default]
@@ -10,7 +10,7 @@ pub enum AppState {
     Loading,
     MainMenu,
     InGame,
-    /// Galerie des formes rastérisées (jalon M1).
+    /// Page « Formes » : visualiseur de codes courts et formes découvertes.
     ShapeGallery,
     /// Écran des paramètres, ouvert depuis le menu principal.
     Settings,

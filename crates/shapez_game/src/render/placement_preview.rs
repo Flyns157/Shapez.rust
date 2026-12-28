@@ -147,7 +147,10 @@ pub fn slot_arrows(buildings: &Buildings, ghost: &Building) -> Vec<SlotArrow> {
 fn shows_wires_preview(kind: BuildingKind) -> bool {
     matches!(
         kind,
-        BuildingKind::Reader | BuildingKind::Filter | BuildingKind::Display
+        BuildingKind::Reader
+            | BuildingKind::Filter
+            | BuildingKind::Display
+            | BuildingKind::ItemProducer
     )
 }
 
@@ -485,7 +488,7 @@ fn peek_cells(
                 continue;
             };
             let [r, g, b] = silhouettes::color(building, theme);
-            let matrix = silhouettes::matrix(building);
+            let matrix = silhouettes::matrix(building, building.rotation);
             for k in 0..OVERLAY_RES * OVERLAY_RES {
                 if matrix.is_some_and(|m| m[k] == 0) {
                     continue;

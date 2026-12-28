@@ -16,13 +16,14 @@
 //! Le CRC détecte les fichiers tronqués ou corrompus : le chargeur renvoie alors une
 //! erreur au lieu de paniquer.
 
+pub mod discovered;
 pub mod disk;
 pub mod legacy;
 pub mod migrations;
 pub mod storage;
 
-use serde::{Deserialize, Serialize};
-use shapez_sim::SimWorld;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use shapez_sim::{SimWorld, mode::GameMode};
 
 /// Signature des fichiers de sauvegarde.
 pub const MAGIC: &[u8; 8] = b"SHAPEZRS";
@@ -41,6 +42,9 @@ pub struct SaveMeta {
     pub game_version: String,
     pub seed: u32,
     pub level: u32,
+    /// Mode de jeu ; survie pour les sauvegardes d'avant les modes.
+    #[serde(default)]
+    pub mode: GameMode,
     /// Durée de jeu, en ticks.
     pub ticks: u64,
     /// Date d'écriture, en secondes Unix.
@@ -54,6 +58,7 @@ impl SaveMeta {
             game_version: env!("CARGO_PKG_VERSION").to_owned(),
             seed: world.map.seed(),
             level: world.hub.level,
+            mode: world.mode(),
             ticks: world.tick_count(),
             saved_at: web_time::SystemTime::now()
                 .duration_since(web_time::UNIX_EPOCH)
@@ -163,23 +168,35 @@ pub fn read_meta(bytes: &[u8]) -> Result<SaveMeta, SaveError> {
 /// Décode un fichier, en migrant l'état si besoin.
 pub fn decode(bytes: &[u8]) -> Result<(SaveMeta, SimWorld), SaveError> {
     let parts = split(bytes)?;
+    let meta = serde_json::from_slice(parts.meta)?;
+    let mut world: SimWorld = read_state(&parts)?;
+    world.announce_buildings();
+    Ok((meta, world))
+}
+
+/// Lit l'état, ou seulement les champs que `T` déclare.
+fn read_state<T: DeserializeOwned>(parts: &Parts<'_>) -> Result<T, SaveError> {
     if parts.version > FORMAT_VERSION {
         return Err(SaveError::TooNew {
             version: parts.version,
         });
     }
-    let meta = serde_json::from_slice(parts.meta)?;
     let json =
         zstd::bulk::decompress(parts.state, MAX_STATE_BYTES).map_err(|_| SaveError::Corrupted)?;
+    // Au format courant, pas besoin de l'arbre des migrations, lourd pour une grande usine.
+    if parts.version == FORMAT_VERSION {
+        return Ok(serde_json::from_slice(&json)?);
+    }
     let mut state: serde_json::Value = serde_json::from_slice(&json)?;
     migrations::migrate(parts.version, &mut state)?;
-    let mut world: SimWorld = serde_json::from_value(state)?;
-    world.announce_buildings();
-    Ok((meta, world))
+    Ok(serde_json::from_value(state)?)
 }
 
 #[cfg(test)]
 mod tests {
+    use shapez_core::TilePos;
+    use shapez_sim::mode::GameOptions;
+
     use super::*;
 
     #[test]
@@ -210,5 +227,37 @@ mod tests {
         let crc = crc32fast::hash(&bytes[..len - 4]);
         bytes[len - 4..].copy_from_slice(&crc.to_le_bytes());
         assert!(matches!(decode(&bytes), Err(SaveError::TooNew { .. })));
+    }
+
+    #[test]
+    fn mode_and_map_options_are_saved() {
+        let options = GameOptions {
+            seed: 1234,
+            mode: GameMode::Creative,
+            resources: false,
+        };
+        let world = SimWorld::new_game_with(options);
+        let bytes = encode(&world, &SaveMeta::of(&world)).unwrap();
+        let (meta, mut read) = decode(&bytes).unwrap();
+        assert_eq!((meta.seed, meta.mode), (1234, GameMode::Creative));
+        assert_eq!(read.mode(), GameMode::Creative);
+        assert!(!read.map.has_resources());
+        assert_eq!(read.map.resource_at(TilePos::new(7, 7)), None);
+    }
+
+    /// Une sauvegarde d'avant les modes s'ouvre en survie, avec ses gisements.
+    #[test]
+    fn older_states_are_survival_games() {
+        let mut state = serde_json::to_value(SimWorld::new_game(1)).unwrap();
+        state.as_object_mut().unwrap().remove("mode");
+        state["map"].as_object_mut().unwrap().remove("resources");
+        let world: SimWorld = serde_json::from_value(state).unwrap();
+        assert_eq!(world.mode(), GameMode::Survival);
+        assert!(world.map.has_resources());
+
+        let mut meta = serde_json::to_value(SaveMeta::of(&world)).unwrap();
+        meta.as_object_mut().unwrap().remove("mode");
+        let meta: SaveMeta = serde_json::from_value(meta).unwrap();
+        assert_eq!(meta.mode, GameMode::Survival);
     }
 }

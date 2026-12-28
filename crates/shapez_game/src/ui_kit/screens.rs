@@ -4,7 +4,7 @@
 use bevy::{
     picking::hover::Hovered,
     prelude::*,
-    ui_widgets::{ActivateOnPress, Button},
+    ui_widgets::{ActivateOnPress, Button, ControlOrientation, Scrollbar, ScrollbarThumb},
 };
 
 use crate::hud::hud_scale::ScaledNode;
@@ -66,7 +66,7 @@ fn back_arrow_on_add(
     world
         .commands()
         .entity(ctx.entity)
-        .insert(ImageNode::new(image));
+        .insert((ImageNode::new(image), super::OledLighten));
 }
 
 /// Titre d'écran en capitales (« OPTIONS », « CONTRÔLES »), à côté du [`back_button`].
@@ -99,6 +99,7 @@ pub fn screen_panel(palette: &Palette) -> impl Bundle {
             n.border_radius = BorderRadius::all(s.px(RADIUS));
         }),
         BackgroundColor(palette.panel_bg),
+        Outline::new(px(1), px(0), palette.outline),
     )
 }
 
@@ -234,5 +235,33 @@ fn enum_chevron_on_add(
     world
         .commands()
         .entity(ctx.entity)
-        .insert(ImageNode::new(image));
+        .insert((ImageNode::new(image), super::OledLighten));
+}
+
+/// Barre de défilement fine à droite de la liste `target` (celle du navigateur dans
+/// l'original), à placer à côté d'elle dans le même parent.
+pub fn list_scrollbar(target: Entity, palette: &Palette) -> impl Bundle {
+    (
+        Scrollbar {
+            target,
+            orientation: ControlOrientation::Vertical,
+            min_thumb_length: 20.0,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            top: px(0),
+            bottom: px(0),
+            ..default()
+        },
+        ScaledNode::new(|n, s| n.width = s.px(4.0)),
+        BackgroundColor(palette.row_bg),
+        children![(
+            ScrollbarThumb {
+                border_radius: BorderRadius::all(px(2)),
+                ..default()
+            },
+            BackgroundColor(palette.toggle_off),
+        )],
+    )
 }

@@ -23,9 +23,10 @@ use crate::{
     AppState,
     hud::wires_ui::{WiresLayer, WiresShown},
     input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world},
+    persistence::settings::Settings,
     render::belt_animation::AnimatedBelt,
     render::map_render::visible_range,
-    render::screenshot::Exporting,
+    render::screenshot::{Exporting, map_layers},
     sim::{Sim, SimEventMsg, SimEventsSet},
 };
 
@@ -108,7 +109,7 @@ impl Plugin for BuildingsViewPlugin {
             .add_systems(OnExit(AppState::InGame), despawn_all)
             .add_systems(
                 Update,
-                (sync_buildings, stream_chunks)
+                (sync_buildings, stream_chunks, turn_trash)
                     .chain()
                     .after(SimEventsSet)
                     .after(crate::input::camera::CameraSet)
@@ -228,16 +229,36 @@ fn variant_suffix(variant: Variant) -> Option<&'static str> {
     })
 }
 
+/// Orientation affichée d'un bâtiment : la sienne, sauf pour une poubelle quand le
+/// réglage `uprightTrash` la garde à l'endroit. Elle accepte les items de ses quatre
+/// côtés : son orientation ne se voit que dans son sprite.
+pub fn shown_rotation(building: &Building, upright_trash: bool) -> Rotation {
+    if upright_trash && building.kind == BuildingKind::Trash {
+        Rotation::R0
+    } else {
+        building.rotation
+    }
+}
+
+/// Rotation d'un sprite pour une orientation (sens horaire depuis le haut).
+fn sprite_rotation(rotation: Rotation) -> Quat {
+    Quat::from_rotation_z(-(f32::from(rotation.degrees())).to_radians())
+}
+
 /// Sprite, taille et transformation d'un bâtiment, à la profondeur `z` plus son
-/// [`depth_bias`].
-pub fn building_sprite(building: &Building, assets: &AssetServer, z: f32) -> (Sprite, Transform) {
+/// [`depth_bias`] ; `upright_trash` est le réglage du même nom ([`shown_rotation`]).
+pub fn building_sprite(
+    building: &Building,
+    assets: &AssetServer,
+    z: f32,
+    upright_trash: bool,
+) -> (Sprite, Transform) {
     let (w, h) = dimensions(building.kind, building.variant);
     let (min, (bw, bh)) = building.bounds();
     let center = tile_to_world(
         min.x as f32 + bw as f32 / 2.0,
         min.y as f32 + bh as f32 / 2.0,
     );
-    let angle = -(f32::from(building.rotation.degrees())).to_radians();
     let path = if building.kind == BuildingKind::Lever && building.config == Some(Item::Bool(true))
     {
         "sprites/wires/lever_on.png".to_string()
@@ -251,7 +272,7 @@ pub fn building_sprite(building: &Building, assets: &AssetServer, z: f32) -> (Sp
             ..default()
         },
         Transform::from_translation(center.extend(z + depth_bias(building)))
-            .with_rotation(Quat::from_rotation_z(angle)),
+            .with_rotation(sprite_rotation(shown_rotation(building, upright_trash))),
     )
 }
 
@@ -283,10 +304,11 @@ fn spawn_building(
     commands: &mut Commands,
     assets: &AssetServer,
     wires: &WiresShown,
+    upright_trash: bool,
     id: BuildingId,
     building: &Building,
 ) -> Entity {
-    let (mut sprite, transform) = building_sprite(building, assets, z_of(building));
+    let (mut sprite, transform) = building_sprite(building, assets, z_of(building), upright_trash);
     let (w, h) = dimensions(building.kind, building.variant);
     let extrude = sprite_extrude(building.kind);
     sprite.custom_size = Some(Vec2::new(
@@ -302,6 +324,8 @@ fn spawn_building(
     }
     if building.kind.layer() == Layer::Wires {
         entity.insert((WiresLayer, wires.visibility()));
+    } else {
+        entity.insert(map_layers());
     }
     if renders_pins(building.kind) {
         let (w, h) = dimensions(building.kind, building.variant);
@@ -340,6 +364,7 @@ fn sync_buildings(
     mut entities: ResMut<BuildingEntities>,
     loaded: Res<LoadedChunks>,
     wires: Res<WiresShown>,
+    settings: Res<Settings>,
     assets: Res<AssetServer>,
 ) {
     for SimEventMsg(event) in events.read() {
@@ -350,7 +375,14 @@ fn sync_buildings(
                     commands.entity(old).despawn();
                 }
                 if loaded.0.contains(&chunk_of(building)) {
-                    let entity = spawn_building(&mut commands, &assets, &wires, *id, building);
+                    let entity = spawn_building(
+                        &mut commands,
+                        &assets,
+                        &wires,
+                        settings.upright_trash,
+                        *id,
+                        building,
+                    );
                     entities.0.insert(*id, entity);
                 }
             }
@@ -359,7 +391,11 @@ fn sync_buildings(
                     commands.entity(entity).despawn();
                 }
             }
-            SimEvent::LevelCompleted(_) | SimEvent::UpgradePurchased { .. } => {}
+            SimEvent::LevelCompleted(_)
+            | SimEvent::UpgradePurchased { .. }
+            | SimEvent::LevelSet { .. }
+            | SimEvent::UpgradeSet { .. }
+            | SimEvent::StorageSet { .. } => {}
         }
     }
 }
@@ -371,6 +407,7 @@ fn stream_chunks(
     mut loaded: ResMut<LoadedChunks>,
     sim: Res<Sim>,
     wires: Res<WiresShown>,
+    settings: Res<Settings>,
     assets: Res<AssetServer>,
     zoom: Res<Zoom>,
     window: Single<&Window>,
@@ -424,13 +461,40 @@ fn stream_chunks(
                     if building.bounds().0 != tile || entities.0.contains_key(&id) {
                         continue;
                     }
-                    let entity = spawn_building(&mut commands, &assets, &wires, id, building);
+                    let entity = spawn_building(
+                        &mut commands,
+                        &assets,
+                        &wires,
+                        settings.upright_trash,
+                        id,
+                        building,
+                    );
                     entities.0.insert(id, entity);
                 }
             }
         }
     }
     loaded.0 = wanted;
+}
+
+/// Tourne les poubelles déjà affichées quand le réglage `uprightTrash` change.
+fn turn_trash(
+    settings: Res<Settings>,
+    sim: Res<Sim>,
+    mut shown: Local<bool>,
+    mut views: Query<(&BuildingView, &mut Transform)>,
+) {
+    if *shown == settings.upright_trash {
+        return;
+    }
+    *shown = settings.upright_trash;
+    for (view, mut transform) in &mut views {
+        if let Some(building) = sim.buildings.get(view.0)
+            && building.kind == BuildingKind::Trash
+        {
+            transform.rotation = sprite_rotation(shown_rotation(building, *shown));
+        }
+    }
 }
 
 fn despawn_all(
@@ -505,6 +569,40 @@ mod tests {
             original_rotation: rotation,
             config: None,
         }
+    }
+
+    /// Le réglage redresse les poubelles déjà posées, elles seules, et rend leur
+    /// orientation quand on le coupe.
+    #[test]
+    fn upright_trash_turns_only_the_trash_and_back() {
+        use shapez_sim::placement::{Placement, SimCommand};
+
+        let mut app = App::new();
+        app.init_resource::<Settings>()
+            .insert_resource(Sim(shapez_sim::SimWorld::new_game(1)))
+            .add_systems(Update, turn_trash);
+        let mut views = Vec::new();
+        for (x, kind) in [(10, BuildingKind::Trash), (12, BuildingKind::Rotater)] {
+            let tile = TilePos::new(x, 10);
+            let mut sim = app.world_mut().resource_mut::<Sim>();
+            sim.apply(SimCommand::Place(Placement::new(kind, tile, Rotation::R90)))
+                .unwrap();
+            let id = sim.buildings.contents_at(tile).next().unwrap();
+            let turned = Transform::from_rotation(sprite_rotation(Rotation::R90));
+            views.push(app.world_mut().spawn((BuildingView(id), turned)).id());
+        }
+        let mut shown = |upright: bool| {
+            app.world_mut().resource_mut::<Settings>().upright_trash = upright;
+            app.update();
+            [0, 1].map(|i| app.world().get::<Transform>(views[i]).unwrap().rotation)
+        };
+        let (upright, turned) = (
+            sprite_rotation(Rotation::R0),
+            sprite_rotation(Rotation::R90),
+        );
+        assert_eq!(shown(false), [turned, turned]);
+        assert_eq!(shown(true), [upright, turned]);
+        assert_eq!(shown(false), [turned, turned]);
     }
 
     #[test]

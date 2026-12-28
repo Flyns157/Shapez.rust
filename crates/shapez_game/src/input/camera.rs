@@ -1,6 +1,6 @@
 //! Caméra de jeu : déplacement (clavier, glisser, bord de l'écran), zoom vers le
 //! curseur (port simplifié de `src/js/game/camera.js`). Réglages appliqués :
-//! `scrollWheelSensitivity`, `zoomToCursor`, `movementSpeed`, `enableMousePan`.
+//! `scrollWheelSensitivity`, `zoomToCursor`, `movementSpeed`, `enableMousePan`, `minZoom`.
 //!
 //! Touches de navigation : déplacement (plus rapide avec `mapMoveFaster`), zoom au
 //! clavier (`mapZoomIn`, `mapZoomOut`) et retour au hub (`centerMap`), ces deux derniers
@@ -33,12 +33,18 @@ use crate::{
 
 /// Taille d'une tuile en unités monde (`globalConfig.tileSize`).
 pub const TILE_SIZE: f32 = 32.0;
-/// Bornes du zoom (`minZoomLevel`, `maxZoomLevel`).
+/// Bornes du zoom (`minZoomLevel`, `maxZoomLevel`). La borne basse est la valeur par
+/// défaut du réglage `minZoom`.
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 3.0;
+/// Bornes du réglage `minZoom`, en pourcentage. À 1 %, des dizaines de milliers de chunks
+/// sont à l'écran : `render/overview.rs` les regroupe en régions.
+pub const MIN_ZOOM_PERCENT: (u32, u32) = (1, 50);
 /// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`) : valeur par
 /// défaut du réglage `mapViewZoom`.
 pub const OVERVIEW_ZOOM: f32 = 0.9;
+/// Bornes du réglage `mapViewZoom`, en pourcentage.
+pub const OVERVIEW_ZOOM_PERCENT: (u32, u32) = (20, 100);
 /// Vitesse du déplacement au clavier, en pixels d'écran par seconde.
 const KEYBOARD_SPEED: f32 = 800.0;
 /// Bande du bord de l'écran qui déplace la carte (`panAreaPixels`).
@@ -249,6 +255,7 @@ impl Plugin for CameraPlugin {
                     drag_pan,
                     wheel_zoom,
                     follow_target,
+                    limit_zoom,
                     apply_zoom,
                 )
                     .chain()
@@ -278,6 +285,7 @@ fn navigation_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut typed: MessageReader<KeyboardInput>,
     zoom: Res<Zoom>,
+    settings: Res<Settings>,
     mut target: ResMut<CameraTarget>,
     modals: Query<(), With<Modal>>,
     overlay: Option<Res<crate::state::MenuOverlay>>,
@@ -297,7 +305,7 @@ fn navigation_keys(
         } else {
             continue;
         };
-        target.zoom = Some((zoom.0 * factor).clamp(MIN_ZOOM, MAX_ZOOM));
+        target.zoom = Some(settings.clamp_zoom(zoom.0 * factor));
     }
     if just_pressed(&keys, Action::CenterMap) {
         // Le hub est centré sur l'origine du monde (`centerOnMap`).
@@ -318,7 +326,7 @@ fn follow_target(
     let dt_ms = time.delta_secs() * 1000.0;
     if let Some(wanted) = target.zoom {
         let (new, rest) = approach_zoom(zoom.0, wanted, dt_ms);
-        zoom.0 = new.clamp(MIN_ZOOM, MAX_ZOOM);
+        zoom.0 = new;
         target.zoom = rest;
     }
     if let Some(wanted) = target.center {
@@ -513,7 +521,7 @@ fn wheel_zoom(
     target.zoom = None;
     let old = zoom.0;
     let sensitivity = settings.scroll_wheel_sensitivity.value();
-    let new = (old * wheel_factor(sensitivity, steps)).clamp(MIN_ZOOM, MAX_ZOOM);
+    let new = settings.clamp_zoom(old * wheel_factor(sensitivity, steps));
     if new == old {
         return;
     }
@@ -534,6 +542,15 @@ fn wheel_zoom(
     }
 }
 
+/// Ramène le zoom dans ses bornes (`clampZoomLevel`), d'où qu'il vienne : saut vers une
+/// balise, retour à la vue précédente, ou réglage `minZoom` changé en cours de partie.
+fn limit_zoom(settings: Res<Settings>, mut zoom: ResMut<Zoom>) {
+    let limited = settings.clamp_zoom(zoom.0);
+    if zoom.0 != limited {
+        zoom.0 = limited;
+    }
+}
+
 fn apply_zoom(zoom: Res<Zoom>, mut projection: Single<&mut Projection, With<MainCamera>>) {
     if let Projection::Orthographic(ortho) = projection.as_mut()
         && ortho.scale != 1.0 / zoom.0
@@ -545,6 +562,7 @@ fn apply_zoom(zoom: Res<Zoom>, mut projection: Single<&mut Projection, With<Main
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::input::keyboard::Key;
 
     #[test]
     fn left_click_pans_only_when_nothing_else_takes_it() {
@@ -632,6 +650,81 @@ mod tests {
         let corner = Vec2::new(100.0 - 1280.0, 50.0 + 720.0);
         assert_eq!(view.world_to_screen(corner), Vec2::ZERO);
         assert_eq!(view.screen_to_world(Vec2::ZERO), corner);
+    }
+
+    /// Partie avec la caméra seule, sans interface, au réglage `min_zoom`.
+    fn camera_app(min_zoom: f32) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            .insert_state(AppState::InGame)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<Key>>()
+            .add_message::<KeyboardInput>()
+            .add_message::<MouseWheel>()
+            .insert_resource(Settings {
+                min_zoom,
+                ..default()
+            })
+            .add_plugins(CameraPlugin);
+        app.world_mut().spawn(Window::default());
+        app.world_mut().spawn((
+            MainCamera,
+            Transform::default(),
+            Projection::Orthographic(OrthographicProjection::default_2d()),
+        ));
+        app.update();
+        app
+    }
+
+    fn scroll(app: &mut App, steps: f32) {
+        app.world_mut().write_message(MouseWheel {
+            unit: MouseScrollUnit::Line,
+            x: 0.0,
+            y: steps,
+            window: Entity::PLACEHOLDER,
+            phase: bevy::input::touch::TouchPhase::Moved,
+        });
+        app.update();
+    }
+
+    #[test]
+    fn wheel_stops_at_the_min_zoom_setting() {
+        for min_zoom in [0.01, MIN_ZOOM, 0.3] {
+            let mut app = camera_app(min_zoom);
+            scroll(&mut app, -100.0);
+            assert_eq!(app.world().resource::<Zoom>().0, min_zoom);
+            scroll(&mut app, 100.0);
+            assert_eq!(app.world().resource::<Zoom>().0, MAX_ZOOM);
+        }
+    }
+
+    #[test]
+    fn zoom_out_key_stops_at_the_min_zoom_setting() {
+        let mut app = camera_app(0.3);
+        app.world_mut().resource_mut::<Zoom>().0 = 0.31;
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::Minus,
+            logical_key: Key::Character("-".into()),
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<CameraTarget>().zoom, Some(0.3));
+    }
+
+    /// Une balise posée plus loin, ou un réglage relevé en cours de partie.
+    #[test]
+    fn a_zoom_beyond_the_limit_is_brought_back() {
+        let mut app = camera_app(0.05);
+        app.world_mut().resource_mut::<Zoom>().0 = 0.05;
+        app.update();
+        assert_eq!(app.world().resource::<Zoom>().0, 0.05);
+        app.world_mut().resource_mut::<Settings>().min_zoom = 0.2;
+        app.update();
+        assert_eq!(app.world().resource::<Zoom>().0, 0.2);
     }
 
     #[test]

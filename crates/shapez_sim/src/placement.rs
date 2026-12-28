@@ -44,6 +44,11 @@ impl OccupancyGrid {
         self.chunks.get(&chunk).and_then(|g| g[x][y])
     }
 
+    /// Cases occupées d'un chunk (indexées `[x][y]`), ou `None` si rien n'y a été posé.
+    fn chunk(&self, pos: ChunkPos) -> Option<&ChunkGrid> {
+        self.chunks.get(&pos).map(Box::as_ref)
+    }
+
     fn set(&mut self, tile: TilePos, value: Option<BuildingId>) {
         let (chunk, x, y) = Self::split(tile);
         if value.is_none() && !self.chunks.contains_key(&chunk) {
@@ -137,6 +142,36 @@ pub enum SimCommand {
     },
     /// Achète le prochain palier d'une famille d'améliorations.
     UnlockUpgrade(crate::upgrades::UpgradeKind),
+    /// Place la partie à ce niveau (créatif).
+    SetLevel(u32),
+    /// Fixe le palier d'une famille d'améliorations, sans la payer (créatif).
+    SetUpgradeLevel {
+        kind: crate::upgrades::UpgradeKind,
+        level: usize,
+    },
+    /// Remplit un stockage de l'item qu'il contient, ou de `item` s'il est vide (créatif).
+    FillStorage {
+        tile: TilePos,
+        item: Option<Item>,
+    },
+    /// Vide un stockage (créatif).
+    ClearStorage {
+        tile: TilePos,
+    },
+}
+
+impl SimCommand {
+    /// Commande refusée hors du mode créatif.
+    pub fn is_creative_only(&self) -> bool {
+        match self {
+            Self::Place(placement) => placement.kind.is_creative_only(),
+            Self::SetLevel(_)
+            | Self::SetUpgradeLevel { .. }
+            | Self::FillStorage { .. }
+            | Self::ClearStorage { .. } => true,
+            Self::Remove { .. } | Self::Configure { .. } | Self::UnlockUpgrade(_) => false,
+        }
+    }
 }
 
 /// Événement produit par la simulation, consommé par le rendu, l'audio…
@@ -165,6 +200,20 @@ pub enum SimEvent {
         kind: crate::upgrades::UpgradeKind,
         level: usize,
     },
+    /// Niveau choisi à la main en mode créatif.
+    LevelSet {
+        previous: u32,
+    },
+    /// Palier d'une famille choisi à la main en mode créatif.
+    UpgradeSet {
+        kind: crate::upgrades::UpgradeKind,
+        previous: usize,
+    },
+    /// Stockage rempli ou vidé à la main en mode créatif ; `tile` est sa tuile d'origine.
+    StorageSet {
+        tile: TilePos,
+        previous: crate::factory::Storage,
+    },
 }
 
 /// Raison d'un refus de commande.
@@ -182,6 +231,12 @@ pub enum CommandError {
     CannotAfford,
     /// Ce bâtiment n'a pas de réglage.
     NotConfigurable,
+    /// Réservé au mode créatif.
+    CreativeOnly,
+    /// Pas de stockage sur cette tuile.
+    NotAStorage,
+    /// Stockage vide, et aucun item choisi pour le remplir.
+    NothingToStore,
 }
 
 /// Bâtiments du monde et leur occupation des grilles.
@@ -260,6 +315,20 @@ impl Buildings {
     ) -> Option<(BuildingId, &Building)> {
         let id = self.grid(layer).get(tile)?;
         Some((id, &self.arena[id]))
+    }
+
+    /// Bâtiments d'une couche sur les tuiles d'un chunk : position locale (0..16) et
+    /// bâtiment de chaque tuile occupée. Une seule recherche pour tout le chunk.
+    pub fn in_chunk(
+        &self,
+        pos: ChunkPos,
+        layer: Layer,
+    ) -> impl Iterator<Item = ((usize, usize), &Building)> + '_ {
+        let columns = self.grid(layer).chunk(pos).into_iter().flatten();
+        columns.enumerate().flat_map(move |(x, column)| {
+            let tiles = column.iter().enumerate();
+            tiles.filter_map(move |(y, id)| Some(((x, y), &self.arena[(*id)?])))
+        })
     }
 
     /// Bâtiments des deux couches sur cette tuile, couche normale d'abord

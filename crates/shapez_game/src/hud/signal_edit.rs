@@ -3,7 +3,8 @@
 //!
 //! Il s'ouvre dès qu'on pose un émetteur (`entityManuallyPlaced`) : ANNULER (Échap)
 //! retire alors l'émetteur, qu'on ne peut pas laisser sans valeur. Il s'ouvre aussi
-//! quand on clique sur un émetteur de la couche câbles ; ANNULER n'y change rien.
+//! quand on clique sur un émetteur de la couche câbles ; ANNULER n'y change rien. Le mode
+//! créatif s'en sert aussi pour choisir de quoi remplir un stockage vide.
 //!
 //! Contenu, dans l'ordre du JS : « Choisissez un objet prédéfini : », la grille des
 //! objets (0, 1, les huit couleurs, la forme des plans, la forme du niveau et les formes
@@ -43,10 +44,12 @@ use crate::{
 /// Fond du champ quand le code est invalide (`input.errored`).
 const ERRORED_BG: Color = Color::srgb_u8(250, 206, 206);
 
-/// Émetteur à éditer.
+/// Bâtiment à régler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Target {
     tile: TilePos,
+    /// Stockage vide à remplir (mode créatif), au lieu d'un émetteur.
+    storage: bool,
     /// Émetteur tout juste posé : ANNULER le retire (`deleteOnCancel`).
     delete_on_cancel: bool,
 }
@@ -68,7 +71,17 @@ impl SignalEdit {
                 .is_some_and(|r| r.tile == tile && r.delete_on_cancel);
         self.request = Some(Target {
             tile,
+            storage: false,
             delete_on_cancel,
+        });
+    }
+
+    /// Ouvre le dialogue pour choisir de quoi remplir le stockage posé en `tile`.
+    pub fn open_storage(&mut self, tile: TilePos) {
+        self.request = Some(Target {
+            tile,
+            storage: true,
+            delete_on_cancel: false,
         });
     }
 }
@@ -136,6 +149,22 @@ fn emitter_config(sim: &Sim, tile: TilePos) -> Option<Option<Item>> {
         .map(|(_, b)| b.config)
 }
 
+/// Valeur actuelle du bâtiment à régler, s'il est toujours là.
+fn target_config(sim: &Sim, target: Target) -> Option<Option<Item>> {
+    if !target.storage {
+        return emitter_config(sim, target.tile);
+    }
+    sim.buildings
+        .building_at(target.tile)
+        .filter(|(_, b)| b.kind == BuildingKind::Storage)
+        .map(|_| None)
+}
+
+/// Un booléen n'est qu'un signal : il ne remplit pas un stockage.
+fn is_allowed(item: Item, target: Target) -> bool {
+    !target.storage || !matches!(item, Item::Bool(_))
+}
+
 /// Objets prédéfinis, dans l'ordre du JS : faux, vrai, les couleurs, la forme des plans,
 /// la forme du niveau et les formes épinglées.
 fn choices(sim: &mut Sim) -> Vec<Item> {
@@ -175,15 +204,16 @@ fn spawn_requested(
     let Some(target) = edit.request.take() else {
         return;
     };
-    // Un seul dialogue à la fois, et seulement pour un émetteur qui existe.
+    // Un seul dialogue à la fois, et seulement pour un bâtiment qui existe.
     if !open.is_empty() {
         return;
     }
-    let Some(current) = emitter_config(&sim, target.tile) else {
+    let Some(current) = target_config(&sim, target) else {
         return;
     };
     let palette = ui.get();
-    let items = choices(&mut sim);
+    let mut items = choices(&mut sim);
+    items.retain(|&item| is_allowed(item, target));
     let code = current.map_or_else(String::new, |v| signal_code(v, &sim.registry));
 
     let parts = ui_kit::spawn_dialog(
@@ -255,7 +285,7 @@ fn spawn_requested(
 /// ignore alors la réponse ; ici, le dialogue se ferme.
 fn close_if_gone(mut commands: Commands, sim: Res<Sim>, dialogs: Query<(Entity, &SignalDialog)>) {
     for (entity, dialog) in &dialogs {
-        if emitter_config(&sim, dialog.target.tile).is_none() {
+        if target_config(&sim, dialog.target).is_none() {
             commands.entity(entity).try_despawn();
         }
     }
@@ -282,9 +312,16 @@ fn show_validity(
     }
 }
 
-/// Règle l'émetteur. Le premier réglage fait partie de la pose : Ctrl+Z retire alors
+/// Règle l'émetteur, ou remplit le stockage. Le premier réglage fait partie de la pose : Ctrl+Z retire alors
 /// l'émetteur d'un coup.
 fn configure(sim: &mut Sim, editor: &mut Editor, target: Target, value: Item) {
+    if target.storage {
+        editor.record(sim.apply_all([SimCommand::FillStorage {
+            tile: target.tile,
+            item: Some(value),
+        }]));
+        return;
+    }
     let tx = sim.apply_all([SimCommand::Configure {
         tile: target.tile,
         layer: Layer::Wires,
@@ -330,10 +367,10 @@ fn on_activate(
     let Ok(state) = dialogs.get(dialog) else {
         return;
     };
-    let Some(item) = item else {
+    let Some(item) = item.filter(|&item| is_allowed(item, state.target)) else {
         return;
     };
-    if emitter_config(&sim, state.target.tile).is_some() {
+    if target_config(&sim, state.target).is_some() {
         configure(&mut sim, &mut editor, state.target, item);
     }
     commands.entity(dialog).try_despawn();

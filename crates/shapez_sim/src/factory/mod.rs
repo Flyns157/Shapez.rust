@@ -287,6 +287,11 @@ impl Reader {
     }
 }
 
+/// `ItemProducerComponent`, sans état. Les accolades comptent : une structure unité se
+/// sauvegarderait en `null`, que la table relirait comme une place vide.
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+struct Producer {}
+
 /// Bâtiments qui reçoivent des items depuis un convoyeur ou un éjecteur.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct Receivers {
@@ -431,6 +436,9 @@ pub struct Factory {
     miners: BuildingTable<Miner>,
     #[serde(default)]
     readers: BuildingTable<Reader>,
+    /// Producteurs de formes, dans l'ordre de l'arène.
+    #[serde(default)]
+    producers: BuildingTable<Producer>,
     /// Il y a des cibles à recalculer : lesquelles, voir `stale_ejectors`.
     ejectors_dirty: bool,
     #[serde(skip, default = "StaleEjectors::all")]
@@ -517,6 +525,9 @@ impl Factory {
                 BuildingKind::Reader => {
                     self.readers.insert(id, Reader::default());
                 }
+                BuildingKind::ItemProducer => {
+                    self.producers.insert(id, Producer {});
+                }
                 _ => {}
             }
         }
@@ -533,6 +544,7 @@ impl Factory {
         self.receivers.storages.remove(id);
         self.receivers.filters.remove(id);
         self.readers.remove(id);
+        self.producers.remove(id);
         if let Some(m) = self.miners.remove(id) {
             self.miners_dirty |= m.chainable;
         }
@@ -723,6 +735,7 @@ impl Factory {
         self.receivers.sort();
         self.miners.sort();
         self.readers.sort();
+        self.producers.sort();
         if std::mem::take(&mut self.ejectors_dirty) || self.no_target_cache {
             self.recompute_ejector_targets(ctx.buildings);
         }
@@ -732,6 +745,7 @@ impl Factory {
         self.update_storages(ctx);
         self.update_processors(ctx);
         self.update_filters(ctx);
+        self.update_producers(ctx);
         self.update_ejectors(ctx);
     }
 
@@ -781,6 +795,18 @@ impl Factory {
                     }
                     j += 1;
                 }
+            }
+        }
+    }
+
+    /// `ItemProducerSystem.update` : chaque producteur éjecte la valeur de son réseau dès
+    /// que sa sortie est libre.
+    fn update_producers(&mut self, ctx: &TickContext<'_>) {
+        for id in self.producers.keys() {
+            if let Some(item) = ctx.wiring.input_value(id, 0)
+                && let Some(ejector) = self.ejectors.get_mut(id)
+            {
+                ejector.try_eject(0, item);
             }
         }
     }
@@ -915,7 +941,7 @@ impl Factory {
         self.receivers.storages.get(id).map(|s| &s.storage)
     }
 
-    /// Remplace le contenu d'un stockage (import d'une sauvegarde) ; `false` si `id`
+    /// Remplace le contenu d'un stockage (import d'une sauvegarde, mode créatif) ; `false` si `id`
     /// n'est pas un stockage.
     pub fn set_storage(&mut self, id: BuildingId, storage: Storage) -> bool {
         match self.receivers.storages.get_mut(id) {

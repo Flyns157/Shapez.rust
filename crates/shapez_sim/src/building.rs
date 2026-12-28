@@ -69,6 +69,9 @@ pub enum BuildingKind {
     /// Processeurs virtuels : découpe (variante par défaut), rotation, empilage,
     /// peinture et désempilage, sur des signaux.
     VirtualProcessor,
+    /// Producteur de formes, réservé au mode créatif : éjecte sans fin l'item du signal
+    /// reçu (`MetaItemProducerBuilding`).
+    ItemProducer,
 }
 
 /// Variante d'un bâtiment (`enum*Variants` du JS). Chaque type n'accepte que les
@@ -122,7 +125,7 @@ pub enum Variant {
 }
 
 impl BuildingKind {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Belt,
         Self::Balancer,
         Self::UndergroundBelt,
@@ -147,6 +150,7 @@ impl BuildingKind {
         Self::Analyzer,
         Self::Comparator,
         Self::VirtualProcessor,
+        Self::ItemProducer,
     ];
 
     /// Identifiant du JS (`MetaBuilding.getId()`), utile pour les sauvegardes.
@@ -176,6 +180,7 @@ impl BuildingKind {
             Self::Analyzer => "analyzer",
             Self::Comparator => "comparator",
             Self::VirtualProcessor => "virtual_processor",
+            Self::ItemProducer => "item_producer",
         }
     }
 
@@ -226,6 +231,11 @@ impl BuildingKind {
     /// constant, état d'un levier.
     pub const fn is_configurable(self) -> bool {
         matches!(self, Self::ConstantSignal | Self::Lever)
+    }
+
+    /// Bâtiment réservé au mode créatif.
+    pub const fn is_creative_only(self) -> bool {
+        matches!(self, Self::ItemProducer)
     }
 
     /// `getIsRemovable` : le hub ne peut pas être supprimé.
@@ -327,7 +337,7 @@ pub fn pins(kind: BuildingKind, variant: Variant) -> Vec<PinSlot> {
             direction: Left,
             kind: Ejector,
         }],
-        BuildingKind::Display => vec![pin(Bottom, Acceptor)],
+        BuildingKind::Display | BuildingKind::ItemProducer => vec![pin(Bottom, Acceptor)],
         BuildingKind::Filter => vec![pin(Left, Acceptor)],
         // Sortie 0 : un item est passé dans la dernière seconde ; sortie 1 : dernier item.
         BuildingKind::Reader => vec![pin(Right, Ejector), pin(Left, Ejector)],
@@ -420,6 +430,99 @@ pub const fn dimensions(kind: BuildingKind, variant: Variant) -> (i32, i32) {
         (Storage, _) => (2, 2),
         (Hub, _) => (4, 4),
         _ => (1, 1),
+    }
+}
+
+/// Fidélité du reflet d'un bâtiment, voir [`mirrored`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MirrorFit {
+    /// Entrées, sorties et pins sont tous à leur place dans le miroir.
+    Exact,
+    /// Les items passent comme dans le miroir, mais les deux sorties de signal, qui ne
+    /// disent pas la même chose, sont échangées.
+    SwappedSignals,
+    /// Des entrées ou des sorties ne sont pas en face de celles du miroir.
+    Misaligned,
+}
+
+/// Reflet gauche-droite d'un bâtiment non tourné.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mirrored {
+    pub variant: Variant,
+    pub rotation_variant: u8,
+    /// Rotation à ajouter pour que la nouvelle variante coïncide avec le reflet.
+    pub turn: Rotation,
+    pub fit: MirrorFit,
+}
+
+/// Variante et rotation qui reproduisent au mieux le reflet gauche-droite d'un bâtiment,
+/// sur les mêmes tuiles. Seule la disposition est reflétée : un rotateur garde son sens,
+/// pour que l'usine retournée produise les mêmes formes.
+pub fn mirrored(kind: BuildingKind, variant: Variant, rotation_variant: u8) -> Mirrored {
+    use BuildingKind::*;
+    let same = Mirrored {
+        variant,
+        rotation_variant,
+        turn: Rotation::R0,
+        fit: MirrorFit::Exact,
+    };
+    let with_fit = |fit| Mirrored { fit, ..same };
+    match (kind, variant) {
+        (Belt, _) => Mirrored {
+            rotation_variant: match rotation_variant {
+                belt_variant::LEFT => belt_variant::RIGHT,
+                belt_variant::RIGHT => belt_variant::LEFT,
+                other => other,
+            },
+            ..same
+        },
+        // Un angle droite-bas devient un angle gauche-bas, le même un quart de tour
+        // plus loin.
+        (Wire, _) if rotation_variant == wire_type::TURN => Mirrored {
+            turn: Rotation::R90,
+            ..same
+        },
+        (Balancer, _) => Mirrored {
+            variant: match variant {
+                Variant::Merger => Variant::MergerInverse,
+                Variant::MergerInverse => Variant::Merger,
+                Variant::Splitter => Variant::SplitterInverse,
+                Variant::SplitterInverse => Variant::Splitter,
+                other => other,
+            },
+            ..same
+        },
+        (Transistor, _) => Mirrored {
+            variant: other_side(variant),
+            ..same
+        },
+        // Les formes traversent les peintres de gauche à droite : il faut un demi-tour
+        // pour qu'elles arrivent de l'autre côté.
+        (Painter, Variant::Double) => Mirrored {
+            turn: Rotation::R180,
+            fit: MirrorFit::Misaligned,
+            ..same
+        },
+        (Painter, Variant::Default | Variant::Mirrored) => Mirrored {
+            variant: other_side(variant),
+            turn: Rotation::R180,
+            ..same
+        },
+        (Cutter | Stacker | Mixer | Painter | Filter, _)
+        | (VirtualProcessor, Variant::Stack | Variant::Paint) => with_fit(MirrorFit::Misaligned),
+        (Reader | Storage | Analyzer, _)
+        | (VirtualProcessor, Variant::Default | Variant::Unstack) => {
+            with_fit(MirrorFit::SwappedSignals)
+        }
+        _ => same,
+    }
+}
+
+/// Passe de la variante par défaut à la variante miroir, et inversement.
+const fn other_side(variant: Variant) -> Variant {
+    match variant {
+        Variant::Mirrored => Variant::Default,
+        _ => Variant::Mirrored,
     }
 }
 
@@ -529,7 +632,7 @@ pub fn slots(kind: BuildingKind, variant: Variant, rotation_variant: u8) -> Slot
             vec![acc(0, 0, Bottom, Color), acc(1, 0, Bottom, Color)],
             vec![ej(0, 0, Top)],
         ),
-        Miner => (vec![], vec![ej(0, 0, Top)]),
+        Miner | ItemProducer => (vec![], vec![ej(0, 0, Top)]),
         Trash => (
             [Top, Right, Bottom, Left]
                 .into_iter()
@@ -710,6 +813,77 @@ mod tests {
                         p.x >= 0 && p.x < w && p.y >= 0 && p.y < h,
                         "{kind:?} {variant:?}"
                     );
+                }
+            }
+        }
+    }
+
+    /// Entrées, sorties et pins vus dans un miroir vertical en x = 0, ou tels quels.
+    fn connections(building: &Building, reflect: bool) -> Vec<String> {
+        let pos = |p: TilePos| if reflect { at(-p.x, p.y) } else { p };
+        let dir = |d: Direction| match d {
+            Direction::Left | Direction::Right if reflect => d.inverted(),
+            _ => d,
+        };
+        let slots = building.world_slots();
+        let mut out: Vec<String> = slots
+            .acceptors
+            .iter()
+            .map(|s| format!("in {:?} {:?} {:?}", pos(s.pos), dir(s.from), s.filter))
+            .chain(
+                slots
+                    .ejectors
+                    .iter()
+                    .map(|s| format!("out {:?} {:?}", pos(s.pos), dir(s.to))),
+            )
+            .chain(
+                building
+                    .world_pins()
+                    .iter()
+                    .map(|p| format!("{:?} {:?} {:?}", p.kind, pos(p.pos), dir(p.direction))),
+            )
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn mirrored_buildings_connect_like_their_reflection() {
+        for kind in BuildingKind::ALL.into_iter().filter(|k| k.is_removable()) {
+            for &variant in kind.variants() {
+                // Convoyeurs : droit, gauche, droite ; tunnels : émetteur, récepteur.
+                for rotation_variant in 0..3 {
+                    for rotation in Rotation::ALL {
+                        let mut building = b(kind, variant, 5, 3, rotation);
+                        building.rotation_variant = rotation_variant;
+                        let reflection = mirrored(kind, variant, rotation_variant);
+                        let (w, h) = dimensions(kind, variant);
+                        let corner = building.local_to_world(match reflection.turn {
+                            Rotation::R180 => at(0, h - 1),
+                            _ => at(w - 1, 0),
+                        });
+                        let mut reflected = b(
+                            kind,
+                            reflection.variant,
+                            -corner.x,
+                            corner.y,
+                            rotation.inverted().then(reflection.turn),
+                        );
+                        reflected.rotation_variant = reflection.rotation_variant;
+
+                        let label = format!("{kind:?} {variant:?} {rotation_variant} {rotation:?}");
+                        let mut tiles: Vec<_> = reflected.tiles().collect();
+                        let mut expected: Vec<_> =
+                            building.tiles().map(|t| at(-t.x, t.y)).collect();
+                        tiles.sort();
+                        expected.sort();
+                        assert_eq!(tiles, expected, "{label}");
+                        assert_eq!(
+                            connections(&reflected, false) == connections(&building, true),
+                            reflection.fit != MirrorFit::Misaligned,
+                            "{label}"
+                        );
+                    }
                 }
             }
         }

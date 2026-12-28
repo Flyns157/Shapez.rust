@@ -23,7 +23,9 @@ complet du projet est dans [`docs/plan-rust-bevy.md`](docs/plan-rust-bevy.md).
   - [3. Récupérer le code](#3-récupérer-le-code)
   - [4. Importer les assets du jeu d'origine](#4-importer-les-assets-du-jeu-dorigine)
   - [5. Lancer le jeu](#5-lancer-le-jeu)
+    - [Modes de jeu](#modes-de-jeu)
     - [Raccourcis de construction](#raccourcis-de-construction)
+    - [Visualiseur de formes](#visualiseur-de-formes)
   - [6. Lancer les tests](#6-lancer-les-tests)
 - [Distribuer le jeu](#distribuer-le-jeu)
   - [Version web](#version-web)
@@ -241,37 +243,90 @@ cargo run --release
 
 Le binaire produit est `target/release/shapez_game` (`shapez_game.exe` sous Windows).
 
+#### Modes de jeu
+
+« Nouvelle partie » demande le mode de jeu, la seed de la carte (vide pour la tirer au
+hasard) et si la carte a des gisements. Ces choix sont enregistrés avec la partie et ne
+changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
+
+- **Survie** : le jeu normal, à vitesse normale.
+- **Créatif** : un bac à sable, sans tutoriel.
+  - Tous les bâtiments, la couche des câbles et le copier-coller sont disponibles dès le
+    début. Coller un plan est gratuit.
+  - Les boutons - et + du hub retirent ou ajoutent un niveau. Dans le menu des
+    améliorations, --, -, + et ++ retirent ou ajoutent 10 ou 1 paliers à une famille, ou à
+    toutes à la fois ; deux autres boutons les mettent toutes au maximum ou à zéro.
+  - Le **producteur de formes** sort sans fin l'item du signal reçu par son connecteur,
+    comme le mod [« Item Producer »](https://mod.io/g/shapez/m/item-producer).
+  - Un clic sur un stockage propose de le vider ou de le remplir, comme le mod
+    [« Fill Storages »](https://mod.io/g/shapez/m/fill-storages). S'il est vide, le jeu
+    demande avec quoi le remplir.
+  - La vitesse va de x0,1 à x4, au clavier. La barre du temps met en pause et avance ou
+    recule de 1 ou 10 ticks, dans l'esprit du mod
+    [« Pause »](https://mod.io/g/shapez/m/pause). On peut remonter jusqu'à 60 ticks, ou moins
+    selon l'option « Ticks à garder » (catégorie « Performances »). Reculer annule aussi les
+    actions faites pendant ces ticks.
+  - Avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas, comme le
+    mod [« Reflection »](https://mod.io/g/shapez/m/blueprint-reflection) de Stone_Mason. Les
+    convoyeurs, câbles, tunnels, répartiteurs, fusionneurs, peintres simples et transistors
+    restent raccordés. Les bâtiments sans version miroir (découpeur, empileur, mélangeur,
+    filtre…) gardent leur place, mais leurs entrées ou sorties sont à revoir : un message dit
+    combien sont concernés.
+
+Le retour en arrière fait tourner une seconde simulation, en retard de quelques ticks, sur un
+autre cœur du processeur : elle ne ralentit pas la partie. Pour 50 000 bâtiments, la mémoire
+augmente d'environ 20 Mo. La version web n'a qu'un seul fil : chaque tick y demande environ
+deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (catégorie
+« Performances ») le désactive et retire les boutons « -10 » et « -1 » de la barre du temps.
+
 #### Raccourcis de construction
 
 | Action | Raccourci |
 |---|---|
 | Sélectionner une zone | Ctrl + glisser (ajouter Maj pour étendre la sélection) |
 | Sélectionner sur les deux calques à la fois (bâtiments et câbles), pour les copier, couper ou supprimer ensemble | Ctrl + Alt + glisser |
+| Sélectionner un convoyeur ou un câble entier, tunnels compris (le câble sur la couche câbles) | Alt + clic (ajouter Maj pour étendre la sélection) |
 | Supprimer la sélection | Suppr ou X |
 | Vider les items de la sélection | B |
+| Inverser la couleur des câbles de la sélection (créatif) | N |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
+| Changer la variante du bâtiment en main (la dernière choisie est retenue pour chaque bâtiment) | T, ou clic sur la variante sous le panneau d'information |
 | Tourner le plan | R |
-| Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
+| Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
+| Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
 | Poser un repère | M |
+| Revenir où était la vue avant la dernière balise utilisée (créatif) | Retour arrière (⌫) |
 | Épingler une forme du shop | clic sur la forme |
 | Changer de couche (normale, câbles) | E (couche câbles débloquée en terminant le niveau 20) |
 | Basculer un levier | clic sur le levier |
 | Changer le signal d'un émetteur constant | clic dessus sur la couche câbles, puis choisir une valeur ou taper un code (`1`, `false`, `red`, `CuCuCuCu`…) et Entrée |
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
-| Exporter la base en image | F3 |
-| Afficher ou cacher les informations de débogage (fréquence des ticks, durée d'un tick, images par seconde, version) | F4 |
+| Exporter la base en image (fichier et presse-papiers) | F3 |
+| Informations de débogage : un appui affiche les valeurs (nombre de ticks écoulés, fréquence des ticks, durée d'un tick, images par seconde, version), un deuxième ajoute le graphique des images par seconde sur 30 secondes, un troisième celui du temps de calcul d'un tick, un quatrième cache tout | F4 |
 | Masquer ou afficher le HUD | F2 |
 | Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
 | Recentrer la carte sur le hub | Espace |
 | Zoomer, dézoomer | = (+), - |
 | Pause, reprendre | K |
-| Vitesse x1, x2, x4 | H |
+| Vitesse suivante (créatif) | H |
+| Vitesse x0,1, x0,5, x1, x2, x4 (créatif) | F6, F7, F8, F9, F10 |
+| Reculer, avancer d'un tick (créatif) | , et . |
+| Reculer, avancer de 10 ticks (créatif) | [ et ] |
+| Producteur de formes (créatif) | L |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
-rotation, variante, améliorations, statistiques, couche, repère, export, compteur
-d'images, vider et supprimer la sélection, sélection sur tous les calques, navigation, HUD, pause, vitesse) se changent
+rotation, variante, améliorations, statistiques, couche, repère, retour après une balise, export, compteur
+d'images, vider et supprimer la sélection, sélection sur tous les calques, sélection d'une ligne entière, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
+
+#### Visualiseur de formes
+
+La page « Formes » du menu principal affiche une forme à partir de son code court (par
+exemple `CuCuCuCu`), comme [viewer.shapez.io](https://viewer.shapez.io). On peut exporter
+l'image en PNG, copier un lien de partage vers ce site, partir d'un exemple ou tirer une
+forme au hasard. L'onglet « Formes découvertes » montre les formes de toutes vos parties ;
+un clic en affiche une dans le visualiseur.
 
 ### 6. Lancer les tests
 
@@ -304,7 +359,7 @@ Le détail des outils, les hooks git et les conventions du projet sont dans
 débogage) et prépare un dossier prêt à archiver dans `target/packages/` :
 
 ```text
-shapez-rs-0.6.0-x86_64-unknown-linux-gnu/
+shapez-rs-0.8.0-x86_64-unknown-linux-gnu/
 ├── shapez-rs          (shapez-rs.exe sous Windows), assets intégrés
 ├── LICENSE
 ├── NOTICE
@@ -332,7 +387,7 @@ Linux x86_64, Windows x86_64, macOS (Apple Silicon et Intel) et le web :
 
 - lancé à la main depuis l'onglet Actions (« Run workflow »), il produit les cinq
   archives comme artefacts du run ;
-- sur un tag `v*` (`git tag v0.6.0 && git push origin v0.6.0`), il les joint en plus à
+- sur un tag `v*` (`git tag v0.8.0 && git push origin v0.8.0`), il les joint en plus à
   une release GitHub **en brouillon**, à relire puis publier depuis l'onglet Releases.
 
 ### Version web
@@ -341,7 +396,7 @@ Linux x86_64, Windows x86_64, macOS (Apple Silicon et Intel) et le web :
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130   # la version de wasm-bindgen dans Cargo.lock
 cargo xtask web
-cd target/packages/shapez-rs-0.6.0-web && python3 -m http.server 8000
+cd target/packages/shapez-rs-0.8.0-web && python3 -m http.server 8000
 ```
 
 puis ouvrir <http://localhost:8000>. Le dossier contient `index.html`, `favicon.png`, `shapez.js`,
@@ -356,6 +411,10 @@ Différences avec la version de bureau :
   site, et limité à environ 5 Mo : une très grande usine peut ne plus pouvoir être
   sauvegardée (l'erreur s'affiche alors en jeu) ;
 - les navigateurs n'autorisent le son qu'après une première interaction avec la page ;
+- l'export de la base (F3) est téléchargé par le navigateur, sans copie dans le
+  presse-papiers ;
+- le retour en arrière du mode créatif ralentit les grandes usines (voir
+  [Modes de jeu](#modes-de-jeu)) ;
 - le rendu passe par WebGL 2 : il est nettement plus lent que la version de bureau.
 
 Le workflow **Release** produit aussi cette archive (`shapez-rs-<version>-web.zip`), et la
@@ -427,14 +486,14 @@ Toutes sont facultatives.
 | `SHAPEZ_EMBED_ASSETS` | la compilation | `0` : n'intègre pas les assets à l'exécutable (compilation plus rapide, le jeu lit alors `assets/` sur disque) | intégrés |
 | `SHAPEZ_BUILD_COMMIT` | la compilation | Commit affiché sous le compteur d'images par seconde (F4), quand la compilation se fait hors d'un dépôt git | `git rev-parse --short=8 HEAD`, sinon `unknown` |
 | `SHAPEZ_SAVE_DIR` | le jeu | Dossier des sauvegardes | voir [Sauvegardes](#sauvegardes) |
-| `SHAPEZ_SANDBOX` | le jeu | Si elle est définie (par exemple `SHAPEZ_SANDBOX=1`), les nouvelles parties démarrent en bac à sable : tous les bâtiments et variantes débloqués, et 1 000 000 formes de plan en stock pour tester le copier-coller | désactivé |
+| `SHAPEZ_SANDBOX` | le jeu | Si elle est définie (par exemple `SHAPEZ_SANDBOX=1`), pour le développement, les nouvelles parties démarrent avec tous les bâtiments et variantes débloqués, et 1 000 000 formes de plan en stock pour tester le copier-coller | désactivé |
 | `SHAPEZ_STRESS` | le jeu | Nombre de tuiles d'une usine de charge ajoutée aux nouvelles parties : des anneaux de convoyeurs chargés d'items, à droite du hub. Le temps d'image s'affiche alors dans les logs, pour profiler le rendu | désactivé |
 | `SHAPEZ_SETTINGS` | le jeu | Fichier des paramètres | voir [Paramètres](#paramètres) |
 | `SHAPEZ_SCREENSHOT_DIR` | le jeu | Dossier des exports de la base (F3) | voir [Paramètres](#paramètres) |
 | `SHAPEZ_LANG` | le jeu | Langue de l'interface : `fr`, `de`, `pt-BR`… (identifiants du jeu d'origine, ou code de langue comme `fr_FR`). Elle passe avant la langue choisie dans les [paramètres](#paramètres), qui passe elle-même avant la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`). Le chinois, le japonais, le coréen, le russe, l'ukrainien et l'hébreu demandent les polices Noto importées par `cargo xtask import-assets --fonts` ; sans elles, ces langues retombent sur l'anglais | langue du système, sinon anglais |
-| `SHAPEZ_SEED` | le jeu | Graine des nouvelles parties, de 0 à 100 000, pour obtenir toujours la même carte | aléatoire |
+| `SHAPEZ_SEED` | le jeu | Graine des nouvelles parties, de 0 à 100 000, quand le champ « Seed » est laissé vide, pour obtenir toujours la même carte | aléatoire |
 | `SHAPEZ_CAPTURE` | le jeu, compilé avec `--features capture` | Taille de la fenêtre (`1920x1080`) ; le jeu obéit alors aux commandes de [`tools/visual-diff`](tools/visual-diff/README.md) | désactivé |
-| `SHAPEZ_GOLDEN_SHAPES`, `SHAPEZ_GOLDEN_BELTS` | tests | Fichier de vecteurs de test plus grand à vérifier (voir [Oracle JS](#oracle-js)) | fichiers de `tests/golden/` |
+| `SHAPEZ_GOLDEN_SHAPES`, `SHAPEZ_GOLDEN_BELTS`, `SHAPEZ_GOLDEN_WIRES` | tests | Fichier de vecteurs de test plus grand à vérifier (voir [Oracle JS](#oracle-js)) | fichiers de `tests/golden/` |
 
 Sous Linux et macOS, on définit une variable pour une seule commande en la plaçant
 devant : `SHAPEZ_SEED=1234 cargo run`. Sous Windows (PowerShell), on la définit pour la
@@ -442,9 +501,11 @@ session du terminal : `$env:SHAPEZ_SEED = "1234"`, puis `cargo run`.
 
 ## Sauvegardes
 
-Les parties sont sauvegardées automatiquement toutes les 2 minutes et en quittant. Le
-menu principal liste les sauvegardes existantes. Elles sont rangées dans le dossier de
-données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
+Les parties sont sauvegardées automatiquement toutes les 2 minutes (l'intervalle se règle
+dans les paramètres) et en quittant ; la sauvegarde automatique se prépare en arrière-plan. Le
+menu principal liste les sauvegardes existantes, avec leur seed ; le menu pause montre celle
+de la partie en cours. Un clic sur la seed la copie. Les sauvegardes sont rangées dans le
+dossier de données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
 
 | Plateforme | Dossier |
 |---|---|
@@ -463,7 +524,8 @@ accepte :
   son dossier de sauvegardes) : elle est décodée, vérifiée puis convertie. Sont repris
   les bâtiments (avec le signal des émetteurs constants, l'état des leviers et le contenu
   des stockages), le niveau, les améliorations, le stock du hub, les repères et les
-  formes épinglées. Les items en transit, les statistiques et ce qui vient de mods ne le
+  formes épinglées. Une partie qui contient des producteurs de formes (mod « Item
+  Producer ») passe en mode créatif. Les items en transit, les statistiques et ce qui vient de mods ne le
   sont pas : le dialogue de fin d'import liste ce qui a été laissé de côté.
 
 Un fichier abîmé, modifié ou d'un format inconnu est refusé avec un message, sans rien
@@ -482,7 +544,7 @@ cargo run --release -p shapez_save --example convert -- --bin partie.shapezsave 
 ## Paramètres
 
 Le bouton « Paramètres » du menu principal règle la langue, le volume des effets, celui
-de la musique, le plein écran, le thème (sombre, clair ou celui du système) et l'aide
+de la musique, le plein écran, le thème (sombre, clair, OLED ou celui du système) et l'aide
 daltonien. Tout s'applique tout de suite, sauf la langue, qui s'applique au prochain
 lancement. Les effets sonores viennent de `cargo xtask import-assets` ; la musique n'est
 jouée que si elle a été importée avec `--music`.
@@ -491,15 +553,37 @@ Avec « Thème du système », le jeu passe en clair ou en sombre avec le systè
 cours de partie. Sous Linux, il lit la préférence du bureau par le portail XDG, avec
 `dbus-send` ; si le système n'indique rien, le dernier thème utilisé reste en place.
 
-Le thème change les couleurs de la carte en partie (fond, grille, gisements) et du texte
-posé dessus ; les menus restent sombres. L'aide daltonien affiche le nom de la couleur
-sous le curseur (item d'un convoyeur, item en sortie d'un bâtiment, ou gisement) et
-entoure la tuile, comme dans le jeu d'origine.
+Le thème « OLED (noir pur) » met les fonds en noir pur, donc éteints sur un écran OLED, et
+atténue les textes fixes pour ménager la dalle. « Thème du système » ne le choisit jamais :
+il se sélectionne à la main.
+
+Le thème change les couleurs de la carte en partie (fond, grille, gisements), du texte posé
+dessus et des menus. L'aide daltonien affiche le nom de la couleur sous le curseur (item
+d'un convoyeur, item en sortie d'un bâtiment, ou gisement) et entoure la tuile, comme dans
+le jeu d'origine.
 
 « Afficheurs sur le calque de câblage » (catégorie « Interface utilisateur », désactivé
 par défaut) montre la valeur des afficheurs par-dessus le voile vert, les
 câbles et les connecteurs de ce calque. L'option reprend le mod
 [« Displays on Wire Layer »](https://mod.io/g/shapez/m/displays-on-wire-layer) de nabbydude.
+
+« Chiffres du niveau des améliorations » (catégorie « Interface utilisateur ») écrit ce
+niveau en chiffres romains (I, II, III), comme le jeu d'origine et par défaut, ou en
+chiffres arabes (1, 2, 3).
+
+« Poubelles toujours à l'endroit » (catégorie « Interface utilisateur », désactivé par
+défaut) affiche les poubelles droites, quelle que soit l'orientation choisie à la pose : sur
+la carte, dans l'aperçu de placement, dans les plans et dans la vue carte. Seul l'affichage
+change : chaque poubelle garde son orientation dans la sauvegarde. L'option reprend le mod
+[« Trash Fixer »](https://skimnerphi.net/mods/trash_fixer/) de dengr1065.
+
+Deux curseurs de la catégorie « Avancé » règlent la caméra :
+
+- « Seuil de la vue carte », de 20 à 100 % (90 % par défaut) : zoom en dessous duquel la vue
+  carte remplace la vue normale. Une valeur basse garde plus longtemps les bâtiments et les
+  items visibles, mais demande plus de ressources ;
+- « Dézoom maximal », de 1 à 50 % (10 % par défaut, comme le jeu d'origine) : jusqu'où la
+  caméra peut s'éloigner.
 
 « Pipette et suppression sur le calque de câblage » (catégorie « Avancé », désactivé par
 défaut) permet de reprendre et de supprimer, depuis ce calque, les lecteurs de débit,
@@ -509,8 +593,9 @@ on change de calque. L'option reprend le mod
 [« Pipette and Delete on Wires Layer »](https://mod.io/g/shapez/m/pipette-and-delete-on-wires-layer)
 de nabbydude.
 
-En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : l'image couvre
-tous les bâtiments (128 pixels par chunk, moins pour une très grande base). Elle est écrite
+En partie, **F3** exporte toute la base en PNG, comme le jeu d'origine : après un
+avertissement, l'image, qui couvre tous les bâtiments (128 pixels par chunk, moins pour une
+très grande base), est copiée dans le presse-papiers (sauf dans la version web) et écrite
 dans le dossier `screenshots` du dossier de données (à côté des sauvegardes), ou dans
 celui indiqué par `SHAPEZ_SCREENSHOT_DIR`.
 
@@ -530,6 +615,18 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | macOS | `~/Library/Application Support/shapez-rs/settings.json` |
 | Windows | `%APPDATA%\shapez-rs\config\settings.json` |
 
+Pour garder, partager ou reprendre une configuration sur un autre ordinateur, les boutons
+**Importer** et **Exporter** sont en haut à droite de deux écrans, chacun avec son fichier :
+
+| Écran | Fichier proposé | Contenu |
+|---|---|---|
+| Paramètres | `shapez-rust-settings.json` | tous les paramètres, sauf les touches |
+| Contrôles | `shapez-rust-keybindings.json` | la touche de chaque action |
+
+Un import s'applique tout de suite et ne touche pas à ce que contient l'autre fichier. Une
+entrée absente garde sa valeur actuelle ; une entrée inconnue ou invalide est ignorée et
+signalée. `settings.json`, le fichier du jeu, n'est pas un fichier d'import.
+
 ## Organisation du code
 
 | Crate | Rôle | Dépend de Bevy |
@@ -538,6 +635,7 @@ de configuration de la plateforme, ou dans le fichier indiqué par `SHAPEZ_SETTI
 | `crates/shapez_render_shapes` | Rastérisation des formes en RGBA (tiny-skia) | non |
 | `crates/shapez_sim` | Simulation déterministe à 60 ticks/s, en entiers ; génération de carte identique au JS | non |
 | `crates/shapez_save` | Sauvegardes : en-tête, état JSON compressé zstd, CRC32, migrations, dossier | non |
+| `crates/shapez_assets` | Assets importés, intégrés à l'exécutable à la compilation | non |
 | `crates/shapez_game` | Binaire Bevy : rendu, entrées, UI, autosave | oui |
 | `xtask` | Tâches de développement : `import-assets` (assets du jeu d'origine), `dist` (archive du jeu), `web` (version web), `lint` et `install-hooks` (vérifications, voir [`CONTRIBUTING.md`](CONTRIBUTING.md)) | non |
 
@@ -559,11 +657,11 @@ utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
 | Dossier | Contenu |
 |---|---|
 | `render/` | Carte par chunk, bâtiments, items, textures des formes, dessins au-dessus et en dessous des bâtiments, silhouettes de la vue d'ensemble, vignette, export de la base en image |
-| `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, galerie des formes |
-| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), couche des câbles, compteur d'images |
+| `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, visualiseur de formes |
+| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), mode créatif, tutoriel, couche des câbles, compteur d'images |
 | `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
-| `persistence/` | Sauvegardes (autosave, import et export) et paramètres |
-| racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit.rs`), lecture des assets au démarrage |
+| `persistence/` | Sauvegardes (autosave, import et export) et paramètres (import et export compris) |
+| racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit/`), lecture des assets au démarrage |
 
 ### Nom du projet
 

@@ -2,6 +2,7 @@
 # Same structure as `assets/i18n/base-*.yaml`: `<name>` parameters, `<br>` line breaks.
 # A language without its own `port-<id>.yaml` falls back to this file.
 port:
+    copied: "Copied!"
     hud:
         status: Tick <tick> - speed x<speed> - seed <seed> (<mapMoveUp><mapMoveLeft><mapMoveDown><mapMoveRight>, wheel, middle click; <cycleGameSpeed> = speed, <togglePause> = pause, Esc = menu)
         goal: "<level> - deliver <shape>: <delivered> / <required>"
@@ -9,20 +10,26 @@ port:
         freeplayLevel: Free play, level <level>
         wiresLayer: "[Wires layer]"
         blueprint: "Blueprint: <count> buildings, costs <cost> blueprint shapes (stored: <stock>) - click = place, <rotateWhilePlacing> = rotate, right click/Esc = cancel"
+        blueprintFree: "Blueprint: <count> buildings - click = place, <rotateWhilePlacing> = rotate, <cycleBuildingVariants> = mirror left-right, <rotateInverseModifier>+<cycleBuildingVariants> = mirror top-bottom, right click/Esc = cancel"
         selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
-        placing: <variant> - rotation <degrees>° (<rotateWhilePlacing>, <cycleBuildingVariants> = variant, <pipette> = pipette, <destroyUnderCursor>/right click = delete)
+        invertWires: Invert wire colors
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
+        tickCount: "Elapsed ticks: <ticks>"
         tickRate: "Tickrate: <rate>"
         tickDuration: "Tick: <ms>ms"
         fps: "FPS: <fps> (<ms> ms)"
-        speed: Speed x<speed>
+        graphFps: "<max> FPS"
+        graphTick: "<max> ms"
+        graphSpan: "<seconds> s"
         paused: Paused
+        speed: Speed <speed>
     notify:
         screenshotStarted: "Exporting the base…"
         screenshotSaved: "Base exported: <path>"
-        screenshotFailed: "Could not export the base to <path>"
+        screenshotSavedAndCopied: "Base exported and copied to the clipboard: <path>"
+        screenshotFailed: "Could not export the base to <path>: <error>"
         upgradeBought: "Upgrade bought: <name>, <tier>"
     editing:
         nothingToUndo: Nothing to undo
@@ -31,11 +38,14 @@ port:
         cleared: Items cleared from <count> building(s)
         blueprintsLocked: Blueprints (copy and paste) unlock at level 12
         cannotAfford: "Not enough blueprint shapes: <cost> required (<shape>)"
+        mirrorMismatch: "Buildings without a mirrored version: <count>. Check their inputs and outputs."
         cannotPlace: No building of the blueprint can be placed here
     menu:
         shapes: Shapes
         savegames: Savegames
         unreadable: <name> - unreadable
+        levelAndMode: <level> - <mode>
+        seed: "Seed: <seed>"
         confirm: Confirm
         folder: "Folder: <path>"
         noSaveFolder: no savegame folder
@@ -60,13 +70,18 @@ port:
     settings:
         systemLanguage: System language
         systemTheme: System theme
+        oledTheme: OLED (pure black)
         "on": "On"
         "off": "Off"
         hertz: "<amount> Hz"
+        ticks: "<amount> ticks"
         labels:
             mapViewZoom:
                 title: Map view threshold
                 description: "Zoom level below which the normal view switches to the map view. A lower value keeps buildings and items visible further out, but needs more resources. Default: 90%."
+            minZoom:
+                title: Maximum zoom out
+                description: "Lowest zoom level allowed: the lower it is, the further out the camera can go and the more of the map it shows. Below 10%, the map view needs more resources. Default: 10%."
             waypointShapes:
                 title: Shapes in marker names
                 description: "Shape codes between braces in a marker name are drawn as the shape, for example {CuCuCuCu} factory. A name that is only a shape code is always drawn as the shape."
@@ -76,12 +91,27 @@ port:
             displaysOnWiresLayer:
                 title: Displays on the wires layer
                 description: "On the wires layer, shows the value of each display above the green overlay and the connectors, so it reads as well as on the normal layer. Taken from the 'Displays on Wire Layer' mod."
+            upgradeTierNumerals:
+                title: Upgrade tier numerals
+                description: "Chooses how the tier of each upgrade is written, in the upgrades menu and in the purchase notification: in Roman numerals, as in the original game, or in Arabic numerals."
+                numerals:
+                    roman: "Roman (I, II, III…)"
+                    arabic: "Arabic (1, 2, 3…)"
+            uprightTrash:
+                title: Trash always upright
+                description: "Shows every trash upright, whichever way it was turned when placed: on the map, in the placement preview, in blueprints and in the map view. Only the display changes. Taken from the 'Trash Fixer' mod."
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."
             wiresLayerPickAndDelete:
                 title: Pipette and delete on the wires layer
                 description: "On the wires layer, the pipette and deletion also reach belt readers, switches, filters and displays. A wire on the same tile goes first. These buildings also stay in hand when you switch layers. Taken from the 'Pipette and Delete on Wires Layer' mod."
+            tickRewind:
+                title: Rewind in creative mode
+                description: "Keeps the last ticks of a creative game so that you can step back in time. The game is then computed twice: turn it off if a very large factory slows down. Stepping forward still works."
+            tickRewindLimit:
+                title: Ticks to keep
+                description: "How many ticks you can step back in creative mode, from 1 to 60 (one second of game time). A low value makes each step back faster in a large factory."
             vsync:
                 title: Vertical sync
                 description: "Enabled: one frame per screen refresh, without tearing. With a FreeSync or G-Sync screen, the screen follows the game as long as it stays below its maximum refresh rate. Adaptive: never more frames than the screen's refresh rate, but a late frame is shown at once instead of waiting for the next refresh. Disabled: frames are shown as soon as they are ready, for the lowest latency, at the cost of some tearing on a fixed-rate screen."
@@ -89,15 +119,78 @@ port:
                     enabled: Enabled
                     adaptive: Adaptive
                     disabled: Disabled
-    gallery:
-        title: Shape gallery (Esc = menu)
-        cutLeft: cut left
-        cutRight: cut right
-        rotate: rotate
-        rotateCcw: rotate counter-clockwise
-        rotate180: rotate 180°
-        stack: stack
-        paint: paint
+    viewer:
+        title: Shape viewer
+        generated: Shape generated
+        export: Export
+        exportTitle: Export the shape
+        exportedTitle: Shape exported
+        exportedText: "Image saved:<br><br><path>"
+        exportFailedText: "The shape could not be exported:<br><br><error>"
+        share: Share
+        shareCopied: "Link copied to the clipboard:"
+        shareText: "Link to the shape:"
+        openLink: Open the link
+        view: View
+        randomize: Randomize
+        errors:
+            layerCount: "A shape has at most <max> layers."
+            layerLength: "Layer <layer>: exactly 8 characters are needed."
+            invalidQuadrant: "Layer <layer>, quadrant <quadrant>: unknown shape or color."
+            emptyLayer: "Layer <layer>: a layer cannot be empty."
+        guide:
+            tab: Guide
+            about: "Display any shape of the game from its short key, to analyze it or draft a new one."
+            quadrants: "A shape has 1 to 4 layers of 4 quadrants. The key starts from the upper right quadrant and moves clockwise. Each quadrant is a pair of letters: an uppercase letter for the shape, then a lowercase letter for its color. An empty quadrant is written --."
+            layers: "Layers are separated by \":\", starting with the lowest one."
+            shapeCodes: Shape codes
+            colorCodes: Color codes
+            examples: Examples
+        shapes:
+            circle: Circle
+            rect: Rectangle
+            windmill: Windmill
+            star: Star
+        examples:
+            whiteCircle: White circle
+            halfRectangle: Half rectangle
+            circlesAndStars: Circles and stars mixed
+            layering: Layering example
+            logo: Logo shape
+            random: Random shape
+        discovered:
+            tab: Discovered shapes
+            loading: "Reading the savegames…"
+            none: No shape discovered yet.
+            summary: "Discovered shapes: <shapes>. Games read: <saves>. Click a shape to view it."
+            unreadable: "Unreadable savegames, skipped: <count>."
+            page: Page <page> / <pages>
+            first: First
+            previous: Previous
+            next: Next
+            last: Last
+    modes:
+        survival:
+            name: Survival
+            description: Deliver shapes to unlock buildings and upgrades, at normal speed.
+        creative:
+            name: Creative
+            description: "A sandbox: set the level and the upgrades, control time, fill the storages and produce any shape."
+    pauseMenu:
+        seed: Seed
+    newGame:
+        title: New Game
+        mode: Game mode
+        seed: Map seed (leave empty for a random one)
+        resources: Shape and color patches on the map
+        noResources: Without patches there is nothing to extract, so a survival game cannot progress.
+        start: Start
+    creative:
+        fillStorage: Fill
+        clearStorage: Empty
+        allUpgrades: All categories
+        maxUpgrades: Max out upgrades
+        resetUpgrades: Reset upgrades
     keybindings:
         change: Change
         reset: Reset
@@ -105,9 +198,21 @@ port:
         mappings:
             toggleFullscreen: Toggle fullscreen
             togglePause: Pause / Resume
-            cycleGameSpeed: Change game speed
+            cycleGameSpeed: Next game speed (creative)
+            stepTickBack: "Step back one tick (creative)"
+            stepTickForward: "Step forward one tick (creative)"
+            stepTenTicksBack: "Step back 10 ticks (creative)"
+            stepTenTicksForward: "Step forward 10 ticks (creative)"
+            speedTenth: "Speed x0.1 (creative)"
+            speedHalf: "Speed x0.5 (creative)"
+            speedNormal: "Speed x1 (creative)"
+            speedDouble: "Speed x2 (creative)"
+            speedQuadruple: "Speed x4 (creative)"
+            returnFromMarker: "Go back to where you were before the last marker (creative)"
             destroyUnderCursor: Delete under cursor (hold)
             massSelectAllLayers: Select on all layers (hold)
+            massSelectLine: Select a whole belt or wire (+ click)
+            massSelectInvertWires: Invert the color of selected wires (creative)
             undo: Undo
             redo: Redo
 
@@ -150,6 +255,8 @@ port:
     keybindingsScreen:
         # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
         enter: ENTER
+        # Retour arrière (« ⌫ » dans le JS, que la police du jeu peut ne pas avoir).
+        backspace: BACKSPACE
     # --- L5 menu pause
     pause: {}
     # --- L6 améliorations, statistiques, couches
@@ -165,3 +272,30 @@ port:
     # --- Changelog: only this title, everything else comes from CHANGELOG.md
     changelog:
         unreleased: Unreleased
+    # Import and export of the settings and of the keybindings, one file each
+    configFiles:
+        import: Import
+        export: Export
+        filter: Shapez.rust configuration
+        exportedText: "The file was written to:<br><br><path>"
+        exportFailedTitle: Export failed
+        exportFailedText: "The file could not be written:<br><br><error>"
+        importFailedTitle: Import failed
+        notAConfigFile: "This file is not a Shapez.rust configuration file, or it is damaged. Nothing was changed."
+        ignored: "Entries ignored because they are unknown or invalid: <list>"
+        settings:
+            importTitle: Import settings
+            exportTitle: Export settings
+            exportedTitle: Settings exported
+            exportedNote: "Keybindings are not included: export them from the keybindings screen."
+            importedTitle: Settings imported
+            importedText: "The settings of the file are applied. Your keybindings have not changed."
+            wrongFile: "This file contains settings, not keybindings: import it from the settings screen. Nothing was changed."
+        keybindings:
+            importTitle: Import keybindings
+            exportTitle: Export keybindings
+            exportedTitle: Keybindings exported
+            exportedNote: "The other settings are not included: export them from the settings screen."
+            importedTitle: Keybindings imported
+            importedText: "The keybindings of the file are applied. Your other settings have not changed."
+            wrongFile: "This file contains keybindings, not settings: import it from the keybindings screen. Nothing was changed."

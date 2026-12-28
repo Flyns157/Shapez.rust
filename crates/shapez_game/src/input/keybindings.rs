@@ -74,8 +74,26 @@ pub enum Action {
     ShowShapeTooltip,
     /// Portage : mettre la partie en pause ou la reprendre.
     TogglePause,
-    /// Portage : vitesse x1, x2, x4.
+    /// Portage : vitesse suivante (mode créatif).
     CycleGameSpeed,
+    /// Portage : reculer d'un tick (mode créatif).
+    StepTickBack,
+    /// Portage : avancer d'un tick (mode créatif).
+    StepTickForward,
+    /// Portage : reculer de dix ticks (mode créatif).
+    StepTenTicksBack,
+    /// Portage : avancer de dix ticks (mode créatif).
+    StepTenTicksForward,
+    /// Portage : vitesse x0,1 (mode créatif).
+    SpeedTenth,
+    /// Portage : vitesse x0,5 (mode créatif).
+    SpeedHalf,
+    /// Portage : vitesse normale (mode créatif).
+    SpeedNormal,
+    /// Portage : vitesse x2 (mode créatif).
+    SpeedDouble,
+    /// Portage : vitesse x4 (mode créatif).
+    SpeedQuadruple,
     MapMoveUp,
     MapMoveRight,
     MapMoveDown,
@@ -85,6 +103,8 @@ pub enum Action {
     MapZoomIn,
     MapZoomOut,
     CreateMarker,
+    /// Portage : revenir où était la vue avant la dernière balise utilisée (mode créatif).
+    ReturnFromMarker,
     Building(BuildingKind),
     Pipette,
     RotateWhilePlacing,
@@ -104,9 +124,13 @@ pub enum Action {
     /// Portage : étendre la sélection aux deux calques (mod « Multi Layer
     /// Copy/Blueprint »).
     MassSelectAllLayers,
+    /// Portage : avec un clic gauche, sélectionner tout le convoyeur ou tout le câble.
+    MassSelectLine,
     MassSelectCopy,
     MassSelectCut,
     MassSelectClear,
+    /// Portage : inverser la couleur des câbles sélectionnés (mode créatif).
+    MassSelectInvertWires,
     ConfirmMassDelete,
     PasteLastBlueprint,
     /// Portage : annuler.
@@ -120,7 +144,7 @@ pub enum Action {
 }
 
 /// Bâtiments des barres d'outils, dans l'ordre du JS.
-const BUILDINGS: [BuildingKind; 23] = {
+const BUILDINGS: [BuildingKind; 24] = {
     use BuildingKind as K;
     [
         K::Belt,
@@ -138,6 +162,7 @@ const BUILDINGS: [BuildingKind; 23] = {
         K::Lever,
         K::Filter,
         K::Display,
+        K::ItemProducer,
         K::Wire,
         K::WireTunnel,
         K::ConstantSignal,
@@ -164,6 +189,15 @@ impl Action {
             A::ShowShapeTooltip,
             A::TogglePause,
             A::CycleGameSpeed,
+            A::StepTickBack,
+            A::StepTickForward,
+            A::StepTenTicksBack,
+            A::StepTenTicksForward,
+            A::SpeedTenth,
+            A::SpeedHalf,
+            A::SpeedNormal,
+            A::SpeedDouble,
+            A::SpeedQuadruple,
             A::MapMoveUp,
             A::MapMoveRight,
             A::MapMoveDown,
@@ -173,6 +207,7 @@ impl Action {
             A::MapZoomIn,
             A::MapZoomOut,
             A::CreateMarker,
+            A::ReturnFromMarker,
         ]
         .into_iter()
         .chain(BUILDINGS.into_iter().map(A::Building))
@@ -192,9 +227,11 @@ impl Action {
             A::MassSelectStart,
             A::MassSelectSelectMultiple,
             A::MassSelectAllLayers,
+            A::MassSelectLine,
             A::MassSelectCopy,
             A::MassSelectCut,
             A::MassSelectClear,
+            A::MassSelectInvertWires,
             A::ConfirmMassDelete,
             A::PasteLastBlueprint,
             A::Undo,
@@ -218,6 +255,15 @@ impl Action {
             Self::ShowShapeTooltip => "showShapeTooltip",
             Self::TogglePause => "togglePause",
             Self::CycleGameSpeed => "cycleGameSpeed",
+            Self::StepTickBack => "stepTickBack",
+            Self::StepTickForward => "stepTickForward",
+            Self::StepTenTicksBack => "stepTenTicksBack",
+            Self::StepTenTicksForward => "stepTenTicksForward",
+            Self::SpeedTenth => "speedTenth",
+            Self::SpeedHalf => "speedHalf",
+            Self::SpeedNormal => "speedNormal",
+            Self::SpeedDouble => "speedDouble",
+            Self::SpeedQuadruple => "speedQuadruple",
             Self::MapMoveUp => "mapMoveUp",
             Self::MapMoveRight => "mapMoveRight",
             Self::MapMoveDown => "mapMoveDown",
@@ -227,6 +273,7 @@ impl Action {
             Self::MapZoomIn => "mapZoomIn",
             Self::MapZoomOut => "mapZoomOut",
             Self::CreateMarker => "createMarker",
+            Self::ReturnFromMarker => "returnFromMarker",
             Self::Building(kind) => kind.js_id(),
             Self::Pipette => "pipette",
             Self::RotateWhilePlacing => "rotateWhilePlacing",
@@ -243,9 +290,11 @@ impl Action {
             Self::MassSelectStart => "massSelectStart",
             Self::MassSelectSelectMultiple => "massSelectSelectMultiple",
             Self::MassSelectAllLayers => "massSelectAllLayers",
+            Self::MassSelectLine => "massSelectLine",
             Self::MassSelectCopy => "massSelectCopy",
             Self::MassSelectCut => "massSelectCut",
             Self::MassSelectClear => "massSelectClear",
+            Self::MassSelectInvertWires => "massSelectInvertWires",
             Self::ConfirmMassDelete => "confirmMassDelete",
             Self::PasteLastBlueprint => "pasteLastBlueprint",
             Self::Undo => "undo",
@@ -272,7 +321,16 @@ impl Action {
             | Self::SwitchLayers
             | Self::ShowShapeTooltip
             | Self::TogglePause
-            | Self::CycleGameSpeed => Category::Ingame,
+            | Self::CycleGameSpeed
+            | Self::StepTickBack
+            | Self::StepTickForward
+            | Self::StepTenTicksBack
+            | Self::StepTenTicksForward
+            | Self::SpeedTenth
+            | Self::SpeedHalf
+            | Self::SpeedNormal
+            | Self::SpeedDouble
+            | Self::SpeedQuadruple => Category::Ingame,
             Self::MapMoveUp
             | Self::MapMoveRight
             | Self::MapMoveDown
@@ -281,7 +339,8 @@ impl Action {
             | Self::CenterMap
             | Self::MapZoomIn
             | Self::MapZoomOut
-            | Self::CreateMarker => Category::Navigation,
+            | Self::CreateMarker
+            | Self::ReturnFromMarker => Category::Navigation,
             Self::Building(_) => Category::Buildings,
             Self::Pipette
             | Self::RotateWhilePlacing
@@ -298,9 +357,11 @@ impl Action {
             Self::MassSelectStart
             | Self::MassSelectSelectMultiple
             | Self::MassSelectAllLayers
+            | Self::MassSelectLine
             | Self::MassSelectCopy
             | Self::MassSelectCut
             | Self::MassSelectClear
+            | Self::MassSelectInvertWires
             | Self::ConfirmMassDelete
             | Self::PasteLastBlueprint
             | Self::Undo
@@ -320,8 +381,20 @@ impl Action {
             Self::ToggleFullscreen
                 | Self::TogglePause
                 | Self::CycleGameSpeed
+                | Self::StepTickBack
+                | Self::StepTickForward
+                | Self::StepTenTicksBack
+                | Self::StepTenTicksForward
+                | Self::SpeedTenth
+                | Self::SpeedHalf
+                | Self::SpeedNormal
+                | Self::SpeedDouble
+                | Self::SpeedQuadruple
+                | Self::ReturnFromMarker
                 | Self::DestroyUnderCursor
                 | Self::MassSelectAllLayers
+                | Self::MassSelectLine
+                | Self::MassSelectInvertWires
                 | Self::Undo
                 | Self::Redo
         )
@@ -358,6 +431,15 @@ impl Action {
             Self::TogglePause => C::KeyK,
             // Tab est à `cycleBuildings` dans l'original.
             Self::CycleGameSpeed => C::KeyH,
+            Self::StepTickBack => C::Comma,
+            Self::StepTickForward => C::Period,
+            Self::StepTenTicksBack => C::BracketLeft,
+            Self::StepTenTicksForward => C::BracketRight,
+            Self::SpeedTenth => C::F6,
+            Self::SpeedHalf => C::F7,
+            Self::SpeedNormal => C::F8,
+            Self::SpeedDouble => C::F9,
+            Self::SpeedQuadruple => C::F10,
             Self::MapMoveUp => C::KeyW,
             Self::MapMoveRight => C::KeyD,
             Self::MapMoveDown => C::KeyS,
@@ -367,6 +449,7 @@ impl Action {
             Self::MapZoomIn => C::Equal,
             Self::MapZoomOut => C::Minus,
             Self::CreateMarker => C::KeyM,
+            Self::ReturnFromMarker => C::Backspace,
             Self::Building(kind) => match kind {
                 K::Belt | K::Wire => C::Digit1,
                 K::Balancer | K::WireTunnel => C::Digit2,
@@ -383,6 +466,7 @@ impl Action {
                 K::Lever => C::KeyI,
                 K::Filter => C::KeyO,
                 K::Display => C::KeyP,
+                K::ItemProducer => C::KeyL,
                 // Le hub n'est sur aucune barre d'outils.
                 K::Hub => C::Unidentified(bevy::input::keyboard::NativeKeyCode::Unidentified),
             },
@@ -401,11 +485,12 @@ impl Action {
             Self::CycleBuildings => C::Tab,
             Self::CopyWireValue => C::KeyZ,
             Self::PlacementDisableAutoOrientation => C::ControlLeft,
-            Self::PlaceInverse | Self::MassSelectAllLayers => C::AltLeft,
+            Self::PlaceInverse | Self::MassSelectAllLayers | Self::MassSelectLine => C::AltLeft,
             Self::DestroyUnderCursor | Self::MassSelectCut => C::KeyX,
             Self::MassSelectStart => C::ControlLeft,
             Self::MassSelectCopy => C::KeyC,
             Self::MassSelectClear => C::KeyB,
+            Self::MassSelectInvertWires => C::KeyN,
             Self::ConfirmMassDelete => C::Delete,
             Self::PasteLastBlueprint => C::KeyV,
             Self::Undo => C::KeyZ,
@@ -423,10 +508,11 @@ impl Action {
     }
 }
 
-/// Touches qu'on peut assigner, avec leur nom QWERTY (les modificateurs, Espace et Tab
-/// ont un nom traduit, voir [`key_label`]). Échap et Entrée gardent leur rôle fixe ;
-/// les modificateurs de droite sont ramenés à ceux de gauche ([`canonical`]). Les
-/// flèches s'écrivent en lettres : la police du jeu n'a pas les ⬆ ➡ de l'original.
+/// Touches qu'on peut assigner, avec leur nom QWERTY (les modificateurs, Espace, Tab
+/// et Retour arrière ont un nom traduit, voir [`key_label`]). Échap et Entrée gardent
+/// leur rôle fixe ; les modificateurs de droite sont ramenés à ceux de gauche
+/// ([`canonical`]). Les flèches s'écrivent en lettres : la police du jeu n'a pas les ⬆ ➡
+/// de l'original.
 const ASSIGNABLE: &[(KeyCode, &str)] = {
     use KeyCode as C;
     &[
@@ -507,7 +593,7 @@ const ASSIGNABLE: &[(KeyCode, &str)] = {
         (C::End, "END"),
         (C::PageUp, "PGUP"),
         (C::PageDown, "PGDOWN"),
-        (C::Backspace, "⌫"),
+        (C::Backspace, "BACKSPACE"),
         (C::Minus, "-"),
         (C::Equal, "="),
         (C::Comma, ","),
@@ -590,6 +676,17 @@ pub fn parse_overrides(map: &BTreeMap<String, String>) -> HashMap<Action, KeyCod
     map.iter()
         .filter_map(|(id, key)| Some((Action::from_id(id)?, key_from_name(key)?)))
         .collect()
+}
+
+/// Enregistre une touche dans les surcharges ; la touche par défaut retire la surcharge.
+pub fn set_key(settings: &mut Settings, action: Action, key: KeyCode) {
+    if key == action.default_key() {
+        settings.keybindings.remove(action.id());
+    } else {
+        settings
+            .keybindings
+            .insert(action.id().to_owned(), key_name(key));
+    }
 }
 
 fn set_overrides(overrides: HashMap<Action, KeyCode>) {
@@ -684,6 +781,7 @@ pub fn key_label(key: KeyCode) -> String {
         KeyCode::AltLeft => Some("global.keys.alt"),
         KeyCode::Space => Some("global.keys.space"),
         KeyCode::Tab => Some("global.keys.tab"),
+        KeyCode::Backspace => Some("port.keybindingsScreen.backspace"),
         _ => None,
     };
     if let Some(id) = translated {
@@ -805,7 +903,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 19 + 23 + 26);
+        assert_eq!(seen.len(), 29 + 24 + 28);
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! en-tête « ← OPTIONS », barre latérale des catégories (Général, Interface utilisateur,
 //! Performance, Avancé), accès aux contrôles, aux mods et à « À propos », pied de version,
 //! et une ligne par réglage de `profile/application_settings.js`, dans le même ordre.
+//! L'en-tête porte aussi l'import et l'export, propres au portage
+//! ([`super::config_transfer`]).
 //!
 //! Les réglages s'enregistrent dès qu'ils changent (`settings::save_settings`). La langue
 //! n'est prise en compte qu'au prochain lancement : le dialogue `restartRequired`
@@ -10,19 +12,22 @@
 use bevy::{
     prelude::*,
     ui::Checked,
-    ui_widgets::{
-        Activate, ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb, ValueChange,
-    },
+    ui_widgets::{Activate, ScrollArea, ValueChange},
 };
 
 use crate::{
     AppState,
     hud::hud_scale::ScaledNode,
     i18n::{LANGUAGES, language_by_id, t, tf},
-    persistence::settings::{
-        AutosaveInterval, EnumChoice, LaunchLanguage, MovementSpeed, RefreshRate,
-        ScrollWheelSensitivity, Settings, UiScale, Vsync,
+    input::camera::{MIN_ZOOM_PERCENT, OVERVIEW_ZOOM_PERCENT},
+    persistence::{
+        config_files::ConfigKind,
+        settings::{
+            AutosaveInterval, EnumChoice, LaunchLanguage, MAX_REWIND_TICKS, MovementSpeed,
+            RefreshRate, ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
+        },
     },
+    screens::config_transfer::spawn_transfer_buttons,
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
     ui_kit::{
@@ -42,7 +47,7 @@ impl Plugin for SettingsUiPlugin {
             .add_systems(Update, sync_screen)
             .add_systems(
                 Update,
-                (back_on_escape, rebuild, update_percentages, update_toggles)
+                (back_on_escape, rebuild, update_slider_texts, update_toggles)
                     .chain()
                     .after(sync_screen)
                     .run_if(Screen::Settings.shown()),
@@ -150,38 +155,6 @@ impl ChoiceField for LanguageField {
     }
 }
 
-/// Seuil de la vue carte (`mapViewZoom`, propre au portage) : zoom sous lequel la vue
-/// d'ensemble remplace la vue normale, de 20 % à 100 % par pas de 10 %.
-struct MapViewZoomField;
-
-const MAP_VIEW_ZOOMS: [f32; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
-
-impl ChoiceField for MapViewZoomField {
-    fn labels(&self) -> Vec<String> {
-        MAP_VIEW_ZOOMS.iter().map(|&z| percent_label(z)).collect()
-    }
-
-    /// Choix le plus proche de la valeur enregistrée (un fichier édité à la main peut
-    /// en contenir une autre).
-    fn index(&self, settings: &Settings) -> usize {
-        MAP_VIEW_ZOOMS
-            .iter()
-            .enumerate()
-            .min_by(|(_, a), (_, b)| {
-                (*a - settings.map_view_zoom)
-                    .abs()
-                    .total_cmp(&(*b - settings.map_view_zoom).abs())
-            })
-            .map_or(0, |(i, _)| i)
-    }
-
-    fn select(&self, settings: &mut Settings, index: usize) {
-        if let Some(&zoom) = MAP_VIEW_ZOOMS.get(index) {
-            settings.map_view_zoom = zoom;
-        }
-    }
-}
-
 /// Thème : celui du système (propre au portage, voir `system_theme.rs`) puis ceux du jeu.
 struct ThemeField;
 
@@ -194,6 +167,8 @@ impl ChoiceField for ThemeField {
     fn labels(&self) -> Vec<String> {
         theme_choices()
             .map(|choice| match choice {
+                // Absent des traductions du jeu d'origine.
+                Some(ThemeId::Oled) => t("port.settings.oledTheme"),
                 Some(theme) => t(&format!("settings.labels.theme.themes.{}", theme.id())),
                 None => t("port.settings.systemTheme"),
             })
@@ -215,8 +190,9 @@ impl ChoiceField for ThemeField {
     }
 }
 
-/// Contrôle d'une ligne : interrupteur (`BoolSetting`), curseur (`RangeSetting`) ou
-/// liste de choix (`EnumSetting`).
+/// Contrôle d'une ligne : interrupteur (`BoolSetting`), curseur en pourcentage
+/// (`RangeSetting`), curseur de nombres entiers (propre au portage) ou liste de choix
+/// (`EnumSetting`).
 #[derive(Clone, Copy)]
 enum Kind {
     Toggle {
@@ -227,7 +203,36 @@ enum Kind {
         get: fn(&Settings) -> f32,
         field: fn(&mut Settings) -> &mut f32,
     },
+    Count {
+        min: u32,
+        max: u32,
+        /// Clé de traduction de la valeur affichée, avec `<amount>`.
+        unit: &'static str,
+        get: fn(&Settings) -> u32,
+        field: fn(&mut Settings) -> &mut u32,
+    },
+    /// Fraction réglée de 1 % en 1 %, entre deux bornes en pourcentage.
+    Percent {
+        bounds: (u32, u32),
+        get: fn(&Settings) -> f32,
+        field: fn(&mut Settings) -> &mut f32,
+    },
     Choice(&'static dyn ChoiceField),
+}
+
+impl Kind {
+    /// Texte affiché à gauche d'un curseur ; `None` pour les autres contrôles.
+    fn slider_label(self, settings: &Settings) -> Option<String> {
+        match self {
+            Self::Range { get, .. } | Self::Percent { get, .. } => {
+                Some(percent_label(get(settings)))
+            }
+            Self::Count { unit, get, .. } => {
+                Some(tf(unit, &[("amount", &get(settings).to_string())]))
+            }
+            Self::Toggle { .. } | Self::Choice(_) => None,
+        }
+    }
 }
 
 /// Un réglage de l'écran : identifiant du JS (clés `settings.labels.<id>`), catégorie et
@@ -250,6 +255,16 @@ macro_rules! toggle {
 macro_rules! range {
     ($field:ident) => {
         Kind::Range {
+            get: |s| s.$field,
+            field: |s| &mut s.$field,
+        }
+    };
+}
+
+macro_rules! percent {
+    ($field:ident, $bounds:expr) => {
+        Kind::Percent {
+            bounds: $bounds,
             get: |s| s.$field,
             field: |s| &mut s.$field,
         }
@@ -339,6 +354,12 @@ static SETTINGS: &[Def] = {
             toggle!(displays_on_wires_layer),
         ),
         def(
+            "upgradeTierNumerals",
+            UserInterface,
+            choice!(TierNumerals, upgrade_tier_numerals),
+        ),
+        def("uprightTrash", UserInterface, toggle!(upright_trash)),
+        def(
             "disableCutDeleteWarnings",
             Advanced,
             toggle!(disable_cut_delete_warnings),
@@ -355,7 +376,12 @@ static SETTINGS: &[Def] = {
         ),
         def("pickMinerOnPatch", Advanced, toggle!(pick_miner_on_patch)),
         def("mapResourcesScale", Advanced, range!(map_resources_scale)),
-        def("mapViewZoom", Advanced, Kind::Choice(&MapViewZoomField)),
+        def(
+            "mapViewZoom",
+            Advanced,
+            percent!(map_view_zoom, OVERVIEW_ZOOM_PERCENT),
+        ),
+        def("minZoom", Advanced, percent!(min_zoom, MIN_ZOOM_PERCENT)),
         def(
             "refreshRate",
             Performance,
@@ -373,7 +399,19 @@ static SETTINGS: &[Def] = {
             toggle!(low_quality_textures),
         ),
         def("simplifiedBelts", Performance, toggle!(simplified_belts)),
-        // Réglage du portage, après ceux du jeu d'origine.
+        // Réglages du portage, après ceux du jeu d'origine.
+        def("tickRewind", Performance, toggle!(tick_rewind)),
+        def(
+            "tickRewindLimit",
+            Performance,
+            Kind::Count {
+                min: 1,
+                max: MAX_REWIND_TICKS,
+                unit: "port.settings.ticks",
+                get: |s| s.tick_rewind_limit,
+                field: |s| &mut s.tick_rewind_limit,
+            },
+        ),
         def("vsync", Performance, choice!(Vsync, vsync)),
     ]
 };
@@ -381,11 +419,16 @@ static SETTINGS: &[Def] = {
 /// Réglages absents du jeu d'origine : leurs textes sont sous `port.settings.labels`.
 const PORT_SETTINGS: &[&str] = &[
     "mapViewZoom",
+    "minZoom",
     "waypointShapes",
     "machineUtilization",
     "displaysOnWiresLayer",
+    "upgradeTierNumerals",
+    "uprightTrash",
     "autoTunnels",
     "wiresLayerPickAndDelete",
+    "tickRewind",
+    "tickRewindLimit",
     "vsync",
 ];
 
@@ -406,10 +449,15 @@ fn settings_of(category: Category) -> impl Iterator<Item = (usize, &'static Def)
         .filter(move |(_, d)| d.category == category)
 }
 
+/// Fraction en pourcentage entier.
+fn to_percent(value: f32) -> u32 {
+    (value * 100.0).round() as u32
+}
+
 fn percent_label(value: f32) -> String {
     tf(
         "settings.rangeSliderPercentage",
-        &[("amount", &((value * 100.0).round() as i32).to_string())],
+        &[("amount", &to_percent(value).to_string())],
     )
 }
 
@@ -430,11 +478,12 @@ fn version_label() -> String {
 // ---------------------------------------------------------------------------
 // Construction de l'écran
 
-/// Catégorie affichée, et demande de reconstruction (après un choix dans une liste).
+/// Catégorie affichée, et demande de reconstruction (après un choix dans une liste ou
+/// l'import d'un fichier).
 #[derive(Resource, Debug, Default)]
-struct View {
+pub(super) struct View {
     category: Category,
-    dirty: bool,
+    pub(super) dirty: bool,
 }
 
 /// Racine de l'écran ; retient ce qui a servi à le construire.
@@ -462,9 +511,9 @@ enum Action {
 #[derive(Component, Debug, Clone, Copy)]
 struct Widget(usize);
 
-/// Pourcentage affiché à gauche du curseur `SETTINGS[i]`.
+/// Valeur affichée à gauche du curseur `SETTINGS[i]`.
 #[derive(Component, Debug, Clone, Copy)]
-struct PercentText(usize);
+struct SliderText(usize);
 
 /// Crée ou retire l'écran selon l'état et l'overlay.
 fn sync_screen(
@@ -520,6 +569,7 @@ fn rebuild(
         p.spawn(ui_kit::screen_header()).with_children(|header| {
             header.spawn((Action::Back, ui_kit::back_button()));
             header.spawn(ui_kit::screen_title(t("settings.title"), palette));
+            spawn_transfer_buttons(header, ConfigKind::Settings);
         });
         p.spawn(ui_kit::screen_panel(palette))
             .with_children(|panel| {
@@ -536,7 +586,7 @@ fn rebuild(
                         }),
                     ))
                     .with_children(|content| {
-                        spawn_sidebar(content, palette, category, in_game);
+                        spawn_sidebar(content, settings.theme, category, in_game);
                         spawn_list(content, palette, &settings, category, scroll);
                     });
             });
@@ -545,10 +595,11 @@ fn rebuild(
 
 fn spawn_sidebar(
     parent: &mut ChildSpawnerCommands,
-    palette: &Palette,
+    theme: ThemeId,
     active: Category,
     in_game: bool,
 ) {
+    let palette = ui_kit::palette(theme);
     parent
         .spawn((
             Node {
@@ -579,7 +630,7 @@ fn spawn_sidebar(
             // Les mods et « À propos » sont des états à part : en partie, y aller
             // quitterait la partie, ils sont donc masqués.
             if !in_game {
-                bar.spawn((Action::Mods, mods_tab()));
+                bar.spawn((Action::Mods, mods_tab(theme)));
             }
             bar.spawn((
                 Node {
@@ -608,9 +659,11 @@ fn spawn_sidebar(
 const VERSION_COLOR: Color = Color::srgb_u8(0xaa, 0xad, 0xaf);
 /// `lighten($modsColor, 38)` : fond du bouton des mods.
 const MODS_TAB_BG: Color = Color::srgb_u8(0xfa, 0xe1, 0xfc);
+/// Le même en thème OLED, qui évite les grands aplats clairs.
+const MODS_TAB_BG_OLED: Color = Color::srgb_u8(0x2a, 0x0c, 0x2d);
 
 /// Bouton rose des mods avec la pastille « NEW! » (`button.manageMods`).
-fn mods_tab() -> impl Bundle {
+fn mods_tab(theme: ThemeId) -> impl Bundle {
     (
         bevy::ui_widgets::Button,
         bevy::ui_widgets::ActivateOnPress,
@@ -625,7 +678,10 @@ fn mods_tab() -> impl Bundle {
             n.padding = UiRect::new(s.px(5.0), s.px(2.5), s.px(2.5), s.px(2.5));
             n.border_radius = BorderRadius::all(s.px(3.0));
         }),
-        BackgroundColor(MODS_TAB_BG),
+        BackgroundColor(match theme {
+            ThemeId::Dark | ThemeId::Light => MODS_TAB_BG,
+            ThemeId::Oled => MODS_TAB_BG_OLED,
+        }),
         children![
             ui_kit::text(
                 ui_kit::upper(t("mods.title")),
@@ -686,30 +742,7 @@ fn spawn_list(
                     }
                 })
                 .id();
-            // Barre de défilement fine à droite (celle du navigateur dans l'original).
-            area.spawn((
-                Scrollbar {
-                    target: list,
-                    orientation: ControlOrientation::Vertical,
-                    min_thumb_length: 20.0,
-                },
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: px(0),
-                    top: px(0),
-                    bottom: px(0),
-                    ..default()
-                },
-                ScaledNode::new(|n, s| n.width = s.px(4.0)),
-                BackgroundColor(palette.row_bg),
-                children![(
-                    ScrollbarThumb {
-                        border_radius: BorderRadius::all(px(2)),
-                        ..default()
-                    },
-                    BackgroundColor(palette.toggle_off),
-                )],
-            ));
+            area.spawn(ui_kit::list_scrollbar(list, palette));
         });
 }
 
@@ -735,15 +768,31 @@ fn spawn_row(
                 ChildOf(control),
             ));
         }
-        Kind::Range { get, .. } => {
-            let value = get(settings);
+        Kind::Range { .. } | Kind::Count { .. } | Kind::Percent { .. } => {
             commands.spawn((
-                PercentText(index),
-                ui_kit::text(percent_label(value), font::PLAIN, palette.text),
+                SliderText(index),
+                ui_kit::text(
+                    def.kind.slider_label(settings).unwrap_or_default(),
+                    font::PLAIN,
+                    palette.text,
+                ),
                 ScaledNode::new(|n, s| n.margin = UiRect::right(s.px(2.0))),
                 ChildOf(control),
             ));
-            commands.spawn((Widget(index), ui_kit::slider(value), ChildOf(control)));
+            let mut slider = commands.spawn((Widget(index), ChildOf(control)));
+            match def.kind {
+                Kind::Range { get, .. } => {
+                    slider.insert(ui_kit::slider(get(settings)));
+                }
+                Kind::Count { min, max, get, .. } => {
+                    slider.insert(ui_kit::count_slider(get(settings), min, max));
+                }
+                Kind::Percent { bounds, get, .. } => {
+                    let (min, max) = bounds;
+                    slider.insert(ui_kit::count_slider(to_percent(get(settings)), min, max));
+                }
+                Kind::Toggle { .. } | Kind::Choice(_) => {}
+            }
         }
         Kind::Choice(field) => {
             let labels = field.labels();
@@ -763,16 +812,15 @@ fn spawn_row(
 // ---------------------------------------------------------------------------
 // Réactions
 
-fn update_percentages(settings: Res<Settings>, mut texts: Query<(&PercentText, &mut Text)>) {
+fn update_slider_texts(settings: Res<Settings>, mut texts: Query<(&SliderText, &mut Text)>) {
     if !settings.is_changed() {
         return;
     }
-    for (&PercentText(index), mut text) in &mut texts {
-        if let Kind::Range { get, .. } = SETTINGS[index].kind {
-            let label = percent_label(get(&settings));
-            if text.0 != label {
-                text.0 = label;
-            }
+    for (&SliderText(index), mut text) in &mut texts {
+        if let Some(label) = SETTINGS[index].kind.slider_label(&settings)
+            && text.0 != label
+        {
+            text.0 = label;
         }
     }
 }
@@ -821,12 +869,35 @@ fn on_slide(
     let (Ok(&Widget(index)), Some(mut settings)) = (widgets.get(change.source), settings) else {
         return;
     };
-    if let Kind::Range { field, .. } = SETTINGS[index].kind {
-        let value = change.value.clamp(0.0, 1.0);
-        let slot = field(&mut settings);
-        if *slot != value {
-            *slot = value;
+    // `settings` n'est modifié que si la valeur change, pour ne pas l'enregistrer sans fin.
+    match SETTINGS[index].kind {
+        Kind::Range { get, field } => {
+            let value = change.value.clamp(0.0, 1.0);
+            if get(&settings) != value {
+                *field(&mut settings) = value;
+            }
         }
+        Kind::Count {
+            min,
+            max,
+            get,
+            field,
+            ..
+        } => {
+            let value = (change.value.round() as u32).clamp(min, max);
+            if get(&settings) != value {
+                *field(&mut settings) = value;
+            }
+        }
+        Kind::Percent { bounds, get, field } => {
+            let (min, max) = bounds;
+            let percent = (change.value.round() as u32).clamp(min, max);
+            let value = percent as f32 / 100.0;
+            if get(&settings) != value {
+                *field(&mut settings) = value;
+            }
+        }
+        Kind::Toggle { .. } | Kind::Choice(_) => {}
     }
 }
 
@@ -949,7 +1020,9 @@ mod tests {
                 "compactBuildingInfo",
                 "waypointShapes",
                 "machineUtilization",
-                "displaysOnWiresLayer"
+                "displaysOnWiresLayer",
+                "upgradeTierNumerals",
+                "uprightTrash"
             ]
         );
         assert_eq!(
@@ -960,11 +1033,13 @@ mod tests {
                 "disableTileGrid",
                 "lowQualityTextures",
                 "simplifiedBelts",
+                "tickRewind",
+                "tickRewindLimit",
                 "vsync"
             ]
         );
         let advanced = ids(Category::Advanced);
-        assert_eq!(advanced.len(), 17);
+        assert_eq!(advanced.len(), 18);
         assert_eq!(advanced[0], "autosaveInterval");
         // Juste après `enableTunnelSmartplace`, l'autre réglage des tunnels.
         assert_eq!(advanced[8], "enableTunnelSmartplace");
@@ -972,6 +1047,7 @@ mod tests {
         assert_eq!(advanced[10], "wiresLayerPickAndDelete");
         assert_eq!(advanced[15], "mapResourcesScale");
         assert_eq!(advanced[16], "mapViewZoom");
+        assert_eq!(advanced[17], "minZoom");
     }
 
     #[test]
@@ -985,9 +1061,21 @@ mod tests {
                     assert_eq!(get(&settings), !before, "{}", def.id);
                     assert_ne!(settings, Settings::default(), "{}", def.id);
                 }
-                Kind::Range { get, field } => {
+                Kind::Range { get, field } | Kind::Percent { get, field, .. } => {
                     *field(&mut settings) = 0.25;
                     assert_eq!(get(&settings), 0.25, "{}", def.id);
+                }
+                Kind::Count {
+                    min,
+                    max,
+                    get,
+                    field,
+                    ..
+                } => {
+                    assert!((min..=max).contains(&get(&settings)), "{}", def.id);
+                    *field(&mut settings) = min;
+                    assert_eq!(get(&settings), min, "{}", def.id);
+                    assert_ne!(settings, Settings::default(), "{}", def.id);
                 }
                 Kind::Choice(choice) => {
                     let labels = choice.labels();
@@ -1014,19 +1102,65 @@ mod tests {
         }
     }
 
+    /// Les curseurs des zooms vont de 1 % en 1 % entre leurs bornes, et le défaut du jeu
+    /// d'origine y tombe juste.
     #[test]
-    fn map_view_zoom_defaults_to_the_original_threshold() {
-        let settings = Settings::default();
-        assert_eq!(settings.map_view_zoom, crate::input::camera::OVERVIEW_ZOOM);
-        assert_eq!(
-            MAP_VIEW_ZOOMS[MapViewZoomField.index(&settings)],
-            crate::input::camera::OVERVIEW_ZOOM
-        );
-        let odd = Settings {
-            map_view_zoom: 0.43,
-            ..Settings::default()
-        };
-        assert_eq!(MAP_VIEW_ZOOMS[MapViewZoomField.index(&odd)], 0.4);
+    fn the_zoom_sliders_store_whole_percents() {
+        crate::i18n::tests::use_test_translations();
+        let cases = [
+            (
+                "mapViewZoom",
+                0.9,
+                [(43.4_f32, 0.43), (0.0, 0.2), (500.0, 1.0)],
+            ),
+            ("minZoom", 0.1, [(6.6_f32, 0.07), (0.0, 0.01), (500.0, 0.5)]),
+        ];
+        for (id, default, slides) in cases {
+            let index = SETTINGS.iter().position(|d| d.id == id).unwrap();
+            let Kind::Percent { get, .. } = SETTINGS[index].kind else {
+                panic!("{id} n'est pas un curseur en pourcentage");
+            };
+            let mut app = App::new();
+            app.init_resource::<Settings>().add_observer(on_slide);
+            let source = app.world_mut().spawn(Widget(index)).id();
+            let slide = |app: &mut App, value: f32| {
+                app.world_mut().trigger(ValueChange {
+                    source,
+                    value,
+                    is_final: true,
+                });
+                get(app.world().resource::<Settings>())
+            };
+            assert_eq!(get(app.world().resource::<Settings>()), default, "{id}");
+            assert_eq!(slide(&mut app, default * 100.0), default, "{id}");
+            for (slid, expected) in slides {
+                assert_eq!(slide(&mut app, slid), expected, "{id}");
+            }
+        }
+    }
+
+    /// Le curseur des ticks arrondit à l'entier et reste entre ses bornes.
+    #[test]
+    fn the_rewind_slider_stores_whole_ticks() {
+        crate::i18n::tests::use_test_translations();
+        let index = SETTINGS
+            .iter()
+            .position(|d| d.id == "tickRewindLimit")
+            .unwrap();
+        let mut app = App::new();
+        app.init_resource::<Settings>().add_observer(on_slide);
+        let source = app.world_mut().spawn(Widget(index)).id();
+        for (slid, expected) in [(12.4_f32, 12), (0.0, 1), (99.0, 60)] {
+            app.world_mut().trigger(ValueChange {
+                source,
+                value: slid,
+                is_final: true,
+            });
+            let settings = app.world().resource::<Settings>();
+            assert_eq!(settings.tick_rewind_limit, expected);
+            let label = SETTINGS[index].kind.slider_label(settings).unwrap();
+            assert!(label.starts_with(&expected.to_string()), "{label}");
+        }
     }
 
     #[test]

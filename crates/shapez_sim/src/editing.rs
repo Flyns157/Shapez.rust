@@ -10,10 +10,10 @@ use shapez_core::{Rotation, ShapeDef, TilePos};
 
 use crate::{
     SimWorld,
-    building::{Building, Layer},
-    hub_goals::Reward,
+    building::{Building, BuildingKind, Layer, MirrorFit, Variant, dimensions, mirrored},
+    factory::Storage,
     placement::{BuildingId, CommandError, Placement, SimCommand, SimEvent},
-    upgrades::find_nice_integer_value,
+    upgrades::{UpgradeKind, find_nice_integer_value},
 };
 
 /// Forme qui paie les plans (`getBlueprintShapeKey`).
@@ -25,7 +25,8 @@ pub fn blueprint_shape() -> ShapeDef {
     *SHAPE
 }
 
-/// Effet net d'une action sur les bâtiments.
+/// Effet net d'une action sur les bâtiments et, en mode créatif, sur le contenu des
+/// stockages, le niveau et les améliorations.
 ///
 /// Les identifiants ne servent qu'à réunir les étapes d'une même action : un bâtiment
 /// reposé par une annulation en reçoit un nouveau. [`SimWorld::revert`] retrouve donc
@@ -39,6 +40,13 @@ pub struct Transaction {
     /// Bâtiments restés en place mais réglés ou réorientés, dans leur état d'avant
     /// l'action.
     pub changed: Vec<(BuildingId, Building)>,
+    /// Stockages remplis ou vidés à la main, par tuile d'origine, avec leur contenu
+    /// d'avant l'action.
+    pub storages: Vec<(TilePos, Storage)>,
+    /// Niveau d'avant l'action, si elle l'a changé.
+    pub level: Option<u32>,
+    /// Paliers d'avant l'action des familles qu'elle a changées.
+    pub upgrades: Vec<(UpgradeKind, usize)>,
 }
 
 /// Position d'un bâtiment dans une liste ; les derniers ajoutés d'abord, ce sont eux
@@ -49,7 +57,16 @@ fn position(list: &[(BuildingId, Building)], id: BuildingId) -> Option<usize> {
 
 impl Transaction {
     pub fn is_empty(&self) -> bool {
-        self.placed.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+        self.upgrades.is_empty() && self.is_only_upgrades()
+    }
+
+    /// L'action ne touche à rien d'autre que les améliorations.
+    pub fn is_only_upgrades(&self) -> bool {
+        self.placed.is_empty()
+            && self.removed.is_empty()
+            && self.changed.is_empty()
+            && self.storages.is_empty()
+            && self.level.is_none()
     }
 
     fn on_placed(&mut self, id: BuildingId, building: Building) {
@@ -76,6 +93,19 @@ impl Transaction {
         self.removed.push((id, before.unwrap_or(building)));
     }
 
+    /// Comme pour les bâtiments, seul compte le contenu d'avant la première étape.
+    fn on_storage_set(&mut self, tile: TilePos, previous: Storage) {
+        if self.storages.iter().all(|(t, _)| *t != tile) {
+            self.storages.push((tile, previous));
+        }
+    }
+
+    fn on_upgrade_set(&mut self, kind: UpgradeKind, previous: usize) {
+        if self.upgrades.iter().all(|(k, _)| *k != kind) {
+            self.upgrades.push((kind, previous));
+        }
+    }
+
     /// Ajoute une transaction appliquée juste après (une action en plusieurs étapes,
     /// comme un glisser de convoyeurs, s'annule d'un coup).
     pub fn merge(&mut self, next: Transaction) {
@@ -88,12 +118,19 @@ impl Transaction {
         for (id, building) in next.placed {
             self.on_placed(id, building);
         }
+        for (tile, previous) in next.storages {
+            self.on_storage_set(tile, previous);
+        }
+        self.level = self.level.or(next.level);
+        for (kind, previous) in next.upgrades {
+            self.on_upgrade_set(kind, previous);
+        }
     }
 }
 
 impl SimWorld {
-    /// Applique des commandes de pose, de suppression et de réglage, en ignorant celles
-    /// qui échouent, et renvoie leur effet net.
+    /// Applique des commandes, en ignorant celles qui échouent, et renvoie leur effet net.
+    /// Un achat d'amélioration n'en fait pas partie : il ne s'annule pas.
     pub fn apply_all(&mut self, commands: impl IntoIterator<Item = SimCommand>) -> Transaction {
         let start = self.events.len();
         for command in commands {
@@ -110,7 +147,12 @@ impl SimWorld {
                 SimEvent::BuildingPlaced { id, building } => tx.on_placed(id, building),
                 SimEvent::BuildingChanged { id, previous, .. } => tx.on_changed(id, previous),
                 SimEvent::BuildingRemoved { id, building } => tx.on_removed(id, building),
-                _ => {}
+                SimEvent::StorageSet { tile, previous } => tx.on_storage_set(tile, previous),
+                SimEvent::LevelSet { previous } => {
+                    tx.level.get_or_insert(previous);
+                }
+                SimEvent::UpgradeSet { kind, previous } => tx.on_upgrade_set(kind, previous),
+                SimEvent::LevelCompleted(_) | SimEvent::UpgradePurchased { .. } => {}
             }
         }
         // État final des bâtiments posés, après orientation automatique.
@@ -122,6 +164,14 @@ impl SimWorld {
         // Un voisin réorienté puis revenu à son état de départ n'a pas changé.
         tx.changed
             .retain(|(id, before)| self.buildings.get(*id) != Some(before));
+        // De même pour un stockage déjà plein, un niveau ou un palier à sa limite.
+        tx.storages.retain(|(tile, before)| {
+            self.storage_at(*tile)
+                .is_ok_and(|(_, storage)| storage != *before)
+        });
+        tx.level = tx.level.filter(|&before| before != self.hub.level);
+        tx.upgrades
+            .retain(|&(kind, before)| self.hub.upgrade_level(kind) != before);
         tx
     }
 
@@ -138,7 +188,8 @@ impl SimWorld {
 
     /// Défait une transaction : retire ce qu'elle a posé (s'il est toujours là),
     /// repose ce qu'elle a retiré (si la place est libre), puis rend leur orientation et
-    /// leur réglage aux bâtiments touchés. Renvoie la transaction inverse.
+    /// leur réglage aux bâtiments touchés, leur contenu aux stockages, et rétablit niveau
+    /// et paliers. Renvoie la transaction inverse.
     pub fn revert(&mut self, tx: &Transaction) -> Transaction {
         let start = self.events.len();
         for (_, building) in &tx.placed {
@@ -161,6 +212,16 @@ impl SimWorld {
             if let Some(id) = self.find_same(building) {
                 self.restore_state(id, building);
             }
+        }
+        for &(tile, storage) in &tx.storages {
+            // Le stockage a pu être supprimé depuis.
+            let _ = self.replace_storage(tile, storage);
+        }
+        if let Some(level) = tx.level {
+            let _ = self.apply(SimCommand::SetLevel(level));
+        }
+        for &(kind, level) in &tx.upgrades {
+            let _ = self.apply(SimCommand::SetUpgradeLevel { kind, level });
         }
         self.transaction_since(start)
     }
@@ -196,6 +257,25 @@ impl SimWorld {
         self.apply_all(commands)
     }
 
+    /// Passe chaque câble de `ids` à l'autre couleur ; les autres bâtiments sont ignorés.
+    /// Un câble change de couleur en étant reposé, comme quand le joueur repasse dessus :
+    /// il reçoit un nouvel identifiant et les formes voisines sont recalculées.
+    pub fn invert_wires(&mut self, ids: &[BuildingId]) -> Transaction {
+        let commands: Vec<SimCommand> = ids
+            .iter()
+            .filter_map(|&id| self.buildings.get(id))
+            .filter(|b| b.kind == BuildingKind::Wire)
+            .map(|b| {
+                let variant = match b.variant {
+                    Variant::Second => Variant::Default,
+                    _ => Variant::Second,
+                };
+                SimCommand::Place(Placement::of_building(b).with_variant(variant))
+            })
+            .collect();
+        self.apply_all(commands)
+    }
+
     /// Pose un plan avec son point d'ancrage en `tile`, en payant son coût en formes
     /// de plan (`tryPlace` puis `takeShapeByKey`). Les bâtiments bloqués sont sautés.
     pub fn place_blueprint(
@@ -213,10 +293,9 @@ impl SimWorld {
         if placements.is_empty() {
             return Err(CommandError::Blocked { tile });
         }
+        let cost = blueprint.cost(self);
         let tx = self.apply_all(placements.into_iter().map(SimCommand::Place));
-        let paid = self
-            .hub
-            .take_by_key(BLUEPRINT_SHAPE, blueprint.cost(), &self.registry);
+        let paid = self.hub.take_by_key(BLUEPRINT_SHAPE, cost, &self.registry);
         debug_assert!(paid, "coût vérifié avant la pose");
         Ok(tx)
     }
@@ -226,6 +305,8 @@ impl SimWorld {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Blueprint {
     entries: Vec<Placement>,
+    /// Le plan est le reflet de l'original (un nombre impair de miroirs).
+    mirrored: bool,
 }
 
 impl Blueprint {
@@ -260,7 +341,10 @@ impl Blueprint {
                 p
             })
             .collect();
-        Some(Self { entries })
+        Some(Self {
+            entries,
+            mirrored: false,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -299,13 +383,65 @@ impl Blueprint {
         }
     }
 
-    /// Coût en formes de plan.
-    pub fn cost(&self) -> u64 {
-        blueprint_cost(self.entries.len())
+    /// Miroir gauche-droite par rapport à la tuile d'ancrage (mod « Reflection »). Chaque
+    /// bâtiment garde l'emprise de son reflet et prend sa variante miroir s'il en a une.
+    pub fn mirror_horizontal(&mut self) {
+        for p in &mut self.entries {
+            let (w, h) = dimensions(p.kind, p.variant);
+            let reflection = mirrored(p.kind, p.variant, p.rotation_variant);
+            // Tuile du bâtiment dont le reflet devient l'origine.
+            let corner = match reflection.turn {
+                Rotation::R180 => TilePos::new(0, h - 1),
+                _ => TilePos::new(w - 1, 0),
+            };
+            let corner = p.building().local_to_world(corner);
+            p.origin = TilePos::new(-corner.x, corner.y);
+            p.rotation = p.rotation.inverted().then(reflection.turn);
+            p.original_rotation = p.original_rotation.inverted().then(reflection.turn);
+            p.variant = reflection.variant;
+            p.rotation_variant = reflection.rotation_variant;
+        }
+        self.mirrored = !self.mirrored;
+    }
+
+    /// Miroir haut-bas : un miroir gauche-droite suivi d'un demi-tour.
+    pub fn mirror_vertical(&mut self) {
+        self.mirror_horizontal();
+        self.rotate_cw();
+        self.rotate_cw();
+    }
+
+    /// Nombre de bâtiments que le miroir n'a pas pu refléter fidèlement ; 0 si le plan
+    /// est à l'endroit. Les sorties de signal d'un lecteur ou d'un stockage ne comptent
+    /// que si le plan a des câbles.
+    pub fn mirror_mismatches(&self) -> usize {
+        if !self.mirrored {
+            return 0;
+        }
+        let wires = self.has_layer(Layer::Wires);
+        self.entries
+            .iter()
+            .filter(
+                |p| match mirrored(p.kind, p.variant, p.rotation_variant).fit {
+                    MirrorFit::Exact => false,
+                    MirrorFit::SwappedSignals => wires,
+                    MirrorFit::Misaligned => true,
+                },
+            )
+            .count()
+    }
+
+    /// Coût en formes de plan ; gratuit en mode créatif.
+    pub fn cost(&self, world: &SimWorld) -> u64 {
+        if world.mode().is_creative() {
+            0
+        } else {
+            blueprint_cost(self.entries.len())
+        }
     }
 
     pub fn can_afford(&self, world: &SimWorld) -> bool {
-        world.hub.stored_by_key(BLUEPRINT_SHAPE, &world.registry) >= self.cost()
+        world.hub.stored_by_key(BLUEPRINT_SHAPE, &world.registry) >= self.cost(world)
     }
 
     /// `canPlace` : au moins un bâtiment trouve sa place.
@@ -322,11 +458,6 @@ impl Blueprint {
 )]
 pub fn blueprint_cost(n: usize) -> u64 {
     find_nice_integer_value(4.0 * (n as f64).powf(1.1)) as u64
-}
-
-/// Copier-coller réservé aux plans débloqués (niveau 12), comme dans le JS.
-pub fn blueprints_unlocked(world: &SimWorld) -> bool {
-    world.hub.is_reward_unlocked(Reward::Blueprints)
 }
 
 /// Piles d'annulation et de rétablissement.
@@ -381,6 +512,16 @@ impl History {
             }
         }
         false
+    }
+
+    /// Prochaine action à annuler.
+    pub fn next_undo(&self) -> Option<&Transaction> {
+        self.undo.last()
+    }
+
+    /// Prochaine action à rétablir.
+    pub fn next_redo(&self) -> Option<&Transaction> {
+        self.redo.last()
     }
 
     pub fn can_undo(&self) -> bool {

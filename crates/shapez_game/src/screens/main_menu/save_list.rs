@@ -15,12 +15,16 @@ use crate::{
     i18n::{t, tf},
     persistence::saves::Saves,
     persistence::settings::Settings,
-    ui_kit::{self, ButtonStyle, DarkThemeInvert, HoverFade, colors, font, styled_button, text},
+    theme::ThemeId,
+    ui_kit::{
+        self, ButtonStyle, CopyText, DarkThemeInvert, HoverFade, colors, copy_text, font,
+        styled_button, text,
+    },
 };
 
 use super::{
     BUTTONS_BG, DARK_CARD, DARK_CONTROLS, LINE_PIXELS, MainPanel, MenuButton, MenuState, RESUME_BG,
-    RESUME_BG_DARK, SaveList, is_dark,
+    RESUME_BG_DARK, SaveList,
 };
 
 /// « il y a 3 heures » (`formatSecondsToTimeAgo` de `core/utils.js`).
@@ -61,23 +65,29 @@ pub(super) struct PanelColors {
     dim: Color,
 }
 
-pub(super) fn panel_colors(dark: bool) -> PanelColors {
-    if dark {
-        PanelColors {
+pub(super) fn panel_colors(theme: ThemeId) -> PanelColors {
+    match theme {
+        ThemeId::Dark => PanelColors {
             panel: DARK_CONTROLS,
             resume: RESUME_BG_DARK,
             card: DARK_CARD,
             text: Color::WHITE,
             dim: Color::WHITE.with_alpha(0.32),
-        }
-    } else {
-        PanelColors {
+        },
+        ThemeId::Oled => PanelColors {
+            panel: ui_kit::OLED.panel_bg,
+            resume: Color::srgb_u8(0x2a, 0x2c, 0x35),
+            card: ui_kit::OLED.row_bg,
+            text: ui_kit::OLED.heading,
+            dim: ui_kit::OLED.text_dim,
+        },
+        ThemeId::Light => PanelColors {
             panel: Color::srgba(1.0, 1.0, 1.0, 0.9),
             resume: RESUME_BG,
             card: Color::srgb_u8(0xee, 0xee, 0xee),
             text: Color::srgb_u8(0x33, 0x33, 0x33),
             dim: Color::srgb_u8(0x33, 0x33, 0x33).with_alpha(0.7),
-        }
+        },
     }
 }
 
@@ -121,8 +131,7 @@ pub(super) fn refresh_saves(
         return;
     }
     state.dirty = false;
-    let dark = is_dark(&settings);
-    let colors = panel_colors(dark);
+    let colors = panel_colors(settings.theme);
     let entries = saves.0.as_ref().map(SaveDir::list).unwrap_or_default();
     let latest = entries.iter().find(|e| e.meta.is_ok()).cloned();
 
@@ -139,6 +148,7 @@ pub(super) fn refresh_saves(
                 n.border_radius = BorderRadius::all(s.px(ui_kit::RADIUS));
             }),
             BackgroundColor(colors.panel),
+            Outline::new(px(1), px(0), ui_kit::palette(settings.theme).outline),
             BoxShadow::new(
                 Color::srgba(0.0, 0.0, 0.0, 0.2),
                 px(0),
@@ -171,7 +181,7 @@ pub(super) fn spawn_card(
                     GridTrack::auto(),
                     GridTrack::auto(),
                 ],
-                grid_template_rows: vec![GridTrack::auto(), GridTrack::auto()],
+                grid_template_rows: vec![GridTrack::auto(); 3],
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -414,7 +424,7 @@ fn spawn_save_entries(
     }
 }
 
-/// Niveau et ancienneté de la sauvegarde, sous son nom.
+/// Niveau et ancienneté de la sauvegarde, sous son nom, puis sa seed (ajout du portage).
 fn spawn_card_details(
     commands: &mut Commands,
     entry: &SaveEntry,
@@ -424,7 +434,16 @@ fn spawn_card_details(
 ) {
     let (level, ago) = match &entry.meta {
         Ok(meta) => (
-            tf("mainMenu.savegameLevel", &[("x", &meta.level.to_string())]),
+            tf(
+                "port.menu.levelAndMode",
+                &[
+                    (
+                        "level",
+                        &tf("mainMenu.savegameLevel", &[("x", &meta.level.to_string())]),
+                    ),
+                    ("mode", &super::new_game::mode_name(meta.mode)),
+                ],
+            ),
             time_ago(now.saturating_sub(meta.saved_at)),
         ),
         Err(_) => (
@@ -451,6 +470,21 @@ fn spawn_card_details(
         },
         ChildOf(card),
     ));
+    if let Ok(meta) = &entry.meta {
+        let seed = meta.seed.to_string();
+        let label = tf("port.menu.seed", &[("seed", &seed)]);
+        commands.spawn((
+            copy_text(CopyText::new(label, seed), font::SMALL, dim),
+            Node {
+                grid_column: GridPlacement::start_span(1, 2),
+                grid_row: GridPlacement::start(3),
+                // La zone cliquable s'arrête au texte.
+                justify_self: JustifySelf::Start,
+                ..default()
+            },
+            ChildOf(card),
+        ));
+    }
 }
 
 /// Icônes exporter et supprimer, et bouton de reprise (grisé si illisible).
@@ -486,7 +520,7 @@ fn spawn_card_buttons(
             0.0,
             Node {
                 grid_column: GridPlacement::start(3),
-                grid_row: GridPlacement::start(2),
+                grid_row: GridPlacement::start_span(2, 2),
                 align_self: AlignSelf::End,
                 ..default()
             },
@@ -498,7 +532,7 @@ fn spawn_card_buttons(
         .spawn((
             Node {
                 grid_column: GridPlacement::start(4),
-                grid_row: GridPlacement::start_span(1, 2),
+                grid_row: GridPlacement::start_span(1, 3),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
@@ -533,5 +567,42 @@ fn spawn_card_buttons(
             Hovered::default(),
             HoverFade::default(),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+    use shapez_save::SaveMeta;
+    use shapez_sim::SimWorld;
+
+    use super::*;
+
+    /// Textes affichés sous le nom de `entry`.
+    fn details(entry: SaveEntry) -> Vec<String> {
+        crate::i18n::tests::use_test_translations();
+        let mut world = World::new();
+        world
+            .run_system_once(move |mut commands: Commands| {
+                let card = commands.spawn_empty().id();
+                spawn_card_details(&mut commands, &entry, 0, Color::WHITE, card);
+            })
+            .expect("carte");
+        world
+            .query::<&Text>()
+            .iter(&world)
+            .map(|text| text.0.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_card_shows_the_seed_of_its_save() {
+        let meta = SaveMeta::of(&SimWorld::new_game(98_765));
+        let texts = details(SaveEntry {
+            name: "partie".to_owned(),
+            path: "partie.shapezsave".into(),
+            meta: Ok(meta),
+        });
+        assert!(texts.contains(&tf("port.menu.seed", &[("seed", "98765")])));
     }
 }

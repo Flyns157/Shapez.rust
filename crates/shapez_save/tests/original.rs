@@ -17,6 +17,7 @@ use shapez_save::{
 use shapez_sim::{
     SimWorld,
     building::{BuildingKind, Layer},
+    mode::GameMode,
     units::SECOND,
     upgrades::UpgradeKind,
 };
@@ -45,7 +46,7 @@ fn imports_an_original_savegame() {
     assert_eq!(world.time(), 754 * SECOND + SECOND / 2);
 
     // Bâtiments : 14 entités, dont 2 de mods et 1 qui chevauche un convoyeur.
-    assert_eq!(world.buildings.len(), 11);
+    assert_eq!(world.buildings.len(), 12);
     assert_eq!(
         building(&world, 0, 0, Layer::Regular).kind,
         BuildingKind::Hub
@@ -98,6 +99,9 @@ fn imports_an_original_savegame() {
             .is_reward_unlocked(shapez_sim::hub_goals::Reward::CutterAndTrash)
     );
 
+    // Un producteur de formes vient d'un bac à sable : la partie devient créative.
+    assert_eq!(world.mode(), GameMode::Creative);
+
     // Repères (sans celui du hub) et formes épinglées.
     assert_eq!(world.marks.waypoints.len(), 1);
     let w = &world.marks.waypoints[0];
@@ -111,10 +115,7 @@ fn imports_an_original_savegame() {
         warnings,
         vec![
             ImportWarning::Mods(vec!["Sandbox".to_owned()]),
-            ImportWarning::UnsupportedBuildings(vec![
-                ("item_producer".to_owned(), 1),
-                ("modded_building".to_owned(), 1),
-            ]),
+            ImportWarning::UnsupportedBuildings(vec![("modded_building".to_owned(), 1),]),
             ImportWarning::Overlapping(1),
             ImportWarning::ItemsInTransit(3),
             ImportWarning::UnknownUpgrades(vec!["modded".to_owned()]),
@@ -130,7 +131,7 @@ fn import_file_converts_originals_and_checks_native_files() {
     assert_eq!(imported.meta.level, 7);
     let (meta, world) = decode(&imported.bytes).unwrap();
     assert_eq!(meta, imported.meta);
-    assert_eq!(world.buildings.len(), 11);
+    assert_eq!(world.buildings.len(), 12);
 
     // Un fichier natif est gardé tel quel.
     let native = import_file(&imported.bytes).unwrap();
@@ -194,7 +195,7 @@ fn export_to_the_original_format_roundtrips() {
     let bin = write_original(&world);
     let data = container::decode(&bin).unwrap();
     assert_eq!(data["version"], 1010);
-    assert_eq!(data["dump"]["entities"].as_array().unwrap().len(), 11);
+    assert_eq!(data["dump"]["entities"].as_array().unwrap().len(), 12);
     assert_eq!(data["dump"]["beltPaths"], serde_json::json!([]));
 
     let (again, warnings) = read_original(&bin).unwrap();
@@ -213,6 +214,6 @@ fn export_to_the_original_format_roundtrips() {
     let native = encode(&world, &shapez_save::SaveMeta::of(&world)).unwrap();
     assert_eq!(export_as(&native, SaveFormat::Native).unwrap(), native);
     let bin = export_as(&native, SaveFormat::Original).unwrap();
-    assert_eq!(read_original(&bin).unwrap().0.buildings.len(), 11);
+    assert_eq!(read_original(&bin).unwrap().0.buildings.len(), 12);
     assert!(export_as(b"abime", SaveFormat::Original).is_err());
 }

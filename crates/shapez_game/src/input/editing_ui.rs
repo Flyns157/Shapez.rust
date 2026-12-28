@@ -1,6 +1,9 @@
 //! Édition de masse : annuler et rétablir (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z), sélection au
-//! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), suppression (Suppr ou X), vidage des items (B),
-//! copier (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) ; port simplifié
+//! Ctrl+glisser (Maj pour ajouter, Alt pour prendre les deux couches), sélection d'un
+//! convoyeur ou d'un câble entier à Alt+clic (Maj pour ajouter), suppression (Suppr ou X),
+//! vidage des items (B), inversion de la couleur des câbles en mode créatif (N), copier
+//! (Ctrl+C), couper (Ctrl+X), coller (Ctrl+V) avec rotation (R) et, en créatif, miroir
+//! (T, Maj+T, comme le mod « Reflection ») ; port simplifié
 //! de `hud/parts/mass_selector.js` et `hud/parts/blueprint_placer.js`.
 //!
 //! Au-delà de [`MASS_WARNING_THRESHOLD`] bâtiments, couper et supprimer demandent
@@ -11,12 +14,15 @@
 //! raccourcis à lettre suivent la touche logique tant qu'ils ne sont pas réassignés :
 //! Ctrl+Z annule aussi sur un clavier AZERTY.
 
+use std::collections::HashSet;
+
 use bevy::{prelude::*, ui_widgets::Activate};
 use shapez_core::TilePos;
 use shapez_sim::{
-    building::Layer,
-    editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction, blueprints_unlocked},
+    building::{BuildingKind, Layer},
+    editing::{BLUEPRINT_SHAPE, Blueprint, History, Transaction},
     placement::{BuildingId, CommandError},
+    unlocks::blueprints_unlocked,
 };
 
 use crate::{
@@ -92,6 +98,14 @@ impl Editor {
                 .any(|b| b.kind.layer() == Layer::Wires)
     }
 
+    /// La sélection contient au moins un câble.
+    pub fn has_selected_wires(&self, sim: &Sim) -> bool {
+        self.selection
+            .iter()
+            .filter_map(|&id| sim.buildings.get(id))
+            .any(|b| b.kind == BuildingKind::Wire)
+    }
+
     /// Un plan a déjà été copié : Ctrl+V peut le recoller.
     pub fn has_last_blueprint(&self) -> bool {
         self.last_blueprint.is_some()
@@ -151,6 +165,7 @@ impl Plugin for EditingUiPlugin {
                 (
                     undo_keys,
                     mass_select,
+                    select_line,
                     selection_actions,
                     place_blueprint,
                     flush_pending,
@@ -160,6 +175,10 @@ impl Plugin for EditingUiPlugin {
                     .in_set(EditingSet)
                     .after(CameraSet)
                     .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                undo_upgrades_in_shop.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 // Dans `Update`, pas `PostUpdate` : Bevy y ajoute un `Mesh2d` à chaque `Sprite`
@@ -173,6 +192,59 @@ impl Plugin for EditingUiPlugin {
     }
 }
 
+/// Sens d'un raccourci d'annulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HistoryStep {
+    Undo,
+    Redo,
+}
+
+/// Raccourci d'annulation tapé à cette image. Ctrl+Maj+annuler rétablit aussi, comme
+/// dans la plupart des logiciels.
+fn history_shortcut(input: &PlayerInput) -> Option<HistoryStep> {
+    if !input.shortcut_modifier() {
+        return None;
+    }
+    let undo_key = input.shortcut_key_just_pressed(Action::Undo);
+    if input.shortcut_key_just_pressed(Action::Redo) || (undo_key && input.shift_held()) {
+        Some(HistoryStep::Redo)
+    } else {
+        undo_key.then_some(HistoryStep::Undo)
+    }
+}
+
+/// Dans le menu des améliorations du mode créatif, l'annulation porte sur les paliers
+/// changés en dernier. Elle s'arrête à la première action sur l'usine, que le menu cache.
+fn undo_upgrades_in_shop(
+    input: PlayerInput,
+    panel: Res<OpenPanel>,
+    modals: Query<(), With<Modal>>,
+    overlay: Option<Res<MenuOverlay>>,
+    mut sim: ResMut<Sim>,
+    mut editor: ResMut<Editor>,
+) {
+    if *panel != OpenPanel::Shop
+        || modals.iter().count() != 1
+        || overlay.is_some_and(|overlay| overlay.is_open())
+    {
+        return;
+    }
+    let Some(step) = history_shortcut(&input) else {
+        return;
+    };
+    let history = &mut editor.history;
+    let next = match step {
+        HistoryStep::Undo => history.next_undo(),
+        HistoryStep::Redo => history.next_redo(),
+    };
+    if next.is_some_and(Transaction::is_only_upgrades) {
+        match step {
+            HistoryStep::Undo => history.undo(&mut sim),
+            HistoryStep::Redo => history.redo(&mut sim),
+        };
+    }
+}
+
 /// Rien pendant un menu ou un dialogue : Ctrl+Z y corrige le texte tapé, pas l'usine.
 fn undo_keys(
     input: PlayerInput,
@@ -181,30 +253,21 @@ fn undo_keys(
     mut sim: ResMut<Sim>,
     mut editor: ResMut<Editor>,
 ) {
-    if !input.shortcut_modifier() || !game_input_allowed(overlay, modals) {
+    if !game_input_allowed(overlay, modals) {
         return;
     }
-    // Ctrl+Maj+annuler rétablit aussi, comme dans la plupart des logiciels.
-    let undo_key = input.shortcut_key_just_pressed(Action::Undo);
-    let redo = input.shortcut_key_just_pressed(Action::Redo) || (undo_key && input.shift_held());
-    let undo = !redo && undo_key;
-    if !(undo || redo) {
+    let Some(step) = history_shortcut(&input) else {
         return;
-    }
+    };
     editor.flush();
     editor.selection.clear();
     editor.touch();
-    let done = if undo {
-        editor.history.undo(&mut sim)
-    } else {
-        editor.history.redo(&mut sim)
+    let (done, nothing) = match step {
+        HistoryStep::Undo => (editor.history.undo(&mut sim), "port.editing.nothingToUndo"),
+        HistoryStep::Redo => (editor.history.redo(&mut sim), "port.editing.nothingToRedo"),
     };
     if !done {
-        editor.say(t(if undo {
-            "port.editing.nothingToUndo"
-        } else {
-            "port.editing.nothingToRedo"
-        }));
+        editor.say(t(nothing));
     }
 }
 
@@ -262,6 +325,52 @@ fn mass_select(
             editor.selection.push(id);
         }
     }
+    editor.touch();
+}
+
+/// Touche de [`Action::MassSelectLine`] et clic gauche : sélectionne en entier le
+/// convoyeur ou le câble visé sur la couche affichée. Avec Maj, la ligne s'ajoute à la
+/// sélection, ou en sort si elle y était déjà toute. Ailleurs que sur une ligne, le clic
+/// garde son rôle habituel (déplacer la carte, basculer un levier).
+fn select_line(
+    input: PlayerInput,
+    panel: Res<OpenPanel>,
+    placement: Res<PlacementState>,
+    sim: Res<Sim>,
+    layer: Res<ActiveLayer>,
+    mut editor: ResMut<Editor>,
+) {
+    // La sélection au rectangle passe d'abord : Ctrl+Alt+glisser prend les deux couches.
+    if !input.mouse.just_pressed(MouseButton::Left)
+        || !input.pressed(Action::MassSelectLine)
+        || input.pressed(Action::MassSelectStart)
+        || placement.selected.is_some()
+        || placement.over_ui
+        || editor.blueprint.is_some()
+        || panel.is_open()
+    {
+        return;
+    }
+    let Some(tile) = placement.cursor_tile else {
+        return;
+    };
+    let line = sim.buildings.line_at(tile, layer.0);
+    if line.is_empty() {
+        return;
+    }
+    if input.pressed(Action::MassSelectSelectMultiple) {
+        let selected: HashSet<BuildingId> = editor.selection.iter().copied().collect();
+        if line.iter().all(|id| selected.contains(id)) {
+            let line: HashSet<BuildingId> = line.into_iter().collect();
+            editor.selection.retain(|id| !line.contains(id));
+        } else {
+            let added = line.into_iter().filter(|id| !selected.contains(id));
+            editor.selection.extend(added);
+        }
+    } else {
+        editor.selection = line;
+    }
+    editor.swallow = true;
     editor.touch();
 }
 
@@ -339,6 +448,21 @@ fn on_mass_confirm(
 fn do_delete(sim: &mut Sim, editor: &mut Editor) {
     let selection = std::mem::take(&mut editor.selection);
     let tx = sim.remove_all(&selection);
+    editor.record(tx);
+    editor.touch();
+}
+
+/// Inverse la couleur des câbles sélectionnés, en une seule étape d'annulation. La
+/// sélection reste en place, avec les nouveaux identifiants des câbles reposés.
+fn do_invert_wires(sim: &mut Sim, editor: &mut Editor) {
+    let tx = sim.invert_wires(&editor.selection);
+    if tx.is_empty() {
+        return;
+    }
+    editor
+        .selection
+        .retain(|&id| sim.buildings.get(id).is_some());
+    editor.selection.extend(tx.placed.iter().map(|&(id, _)| id));
     editor.record(tx);
     editor.touch();
 }
@@ -424,6 +548,10 @@ fn selection_actions(
         editor.touch();
         return;
     }
+    if !ctrl && sim.mode().is_creative() && input.just_pressed(Action::MassSelectInvertWires) {
+        do_invert_wires(&mut sim, &mut editor);
+        return;
+    }
     let delete = !ctrl
         && (input.just_pressed(Action::ConfirmMassDelete)
             || input.just_pressed(Action::DestroyUnderCursor));
@@ -463,6 +591,13 @@ fn place_blueprint(
     if editor.blueprint.is_none() {
         return;
     }
+    // Prendre un bâtiment en main lâche le plan, comme dans le JS
+    // (`selectedPlacementBuildingChanged`) : sinon T et R agiraient sur les deux.
+    if placement.selected.is_some() {
+        editor.blueprint = None;
+        editor.touch();
+        return;
+    }
     if input.keys.just_pressed(KeyCode::Escape) || input.mouse.just_pressed(MouseButton::Right) {
         editor.blueprint = None;
         editor.swallow = true;
@@ -480,6 +615,10 @@ fn place_blueprint(
         }
         editor.touch();
     }
+    if sim.mode().is_creative() && input.just_pressed(Action::CycleBuildingVariants) {
+        let vertical = input.pressed(Action::RotateInverseModifier);
+        mirror_blueprint(&mut editor, vertical);
+    }
     let Some(tile) = placement.cursor_tile else {
         return;
     };
@@ -492,10 +631,35 @@ fn place_blueprint(
         Ok(tx) => editor.record(tx),
         Err(CommandError::CannotAfford) => editor.say(tf(
             "port.editing.cannotAfford",
-            &[("cost", &bp.cost().to_string()), ("shape", BLUEPRINT_SHAPE)],
+            &[
+                ("cost", &bp.cost(&sim).to_string()),
+                ("shape", BLUEPRINT_SHAPE),
+            ],
         )),
         Err(_) => editor.say(t("port.editing.cannotPlace")),
     }
+}
+
+/// Retourne le plan en main, et prévient si des bâtiments n'ont pas de version miroir.
+fn mirror_blueprint(editor: &mut Editor, vertical: bool) {
+    let Some(bp) = editor.blueprint.as_mut() else {
+        return;
+    };
+    if vertical {
+        bp.mirror_vertical();
+    } else {
+        bp.mirror_horizontal();
+    }
+    let mismatches = bp.mirror_mismatches();
+    // L'avertissement du miroir précédent ne vaut plus pour le plan remis à l'endroit.
+    editor.message = None;
+    if mismatches > 0 {
+        editor.say(tf(
+            "port.editing.mirrorMismatch",
+            &[("count", &mismatches.to_string())],
+        ));
+    }
+    editor.touch();
 }
 
 /// Une action à plusieurs étapes s'enregistre quand plus rien n'est maintenu.
@@ -577,11 +741,17 @@ fn draw_blueprint(
     editor: Res<Editor>,
     sim: Res<Sim>,
     placement: Res<PlacementState>,
+    settings: Res<Settings>,
     assets: Res<AssetServer>,
     ghosts: Query<Entity, With<BlueprintGhost>>,
-    mut drawn: Local<Option<(u64, Option<TilePos>, u64)>>,
+    mut drawn: Local<Option<(u64, Option<TilePos>, u64, bool)>>,
 ) {
-    let key = (editor.version, placement.cursor_tile, sim.tick_count() / 30);
+    let key = (
+        editor.version,
+        placement.cursor_tile,
+        sim.tick_count() / 30,
+        settings.upright_trash,
+    );
     if *drawn == Some(key) {
         return;
     }
@@ -600,7 +770,8 @@ fn draw_blueprint(
             Layer::Regular => SELECTION_Z + 1.0,
             Layer::Wires => SELECTION_Z + 2.0,
         };
-        let (mut sprite, transform) = building_sprite(&building, &assets, z);
+        let (mut sprite, transform) =
+            building_sprite(&building, &assets, z, settings.upright_trash);
         sprite.color = if affordable && sim.buildings.can_place(&p).is_ok() {
             Color::WHITE.with_alpha(0.7)
         } else {
@@ -839,6 +1010,274 @@ mod tests {
         }
         press_delete(&mut app);
         assert_eq!(belts(&app), 0);
+    }
+
+    /// Partie où [`select_line`] tourne après [`mass_select`] : une ligne de cinq
+    /// convoyeurs en y = 20, une de deux en y = 22, et trois câbles au-dessus de la
+    /// première.
+    fn app_with_lines() -> App {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            placement::{Placement, SimCommand},
+        };
+        let mut app = app_with_selection(0, false);
+        app.init_resource::<ActiveLayer>()
+            .init_resource::<OpenPanel>()
+            .add_systems(
+                Update,
+                (mass_select, select_line, flush_pending)
+                    .chain()
+                    .before(selection_actions),
+            );
+        let row = |kind, n, y| {
+            (0..n).map(move |x| {
+                SimCommand::Place(Placement::new(kind, TilePos::new(x, y), Rotation::R90))
+            })
+        };
+        app.world_mut().resource_mut::<Sim>().apply_all(
+            row(BuildingKind::Belt, 5, 20)
+                .chain(row(BuildingKind::Belt, 2, 22))
+                .chain(row(BuildingKind::Wire, 3, 20)),
+        );
+        app
+    }
+
+    fn selection(app: &App) -> usize {
+        app.world().resource::<Editor>().selection.len()
+    }
+
+    #[test]
+    fn alt_click_selects_the_whole_line_of_the_shown_layer() {
+        const ALT: KeyCode = KeyCode::AltLeft;
+        const SHIFT: KeyCode = KeyCode::ShiftLeft;
+        let mut app = app_with_lines();
+        let (long, short) = (TilePos::new(2, 20), TilePos::new(0, 22));
+        // Sans la touche, un clic ne sélectionne rien.
+        drag_select(&mut app, &[], long, long);
+        assert_eq!(selection(&app), 0);
+
+        drag_select(&mut app, &[ALT], long, long);
+        assert_eq!(selection(&app), 5);
+        // Un autre clic remplace la sélection ; Maj ajoute la ligne, puis la retire.
+        drag_select(&mut app, &[ALT], short, short);
+        assert_eq!(selection(&app), 2);
+        drag_select(&mut app, &[ALT, SHIFT], long, long);
+        assert_eq!(selection(&app), 7);
+        drag_select(&mut app, &[ALT, SHIFT], short, short);
+        assert_eq!(selection(&app), 5);
+        // Dans le vide, la sélection reste.
+        let empty = TilePos::new(0, 30);
+        drag_select(&mut app, &[ALT], empty, empty);
+        assert_eq!(selection(&app), 5);
+
+        app.world_mut().resource_mut::<ActiveLayer>().0 = Layer::Wires;
+        drag_select(&mut app, &[ALT], long, long);
+        assert_eq!(selection(&app), 3);
+        press_delete(&mut app);
+        assert_eq!(belts(&app), 7, "seuls les câbles sont supprimés");
+    }
+
+    #[test]
+    fn line_selection_yields_to_rectangles_and_placement() {
+        use shapez_sim::building::BuildingKind;
+        let mut app = app_with_lines();
+        let tile = TilePos::new(2, 20);
+        // Ctrl+Alt : le rectangle d'une tuile, sur les deux couches.
+        let both = [KeyCode::ControlLeft, KeyCode::AltLeft];
+        drag_select(&mut app, &both, tile, tile);
+        assert_eq!(selection(&app), 2);
+        // Bâtiment en main : Alt inverse le tracé, il ne sélectionne pas.
+        app.world_mut().resource_mut::<Editor>().selection.clear();
+        app.world_mut().resource_mut::<PlacementState>().selected = Some(BuildingKind::Belt);
+        drag_select(&mut app, &[KeyCode::AltLeft], tile, tile);
+        assert_eq!(selection(&app), 0);
+    }
+
+    /// N échange les couleurs des câbles choisis, sans toucher aux convoyeurs ni perdre la
+    /// sélection ; Ctrl+Z annule tout d'un coup. Sans effet en survie.
+    #[test]
+    fn n_inverts_the_selected_wires_in_creative_mode() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::Variant,
+            mode::GameMode,
+            placement::{Placement, SimCommand},
+        };
+        let mut app = app_with_selection(2, false);
+        app.add_systems(Update, undo_keys.before(selection_actions));
+        let tiles = [TilePos::new(0, 20), TilePos::new(1, 20)];
+        for (tile, variant) in tiles.into_iter().zip([Variant::Default, Variant::Second]) {
+            let wire = Placement::new(BuildingKind::Wire, tile, Rotation::R0).with_variant(variant);
+            let mut sim = app.world_mut().resource_mut::<Sim>();
+            let id = sim.apply(SimCommand::Place(wire)).unwrap().unwrap();
+            app.world_mut().resource_mut::<Editor>().selection.push(id);
+        }
+        let colors = |app: &App| {
+            let sim = app.world().resource::<Sim>();
+            tiles.map(|tile| {
+                let wire = sim.buildings.building_at_layer(tile, Layer::Wires);
+                wire.expect("câble toujours posé").1.variant
+            })
+        };
+        let press_invert = |app: &mut App| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::KeyN);
+            app.update();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+        };
+        let (before, after) = (
+            [Variant::Default, Variant::Second],
+            [Variant::Second, Variant::Default],
+        );
+
+        press_invert(&mut app);
+        assert_eq!(colors(&app), before, "sans effet en survie");
+
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .set_mode(GameMode::Creative);
+        press_invert(&mut app);
+        assert_eq!(colors(&app), after);
+        assert_eq!(app.world().resource::<Editor>().selection.len(), 4);
+        // La sélection suit les câbles reposés : une seconde pression les rend.
+        press_invert(&mut app);
+        assert_eq!(colors(&app), before);
+
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(colors(&app), after);
+        press_ctrl(&mut app, "z", false);
+        assert_eq!(colors(&app), before);
+        assert_eq!(belts(&app), 4);
+    }
+
+    /// Le menu des améliorations annule les paliers, mais pas l'usine qu'il cache.
+    #[test]
+    fn the_shop_undoes_tiers_but_not_buildings() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            building::BuildingKind,
+            mode::GameOptions,
+            placement::{Placement, SimCommand},
+            upgrades::UpgradeKind,
+        };
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<Editor>()
+            .insert_resource(OpenPanel::Shop)
+            .insert_resource(Sim(shapez_sim::SimWorld::new_game_with(
+                GameOptions::creative(1),
+            )))
+            .add_systems(Update, undo_upgrades_in_shop);
+        app.world_mut().spawn(Modal::new(true));
+        let kind = UpgradeKind::Belt;
+        let tile = TilePos::new(10, 10);
+        for command in [
+            SimCommand::Place(Placement::new(BuildingKind::Belt, tile, Rotation::R0)),
+            SimCommand::SetUpgradeLevel { kind, level: 4 },
+        ] {
+            let tx = app.world_mut().resource_mut::<Sim>().apply_all([command]);
+            app.world_mut().resource_mut::<Editor>().record(tx);
+        }
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(KeyCode::ControlLeft);
+        keys.press(KeyCode::KeyZ);
+        app.world_mut()
+            .resource_mut::<ButtonInput<bevy::input::keyboard::Key>>()
+            .press(bevy::input::keyboard::Key::Character("z".into()));
+        // La touche reste « tout juste enfoncée » : deux annulations de suite.
+        app.update();
+        app.update();
+        let sim = app.world().resource::<Sim>();
+        assert_eq!(sim.hub.upgrade_level(kind), 0);
+        assert!(sim.buildings.at(tile).is_some(), "le convoyeur reste posé");
+    }
+
+    /// T retourne le plan de gauche à droite, Maj+T de haut en bas ; rien en survie.
+    #[test]
+    fn t_mirrors_the_blueprint_in_creative_only() {
+        use shapez_core::Rotation;
+        use shapez_sim::{
+            SimWorld,
+            building::BuildingKind,
+            mode::GameOptions,
+            placement::{Placement, SimCommand},
+        };
+        for creative in [true, false] {
+            let mut world = if creative {
+                SimWorld::new_game_with(GameOptions::creative(1))
+            } else {
+                SimWorld::new_game(1)
+            };
+            let origin = TilePos::new(20, 20);
+            let cutter = Placement::new(BuildingKind::Cutter, origin, Rotation::R90);
+            let id = world.apply(SimCommand::Place(cutter)).unwrap().unwrap();
+            let blueprint = Blueprint::from_buildings(&world, &[id]).unwrap();
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins)
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<ButtonInput<bevy::input::keyboard::Key>>()
+                .init_resource::<ButtonInput<MouseButton>>()
+                .init_resource::<OpenPanel>()
+                .init_resource::<PlacementState>()
+                .insert_resource(Sim(world))
+                .insert_resource(Editor {
+                    blueprint: Some(blueprint.clone()),
+                    ..default()
+                })
+                .add_systems(Update, place_blueprint);
+            let mut press = |keys: &[KeyCode]| {
+                for &key in keys {
+                    app.world_mut()
+                        .resource_mut::<ButtonInput<KeyCode>>()
+                        .press(key);
+                }
+                app.update();
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .reset_all();
+                let editor = app.world().resource::<Editor>();
+                (editor.blueprint.clone().unwrap(), editor.message.is_some())
+            };
+
+            let mut expected = blueprint.clone();
+            if creative {
+                expected.mirror_horizontal();
+            }
+            // Le découpeur n'a pas de version miroir : un message le dit.
+            assert_eq!(press(&[KeyCode::KeyT]), (expected, creative));
+            assert_eq!(press(&[KeyCode::KeyT]), (blueprint.clone(), false));
+
+            let mut expected = blueprint;
+            if creative {
+                expected.mirror_vertical();
+            }
+            let pressed = press(&[KeyCode::ShiftLeft, KeyCode::KeyT]);
+            assert_eq!(pressed, (expected, creative));
+        }
+    }
+
+    #[test]
+    fn taking_a_building_drops_the_blueprint() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = app_with_selection(2, true);
+        let world = app.world_mut();
+        world.init_resource::<OpenPanel>();
+        let selection = world.resource::<Editor>().selection.clone();
+        let blueprint = Blueprint::from_buildings(world.resource::<Sim>(), &selection);
+        world.resource_mut::<Editor>().blueprint = blueprint;
+        world.run_system_once(place_blueprint).unwrap();
+        assert!(world.resource::<Editor>().blueprint.is_some());
+
+        world
+            .resource_mut::<PlacementState>()
+            .select(Some(shapez_sim::building::BuildingKind::Cutter), false);
+        world.run_system_once(place_blueprint).unwrap();
+        assert!(world.resource::<Editor>().blueprint.is_none());
     }
 
     #[test]

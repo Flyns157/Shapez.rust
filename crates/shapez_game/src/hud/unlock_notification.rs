@@ -21,8 +21,9 @@ use crate::{
     i18n::{self, t, tf},
     links::open_link,
     persistence::settings::Settings,
-    sim::{SimEventMsg, SimEventsSet},
+    sim::{Sim, SimEventMsg, SimEventsSet},
     state::{MenuOverlay, PausesGame, Screen},
+    theme::ThemeId,
     ui_kit::{
         ButtonStyle, DialogButtons, DialogKey, DialogSpec, InGameDialog, Modal, RADIUS, UiPalette,
         colors, dialog_button, font, spawn_dialog, styled_button, upper,
@@ -202,13 +203,15 @@ pub fn strong_runs(key: &str) -> Vec<(String, bool)> {
     runs
 }
 
-/// Ouvre la fenêtre pour chaque niveau de l'histoire terminé (`showForLevel`).
+/// Ouvre la fenêtre pour chaque niveau de l'histoire terminé (`showForLevel`). Le mode
+/// créatif a déjà tout : il n'y a rien à y annoncer.
 fn show_for_level(
     mut commands: Commands,
     mut events: MessageReader<SimEventMsg>,
     windows: Query<Entity, With<UnlockWindow>>,
     settings: Res<Settings>,
     assets: Res<AssetServer>,
+    sim: Option<Res<Sim>>,
 ) {
     let Some(done) = events
         .read()
@@ -221,10 +224,13 @@ fn show_for_level(
     else {
         return;
     };
+    if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        return;
+    }
     for window in &windows {
         commands.entity(window).despawn();
     }
-    spawn_window(&mut commands, &assets, done, settings.offer_hints);
+    spawn_window(&mut commands, &assets, done, &settings);
 }
 
 /// Construit la fenêtre (`#ingame_HUD_UnlockNotification`).
@@ -232,8 +238,14 @@ pub fn spawn_window(
     commands: &mut Commands,
     assets: &AssetServer,
     done: LevelCompleted,
-    offer_hints: bool,
+    settings: &Settings,
 ) -> Entity {
+    let offer_hints = settings.offer_hints;
+    let background = match settings.theme {
+        // `rgba(#333538, 0.98)` sous le motif des dialogues.
+        ThemeId::Dark | ThemeId::Light => Color::srgba_u8(0x33, 0x35, 0x38, 250),
+        ThemeId::Oled => Color::BLACK.with_alpha(0.98),
+    };
     let root = commands
         .spawn((
             UnlockWindow {
@@ -252,8 +264,7 @@ pub fn spawn_window(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            // `rgba(#333538, 0.98)` sous le motif des dialogues.
-            BackgroundColor(Color::srgba_u8(0x33, 0x35, 0x38, 250)),
+            BackgroundColor(background),
             // Au-dessus du HUD, sous les dialogues ouverts ensuite.
             GlobalZIndex(900),
         ))
@@ -783,6 +794,17 @@ mod tests {
                 |b| matches!(b, HintButton::WatchVideo(url) if Some(*url) == tutorial_video(21))
             )
         );
+    }
+
+    #[test]
+    fn creative_levels_do_not_open_the_window() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = app_in_game(true);
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
+        complete(&mut app, 20, Reward::WiresPainterAndLevers);
+        let mut windows = app.world_mut().query::<&UnlockWindow>();
+        assert_eq!(windows.iter(app.world()).count(), 0);
+        assert!(!pauses_game(&mut app));
     }
 
     #[test]

@@ -33,13 +33,7 @@ impl ShapeTextures {
     pub fn get_or_render(&mut self, def: ShapeDef, images: &mut Assets<Image>) -> Handle<Image> {
         self.shapes
             .entry(def)
-            .or_insert_with(|| {
-                images.add(rgba_image(render_rgba(
-                    &def,
-                    SHAPE_TEXTURE_SIZE,
-                    &ShapeTheme::DARK,
-                )))
-            })
+            .or_insert_with(|| images.add(shape_image(&def, SHAPE_TEXTURE_SIZE, &ShapeTheme::DARK)))
             .clone()
     }
 
@@ -52,11 +46,10 @@ impl ShapeTextures {
         self.colors
             .entry(color)
             .or_insert_with(|| {
-                images.add(rgba_image(render_color_rgba(
-                    color,
+                images.add(rgba_image(
+                    render_color_rgba(color, SHAPE_TEXTURE_SIZE, &ShapeTheme::DARK),
                     SHAPE_TEXTURE_SIZE,
-                    &ShapeTheme::DARK,
-                )))
+                ))
             })
             .clone()
     }
@@ -78,11 +71,16 @@ impl ShapeTextures {
     }
 }
 
+/// Image d'une forme hors du cache de [`ShapeTextures`] : elle est libérée avec sa
+/// dernière poignée. Pour les grandes images et les listes de milliers de formes.
+pub fn shape_image(def: &ShapeDef, size: u32, theme: &ShapeTheme) -> Image {
+    rgba_image(render_rgba(def, size, theme), size)
+}
+
 /// Image d'une forme, avec sa chaîne de mipmaps. Une forme rastérisée à 128 pixels et
 /// affichée à 20 (un item au zoom 1) perdrait sinon ses contours fins : sans mipmaps,
 /// l'échantillonnage saute des pixels et les traits entre quartiers disparaissent.
-fn rgba_image(data: Vec<u8>) -> Image {
-    let size = SHAPE_TEXTURE_SIZE;
+fn rgba_image(data: Vec<u8>, size: u32) -> Image {
     let mut image = Image::new(
         Extent3d {
             width: size,

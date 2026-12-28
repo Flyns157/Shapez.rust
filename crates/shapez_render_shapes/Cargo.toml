@@ -10,7 +10,7 @@ publish.workspace = true
 
 [dependencies]
 shapez_core.workspace = true
-tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["png-format", "simd", "std"] }
 
 [lints]
 workspace = true

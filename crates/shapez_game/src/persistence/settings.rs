@@ -14,12 +14,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     input::{
-        camera::{MAX_ZOOM, MIN_ZOOM, OVERVIEW_ZOOM},
+        camera::{MAX_ZOOM, MIN_ZOOM, MIN_ZOOM_PERCENT, OVERVIEW_ZOOM, OVERVIEW_ZOOM_PERCENT},
         keybindings::{Action, just_pressed},
     },
     screens::keybindings_ui::capturing_key,
     theme::ThemeId,
 };
+
+/// Plus grande valeur de [`Settings::tick_rewind_limit`], celle de l'historique.
+pub const MAX_REWIND_TICKS: u32 = shapez_sim::history::MAX_REWIND as u32;
 
 /// Paramètres enregistrés. Un champ absent du fichier prend sa valeur par défaut.
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,6 +62,12 @@ pub struct Settings {
     /// Valeur des afficheurs redessinée au-dessus du voile de la couche wires, option
     /// reprise du mod « Displays on Wire Layer » ; absente du jeu d'origine.
     pub displays_on_wires_layer: bool,
+    /// Chiffres du palier des améliorations ; absent du jeu d'origine, toujours en
+    /// chiffres romains.
+    pub upgrade_tier_numerals: TierNumerals,
+    /// Poubelles affichées sans tenir compte de leur orientation, option reprise du mod
+    /// « Trash Fixer » ; absente du jeu d'origine.
+    pub upright_trash: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -67,6 +76,11 @@ pub struct Settings {
     pub disable_tile_grid: bool,
     pub low_quality_textures: bool,
     pub simplified_belts: bool,
+    /// Garde les derniers ticks d'une partie créative pour y revenir (réglage propre au
+    /// portage : la partie est alors calculée deux fois).
+    pub tick_rewind: bool,
+    /// Nombre de ticks que `tick_rewind` permet de remonter, de 1 à [`MAX_REWIND_TICKS`].
+    pub tick_rewind_limit: u32,
     pub autosave_interval: AutosaveInterval,
     pub scroll_wheel_sensitivity: ScrollWheelSensitivity,
     pub movement_speed: MovementSpeed,
@@ -91,6 +105,9 @@ pub struct Settings {
     /// Zoom sous lequel la vue carte remplace la vue normale (réglage propre au
     /// portage ; le JS fixe `mapChunkOverviewMinZoom` à 0,9).
     pub map_view_zoom: f32,
+    /// Zoom le plus faible, donc distance maximale de dézoom (réglage propre au portage ;
+    /// le JS fixe `minZoomLevel` à 0,1).
+    pub min_zoom: f32,
 }
 
 impl Default for Settings {
@@ -113,12 +130,16 @@ impl Default for Settings {
             waypoint_shapes: false,
             machine_utilization: false,
             displays_on_wires_layer: false,
+            upgrade_tier_numerals: TierNumerals::Roman,
+            upright_trash: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
             disable_tile_grid: false,
             low_quality_textures: false,
             simplified_belts: false,
+            tick_rewind: true,
+            tick_rewind_limit: MAX_REWIND_TICKS,
             autosave_interval: AutosaveInterval::TwoMinutes,
             scroll_wheel_sensitivity: ScrollWheelSensitivity::Regular,
             movement_speed: MovementSpeed::Regular,
@@ -136,6 +157,7 @@ impl Default for Settings {
             pick_miner_on_patch: true,
             map_resources_scale: 0.5,
             map_view_zoom: OVERVIEW_ZOOM,
+            min_zoom: MIN_ZOOM,
         }
     }
 }
@@ -173,20 +195,25 @@ impl Settings {
         shapez_save::disk::write_atomic(path, text.as_bytes())
     }
 
-    fn clamped(mut self) -> Self {
+    /// Ramène les valeurs numériques dans leurs bornes.
+    pub(super) fn clamped(mut self) -> Self {
         self.sound_volume = clamp_volume(self.sound_volume);
         self.music_volume = clamp_volume(self.music_volume);
+        self.tick_rewind_limit = self.tick_rewind_limit.clamp(1, MAX_REWIND_TICKS);
         self.map_resources_scale = if self.map_resources_scale.is_nan() {
             0.5
         } else {
             self.map_resources_scale.clamp(0.0, 1.0)
         };
-        self.map_view_zoom = if self.map_view_zoom.is_nan() {
-            OVERVIEW_ZOOM
-        } else {
-            self.map_view_zoom.clamp(MIN_ZOOM, MAX_ZOOM)
-        };
+        self.map_view_zoom =
+            clamp_percent(self.map_view_zoom, OVERVIEW_ZOOM_PERCENT, OVERVIEW_ZOOM);
+        self.min_zoom = clamp_percent(self.min_zoom, MIN_ZOOM_PERCENT, MIN_ZOOM);
         self
+    }
+
+    /// `zoom` ramené entre le dézoom maximal choisi et le zoom maximal.
+    pub fn clamp_zoom(&self, zoom: f32) -> f32 {
+        zoom.max(self.min_zoom).min(MAX_ZOOM)
     }
 }
 
@@ -313,6 +340,33 @@ impl EnumChoice for Vsync {
     }
 }
 
+/// Chiffres du palier des améliorations (menu et notification d'achat).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TierNumerals {
+    /// I, II, III… comme dans le jeu d'origine.
+    #[default]
+    Roman,
+    /// 1, 2, 3…
+    Arabic,
+}
+
+impl EnumChoice for TierNumerals {
+    const ALL: &'static [Self] = &[Self::Roman, Self::Arabic];
+    fn id(self) -> &'static str {
+        match self {
+            Self::Roman => "roman",
+            Self::Arabic => "arabic",
+        }
+    }
+    fn label(self) -> String {
+        crate::i18n::t(&format!(
+            "port.settings.labels.upgradeTierNumerals.numerals.{}",
+            self.id()
+        ))
+    }
+}
+
 enum_setting! {
     /// `autosaveInterval` : secondes entre deux sauvegardes, 0 = désactivé.
     AutosaveInterval, "autosaveInterval.intervals", default TwoMinutes {
@@ -355,6 +409,15 @@ pub fn clamp_volume(v: f32) -> f32 {
         return 1.0;
     }
     v.clamp(0.0, 1.0)
+}
+
+/// Fraction ramenée entre les bornes `min` et `max`, données en pourcentage ; `default`
+/// si elle n'est pas un nombre.
+fn clamp_percent(value: f32, (min, max): (u32, u32), default: f32) -> f32 {
+    if value.is_nan() {
+        return default;
+    }
+    value.clamp(min as f32 / 100.0, max as f32 / 100.0)
 }
 
 /// Langue des paramètres au lancement : une autre demande de relancer le jeu.
@@ -476,11 +539,15 @@ mod tests {
             ui_scale: UiScale::Huge,
             refresh_rate: RefreshRate::Hz120,
             vsync: Vsync::Disabled,
+            upgrade_tier_numerals: TierNumerals::Arabic,
+            upright_trash: true,
             autosave_interval: AutosaveInterval::Disabled,
             movement_speed: MovementSpeed::ExtremelyFast,
             vignette: false,
             map_resources_scale: 0.8,
             map_view_zoom: 0.5,
+            tick_rewind_limit: 12,
+            min_zoom: 0.05,
             ..Settings::default()
         };
         settings.save(&path).unwrap();
@@ -494,10 +561,23 @@ mod tests {
         assert_eq!(partial.autosave_interval, AutosaveInterval::TwoMinutes);
         assert!(partial.vignette);
         assert!(!partial.follow_system_theme);
+        assert_eq!(partial.upgrade_tier_numerals, TierNumerals::Roman);
+        assert!(!partial.upright_trash);
         assert_eq!(partial.map_view_zoom, OVERVIEW_ZOOM);
+        assert_eq!(partial.tick_rewind_limit, 60);
 
-        std::fs::write(&path, r#"{"mapViewZoom": 50}"#).unwrap();
-        assert_eq!(Settings::load(&path).map_view_zoom, MAX_ZOOM);
+        for (saved, loaded) in [(0, 1), (30, 30), (500, 60)] {
+            std::fs::write(&path, format!(r#"{{"tickRewindLimit": {saved}}}"#)).unwrap();
+            assert_eq!(Settings::load(&path).tick_rewind_limit, loaded);
+        }
+        assert_eq!(partial.min_zoom, MIN_ZOOM);
+
+        for (saved, map_view, min) in [("0", 0.2, 0.01), ("7", 1.0, 0.5)] {
+            let text = format!(r#"{{"mapViewZoom": {saved}, "minZoom": {saved}}}"#);
+            std::fs::write(&path, text).unwrap();
+            let settings = Settings::load(&path);
+            assert_eq!((settings.map_view_zoom, settings.min_zoom), (map_view, min));
+        }
 
         // Identifiants du JS dans le fichier.
         let text = serde_json::to_string(&Settings::default()).unwrap();

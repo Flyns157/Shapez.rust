@@ -18,18 +18,17 @@ use shapez_sim::{
     building::{BuildingKind, Variant, tunnel_range},
     factory::STORAGE_CAPACITY,
     units::{IMPROVEMENT_ONE, ProcessorKind, SECOND, Upgrades},
-    unlocks::available_variants,
 };
 
 use crate::{
     AppState,
     hud::click_through::ClickThrough,
     hud::hud_scale::{ScaledFont, ScaledNode},
-    i18n::{building_name, decimal, format_big_number, t, tf, variant_key},
+    i18n::{building_name, decimal, format_big_number, t, t_raw, tf, variant_key},
     input::placement_ui::{PlacementState, toolbar_key},
     persistence::settings::Settings,
     sim::Sim,
-    ui_kit::{RADIUS, colors, font, upper},
+    ui_kit::{RADIUS, UiPalette, font, upper},
 };
 
 /// Texte de la description (`.description { color: #bbb }`).
@@ -55,6 +54,7 @@ const TUTORIAL_IMAGES: &[&str] = &[
     "cutter",
     "cutter-quad",
     "display",
+    "item_producer",
     "lever",
     "logic_gate-and",
     "logic_gate-not",
@@ -297,7 +297,7 @@ struct InfoContent {
 
 impl InfoContent {
     fn new(kind: BuildingKind, variant: Variant, upgrades: &Upgrades, compact: bool) -> Self {
-        let description = t(&format!(
+        let description = t_raw(&format!(
             "buildings.{}.{}.description",
             kind.js_id(),
             variant_key(kind, variant)
@@ -318,7 +318,7 @@ impl InfoContent {
 
 /// Racine du panneau.
 #[derive(Component, Debug)]
-struct BuildingInfoPanel;
+pub(super) struct BuildingInfoPanel;
 
 /// Fond blanc d'une touche, effacé avec le panneau.
 #[derive(Component, Debug)]
@@ -350,8 +350,7 @@ fn update_panel(
 ) {
     let wide_enough = window.is_none_or(|w| w.width() >= MIN_WINDOW_WIDTH);
     let wanted = state.selected.filter(|_| wide_enough).map(|kind| {
-        let variants = available_variants(kind, &sim.hub);
-        let variant = variants[state.variant_index % variants.len()];
+        let variant = state.current_variant(kind, &sim);
         InfoContent::new(
             kind,
             variant,
@@ -390,7 +389,7 @@ fn small_text(value: impl Into<String>, color: Color, bold: bool) -> impl Bundle
 }
 
 /// Touche (`.keybinding` de `common.scss`).
-fn key_badge(label: String) -> impl Bundle {
+pub(super) fn key_badge(label: String) -> impl Bundle {
     (
         KeyBadge,
         Node {
@@ -440,7 +439,8 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
                 n.border_radius = BorderRadius::all(s.px(RADIUS));
                 n.width = if compact { Val::Auto } else { s.px(240.0) };
             }),
-            BackgroundColor(colors::INGAME_HUD_BG),
+            // `fade_on_hover` pose le fond, selon le thème.
+            BackgroundColor::default(),
         ))
         .with_children(|panel| {
             panel
@@ -526,7 +526,7 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
                     }
                     // `.hotkey` : « Raccourci : » puis la touche.
                     if let Some(key) = &content.hotkey {
-                        let template = t("ingame.buildingPlacement.hotkeyLabel");
+                        let template = t_raw("ingame.buildingPlacement.hotkeyLabel");
                         let (before, after) =
                             template.split_once("<key>").unwrap_or((&template, ""));
                         left.spawn((
@@ -568,6 +568,7 @@ fn spawn_panel(commands: &mut Commands, assets: &AssetServer, content: &InfoCont
 
 /// Le panneau s'efface sous le curseur pour laisser voir la carte (`trackHover`).
 fn fade_on_hover(
+    palette: UiPalette,
     window: Option<Single<&Window, With<PrimaryWindow>>>,
     mut panels: Query<
         (
@@ -584,11 +585,12 @@ fn fade_on_hover(
     mut badges: Query<&mut BackgroundColor, (With<KeyBadge>, Without<BuildingInfoPanel>)>,
 ) {
     let cursor = window.and_then(|w| w.physical_cursor_position());
+    let hud_bg = palette.get().hud_bg;
     for (node, transform, mut background, kids) in &mut panels {
         let hovered = cursor.is_some_and(|c| node.contains_point(*transform, c));
         let alpha = if hovered { HOVERED_ALPHA } else { 1.0 };
-        let base = colors::INGAME_HUD_BG.alpha();
-        let wanted = colors::INGAME_HUD_BG.with_alpha(base * alpha);
+        let base = hud_bg.alpha();
+        let wanted = hud_bg.with_alpha(base * alpha);
         if background.0 == wanted {
             continue;
         }
@@ -714,6 +716,16 @@ mod tests {
             tutorial_image(BuildingKind::Balancer, Variant::MergerInverse),
             None
         );
+    }
+
+    #[test]
+    fn the_panel_highlights_the_strong_part_of_a_translation() {
+        crate::i18n::tests::use_test_translations();
+        let upgrades = Upgrades::default();
+        let info = InfoContent::new(BuildingKind::Cutter, Variant::Default, &upgrades, false);
+        let strong: Vec<_> = info.description.iter().filter(|s| s.strong).collect();
+        assert_eq!(strong.len(), 1);
+        assert_eq!(strong[0].text, "Gare au blocage !");
     }
 
     #[test]

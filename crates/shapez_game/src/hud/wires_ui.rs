@@ -18,13 +18,14 @@ use bevy::{
 use shapez_core::Item;
 use shapez_sim::{
     building::{BuildingKind, Layer},
-    hub_goals::Reward,
     placement::{BuildingId, SimCommand},
+    unlocks::wires_unlocked,
     wires::{WireState, is_truthy},
 };
 
 use crate::{
     AppState,
+    hud::creative::SelectedStorage,
     hud::shop::OpenPanel,
     hud::signal_edit::SignalEdit,
     input::camera::{CameraSet, MainCamera, TILE_SIZE, Zoom, tile_to_world},
@@ -37,7 +38,7 @@ use crate::{
     render::screenshot::Exporting,
     render::shape_textures::ShapeTextures,
     sim::Sim,
-    theme::active,
+    theme::{ThemeId, active},
 };
 
 /// Couche affichée et éditée (`root.currentLayer`).
@@ -91,6 +92,8 @@ const OVERLAY_BLEND: [u8; 3] = [50, 200, 150];
 /// Opacité de la teinte qui approche ce mode de fusion (Bevy n'a que le mélange
 /// alpha) : assez pour le vert du jeu d'origine, en laissant voir la carte dessous.
 const TINT_ALPHA: f32 = 0.6;
+/// Part de lumière (linéaire) que le motif garde en thème OLED.
+const OLED_PATTERN_LIGHT: f32 = 0.05;
 /// Remplaçant du motif quand la grille est désactivée (`disableTileGrid`).
 const PATTERN_FLAT: Color = Color::srgba(78.0 / 255.0, 137.0 / 255.0, 125.0 / 255.0, 0.75);
 
@@ -203,11 +206,23 @@ fn tint_color(background: Color) -> Color {
 
 /// Couleur et texture du motif selon le réglage de la grille.
 fn pattern_look(settings: &Settings, tile: &Handle<Image>) -> (Color, Option<Handle<Image>>) {
-    if settings.disable_tile_grid {
+    let (color, texture) = if settings.disable_tile_grid {
         (PATTERN_FLAT, None)
     } else {
         (Color::WHITE, Some(tile.clone()))
+    };
+    if settings.theme != ThemeId::Oled {
+        return (color, texture);
     }
+    // Le voile couvre tout l'écran : il garde sa teinte, presque éteinte.
+    let c = color.to_linear();
+    let dimmed = LinearRgba::new(
+        c.red * OLED_PATTERN_LIGHT,
+        c.green * OLED_PATTERN_LIGHT,
+        c.blue * OLED_PATTERN_LIGHT,
+        c.alpha,
+    );
+    (dimmed.into(), texture)
 }
 
 /// Texture du motif, répétée sur tout le voile.
@@ -302,10 +317,7 @@ fn switch_layer(
     mut layer: ResMut<ActiveLayer>,
     mut placement: ResMut<PlacementState>,
 ) {
-    if !just_pressed(&keys, Action::SwitchLayers)
-        || panel.is_open()
-        || !sim.hub.is_reward_unlocked(Reward::WiresPainterAndLevers)
-    {
+    if !just_pressed(&keys, Action::SwitchLayers) || panel.is_open() || !wires_unlocked(&sim) {
         return;
     }
     layer.0 = match layer.0 {
@@ -321,7 +333,7 @@ fn switch_layer(
 }
 
 /// Clic sur un levier (`HUDLeverToggle`) ou, sur la couche wires, sur un émetteur
-/// constant (`HUDConstantSignalEdit`) : ils passent avant la pose de bâtiments.
+/// constant (`HUDConstantSignalEdit`), ou en mode créatif sur un stockage : ils passent avant la pose de bâtiments.
 fn click_interactions(
     input: PlayerInput,
     panel: Res<OpenPanel>,
@@ -329,6 +341,7 @@ fn click_interactions(
     placement: Res<PlacementState>,
     mut editor: ResMut<Editor>,
     mut signal_edit: ResMut<SignalEdit>,
+    mut storage: ResMut<SelectedStorage>,
     mut sim: ResMut<Sim>,
 ) {
     let selecting = input.pressed(Action::MassSelectStart);
@@ -356,6 +369,11 @@ fn click_interactions(
         return;
     }
     if layer.0 != Layer::Wires {
+        // Mode créatif : les boutons du stockage visé.
+        if sim.mode().is_creative() && placement.selected.is_none() && !placement.over_ui {
+            let building = sim.buildings.building_at(tile).map(|(_, b)| b);
+            editor.swallow |= storage.click(building);
+        }
         return;
     }
     if let Some((_, signal)) = sim.buildings.building_at_layer(tile, Layer::Wires)
@@ -562,7 +580,6 @@ fn update_pin_markers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::ThemeId;
 
     #[test]
     fn switching_layers_keeps_the_pinned_buildings_in_hand_with_the_setting() {
@@ -573,7 +590,8 @@ mod tests {
         ];
         for (enabled, kind, kept) in cases {
             let mut sim = Sim::default();
-            sim.hub.grant_reward(Reward::WiresPainterAndLevers);
+            sim.hub
+                .grant_reward(shapez_sim::hub_goals::Reward::WiresPainterAndLevers);
             let mut keys = ButtonInput::<KeyCode>::default();
             keys.press(KeyCode::KeyE);
             let mut placement = PlacementState::default();
@@ -677,6 +695,23 @@ mod tests {
     fn rgb(color: Color) -> [u8; 3] {
         let c = color.to_srgba();
         [c.red, c.green, c.blue].map(|v| (v * 255.0).round() as u8)
+    }
+
+    #[test]
+    fn the_oled_overlay_is_dimmed_with_and_without_the_grid() {
+        for disable_tile_grid in [false, true] {
+            let look = |theme| {
+                let settings = Settings {
+                    theme,
+                    disable_tile_grid,
+                    ..Settings::default()
+                };
+                pattern_look(&settings, &Handle::default()).0.to_linear()
+            };
+            let (dark, oled) = (look(ThemeId::Dark), look(ThemeId::Oled));
+            assert!(oled.luminance() < 0.1 * dark.luminance());
+            assert_eq!(oled.alpha, dark.alpha);
+        }
     }
 
     /// La teinte posée sur le fond doit donner le vert du mode `overlay` du JS :

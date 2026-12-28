@@ -16,6 +16,7 @@ mod background;
 mod dialogs;
 mod layout;
 mod loading;
+mod new_game;
 mod save_list;
 mod social;
 
@@ -30,7 +31,6 @@ use crate::{
     persistence::save_files::{self, FileTask},
     persistence::saves::Saves,
     persistence::settings::{LaunchLanguage, Settings},
-    sim::NextGame,
     theme::ThemeId,
     ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette},
 };
@@ -82,17 +82,17 @@ impl Plugin for MainMenuPlugin {
             .add_observer(on_activate)
             .add_systems(
                 Update,
-                (
-                    refresh_saves,
-                    finish_file_dialog,
-                    scroll_saves,
-                    refresh_flag,
-                    space_big_label,
-                )
+                (refresh_saves, scroll_saves, refresh_flag, space_big_label)
                     .run_if(in_state(AppState::MainMenu)),
+            )
+            .add_systems(
+                Update,
+                finish_file_dialog
+                    .run_if(in_state(AppState::MainMenu).or_else(in_state(AppState::ShapeGallery))),
             );
         background::build(app);
         loading::build(app);
+        new_game::build(app);
         social::build(app);
     }
 }
@@ -170,8 +170,13 @@ fn reset_menu_state(mut state: ResMut<MenuState>) {
     *state = MenuState { dirty: true };
 }
 
-fn is_dark(settings: &Settings) -> bool {
-    settings.theme == ThemeId::Dark
+/// Fond uni du menu selon le thème.
+fn menu_bg(theme: ThemeId) -> Color {
+    match theme {
+        ThemeId::Dark => MENU_BG_DARK,
+        ThemeId::Light => MENU_BG,
+        ThemeId::Oled => Color::BLACK,
+    }
 }
 
 /// Langue affichée par le drapeau : celle des paramètres, sinon celle détectée.
@@ -213,7 +218,6 @@ fn on_activate(
     launch: Res<LaunchLanguage>,
     mut focus: ResMut<InputFocus>,
     mut state: ResMut<MenuState>,
-    mut next_game: ResMut<NextGame>,
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
     mut files: ResMut<FileTask>,
@@ -231,8 +235,7 @@ fn on_activate(
     let dir = saves.0.as_ref();
     match action {
         MenuButton::NewGame => {
-            *next_game = NextGame::New;
-            next.set(AppState::InGame);
+            new_game::spawn_new_game_dialog(&mut commands, palette);
         }
         MenuButton::Mods => next.set(AppState::Mods),
         MenuButton::Settings => next.set(AppState::Settings),

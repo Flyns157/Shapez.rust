@@ -10,13 +10,13 @@ use crate::{
     AppState,
     audio::{PlaySfx, Sfx},
     hud::hud_scale::{ScaledFont, ScaledNode},
-    hud::shop::{OpenPanel, roman},
+    hud::shop::{OpenPanel, tier_label},
     i18n::{t, tf, upgrade_name},
     input::keybindings::{Action, just_pressed},
     input::placement_ui::PlacementState,
     persistence::saves::LastSave,
-    persistence::settings::Settings,
-    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet},
+    persistence::settings::{Settings, TierNumerals},
+    sim::{GameSpeed, Sim, SimEventMsg, SimEventsSet, StepTicks},
     state::MenuOverlay,
     theme::ThemeId,
 };
@@ -119,6 +119,7 @@ pub(crate) fn notification_bg(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgba_u8(0x33, 0x34, 0x38, ALPHA),
         ThemeId::Dark => Color::srgba_u8(0x55, 0x59, 0x5d, ALPHA),
+        ThemeId::Oled => Color::srgba_u8(0x1a, 0x1b, 0x20, ALPHA),
     }
 }
 
@@ -233,16 +234,21 @@ fn animate_notifications(
 
 /// Notifications des événements de la partie : niveau du mode libre terminé (les
 /// niveaux de l'histoire ouvrent la fenêtre de fin de niveau), amélioration achetée.
-fn notify_sim_events(mut events: MessageReader<SimEventMsg>, mut notes: MessageWriter<Notify>) {
+fn notify_sim_events(
+    settings: Res<Settings>,
+    mut events: MessageReader<SimEventMsg>,
+    mut notes: MessageWriter<Notify>,
+) {
     for SimEventMsg(event) in events.read() {
-        if let Some(note) = notification_for(event) {
+        if let Some(note) = notification_for(event, settings.upgrade_tier_numerals) {
             notes.write(note);
         }
     }
 }
 
-/// Notification d'un événement de la simulation, s'il en a une.
-pub fn notification_for(event: &SimEvent) -> Option<Notify> {
+/// Notification d'un événement de la simulation, s'il en a une. `numerals` : chiffres du
+/// palier d'une amélioration achetée.
+pub fn notification_for(event: &SimEvent, numerals: TierNumerals) -> Option<Notify> {
     match *event {
         SimEvent::LevelCompleted(done) if done.reward == Reward::NoRewardFreeplay => Some(Notify(
             tf(
@@ -256,7 +262,7 @@ pub fn notification_for(event: &SimEvent) -> Option<Notify> {
                 "port.notify.upgradeBought",
                 &[
                     ("name", &upgrade_name(kind)),
-                    ("tier", &tf("ingame.shop.tier", &[("x", &roman(level + 1))])),
+                    ("tier", &tier_label(level, numerals)),
                 ],
             ),
             NotificationKind::Upgrade,
@@ -265,7 +271,7 @@ pub fn notification_for(event: &SimEvent) -> Option<Notify> {
     }
 }
 
-/// La sauvegarde automatique réussie s'annonce aussi (`signals.gameSaved`).
+/// Une sauvegarde réussie, automatique ou demandée, s'annonce aussi (`signals.gameSaved`).
 fn notify_autosave(last: Res<LastSave>, mut notes: MessageWriter<Notify>) {
     if last.is_changed() && matches!(last.0, Some(Ok(_))) {
         notes.write(Notify(
@@ -312,12 +318,34 @@ fn notify_new_upgrades(
     }
 }
 
+/// Ticks d'un grand pas, au clavier comme sur la barre du mode créatif.
+pub const LONG_STEP: i32 = 10;
+
+/// Touches du pas à pas, en ticks.
+const STEP_KEYS: [(Action, i32); 4] = [
+    (Action::StepTickBack, -1),
+    (Action::StepTickForward, 1),
+    (Action::StepTenTicksBack, -LONG_STEP),
+    (Action::StepTenTicksForward, LONG_STEP),
+];
+
+/// Touches qui choisissent une vitesse, dans l'ordre de [`GameSpeed::CHOICES`].
+const SPEED_KEYS: [Action; GameSpeed::CHOICES.len()] = [
+    Action::SpeedTenth,
+    Action::SpeedHalf,
+    Action::SpeedNormal,
+    Action::SpeedDouble,
+    Action::SpeedQuadruple,
+];
+
 fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
     placement: Res<PlacementState>,
     panel: Res<OpenPanel>,
     editor: Res<crate::input::editing_ui::Editor>,
+    sim: Option<Res<Sim>>,
     mut speed: ResMut<GameSpeed>,
+    mut steps: MessageWriter<StepTicks>,
     mut overlay: ResMut<MenuOverlay>,
 ) {
     // Échap ouvre et ferme le menu pause. Un overlay qui vient de changer (retour des
@@ -333,14 +361,22 @@ fn game_keys(
         return;
     }
     if just_pressed(&keys, Action::TogglePause) {
-        speed.0 = if speed.0 == 0 { 1 } else { 0 };
-    } else if just_pressed(&keys, Action::CycleGameSpeed) {
-        // x1 -> x2 -> x4 -> x1
-        speed.0 = match speed.0 {
-            1 => 2,
-            2 => 4,
-            _ => 1,
-        };
+        speed.paused = !speed.paused;
+    } else if sim.is_some_and(|sim| sim.mode().is_creative()) {
+        // Le contrôle du temps appartient au mode créatif.
+        if just_pressed(&keys, Action::CycleGameSpeed) {
+            speed.cycle();
+        }
+        for (action, tenths) in SPEED_KEYS.into_iter().zip(GameSpeed::CHOICES) {
+            if just_pressed(&keys, action) {
+                speed.set(tenths);
+            }
+        }
+        for (action, ticks) in STEP_KEYS {
+            if just_pressed(&keys, action) {
+                steps.write(StepTicks(ticks));
+            }
+        }
     }
     // Echap ferme d'abord le panneau ouvert, puis désélectionne le bâtiment en cours ;
     // sinon menu pause.
@@ -369,25 +405,35 @@ mod tests {
 
     #[test]
     fn upgrades_and_freeplay_levels_have_their_toast() {
-        let bought = notification_for(&SimEvent::UpgradePurchased {
-            kind: UpgradeKind::ALL[0],
-            level: 1,
-        });
-        assert_eq!(bought.map(|n| n.1), Some(NotificationKind::Upgrade));
-        let freeplay = notification_for(&SimEvent::LevelCompleted(
-            shapez_sim::hub_goals::LevelCompleted {
+        crate::i18n::tests::use_test_translations();
+        let bought = |numerals| {
+            let event = SimEvent::UpgradePurchased {
+                kind: UpgradeKind::ALL[0],
+                level: 1,
+            };
+            notification_for(&event, numerals).unwrap()
+        };
+        for numerals in [TierNumerals::Roman, TierNumerals::Arabic] {
+            let Notify(text, kind) = bought(numerals);
+            assert_eq!(kind, NotificationKind::Upgrade);
+            assert!(text.contains(&tier_label(1, numerals)), "{text}");
+        }
+        let freeplay = notification_for(
+            &SimEvent::LevelCompleted(shapez_sim::hub_goals::LevelCompleted {
                 level: 30,
                 reward: Reward::NoRewardFreeplay,
-            },
-        ));
+            }),
+            TierNumerals::Roman,
+        );
         assert_eq!(freeplay.map(|n| n.1), Some(NotificationKind::Success));
         // Les niveaux de l'histoire ouvrent la fenêtre de fin de niveau, sans toast.
-        let story = notification_for(&SimEvent::LevelCompleted(
-            shapez_sim::hub_goals::LevelCompleted {
+        let story = notification_for(
+            &SimEvent::LevelCompleted(shapez_sim::hub_goals::LevelCompleted {
                 level: 1,
                 reward: Reward::CutterAndTrash,
-            },
-        ));
+            }),
+            TierNumerals::Roman,
+        );
         assert!(story.is_none());
     }
 
@@ -444,5 +490,53 @@ mod tests {
         app.update();
         app.update();
         assert!(toasts(&mut app).is_empty());
+    }
+
+    /// Chaque action du temps a sa touche ; aucune ne répond en survie, sauf la pause.
+    #[test]
+    fn time_keys_belong_to_creative_mode() {
+        use shapez_sim::{SimWorld, mode::GameOptions};
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<PlacementState>()
+            .init_resource::<OpenPanel>()
+            .init_resource::<crate::input::editing_ui::Editor>()
+            .init_resource::<GameSpeed>()
+            .init_resource::<MenuOverlay>()
+            .add_message::<StepTicks>()
+            .add_systems(Update, game_keys);
+        app.update();
+        let press = |app: &mut App, action: Action| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(action.default_key());
+            app.update();
+            let steps: Vec<i32> = app
+                .world_mut()
+                .resource_mut::<Messages<StepTicks>>()
+                .drain()
+                .map(|s| s.0)
+                .collect();
+            (app.world().resource::<GameSpeed>().tenths, steps)
+        };
+
+        app.insert_resource(Sim(SimWorld::new_game_with(GameOptions::creative(1))));
+        for (action, tenths) in SPEED_KEYS.into_iter().zip(GameSpeed::CHOICES) {
+            assert_eq!(press(&mut app, action), (tenths, vec![]), "{action:?}");
+        }
+        for (action, ticks) in STEP_KEYS {
+            assert_eq!(press(&mut app, action).1, [ticks], "{action:?}");
+        }
+
+        app.insert_resource(Sim(SimWorld::new_game(1)))
+            .insert_resource(GameSpeed::default());
+        for action in SPEED_KEYS {
+            assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
+        }
+        for (action, _) in STEP_KEYS {
+            assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
+        }
+        press(&mut app, Action::TogglePause);
+        assert!(app.world().resource::<GameSpeed>().paused);
     }
 }

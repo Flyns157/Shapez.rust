@@ -2,8 +2,9 @@
 
 Sous-ensembles des polices Noto (SIL Open Font License, voir `LICENSE-*.txt`) qui ne
 contiennent que les caractères des noms de langue du dialogue de langue (`简体中文`,
-`日本語`, `Русский`, `עברית`…). Ils sont embarqués dans le binaire (`main_menu.rs`)
-pour que ces noms s'affichent même sans `cargo xtask import-assets --fonts`.
+`日本語`, `Русский`, `עברית`…). Ils sont embarqués dans le binaire
+(`src/screens/main_menu/dialogs.rs`) pour que ces noms s'affichent même sans
+`cargo xtask import-assets --fonts`.
 
 Régénérer après un changement de `LANGUAGES` (`src/i18n.rs`), polices complètes
 téléchargées et `pip install fonttools` :

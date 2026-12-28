@@ -1,15 +1,36 @@
 //! Boutons : styles du CSS (`.styledButton`), boutons-icônes, pastilles de touche.
 
 use bevy::{
-    picking::hover::Hovered,
+    picking::{hover::Hovered, pointer::PointerPressState},
     prelude::*,
-    ui::InteractionDisabled,
+    ui::{InteractionDisabled, Pressed},
     ui_widgets::{ActivateOnPress, Button},
 };
 
-use crate::hud::hud_scale::ScaledNode;
+use crate::{hud::hud_scale::ScaledNode, persistence::settings::Settings, theme::ThemeId};
 
 use super::{HoverFade, RADIUS, colors, text, upper};
+
+pub(super) fn build(app: &mut App) {
+    app.add_systems(Update, disabled_buttons)
+        .add_systems(PostUpdate, release_buttons);
+}
+
+/// Relâche les boutons restés enfoncés alors qu'aucun pointeur n'appuie plus. Un bouton
+/// qui ouvre un dialogue dès l'appui ne voit pas le relâchement, qui tombe sur le
+/// dialogue : Bevy ignorerait alors le clic suivant.
+fn release_buttons(
+    mut commands: Commands,
+    pointers: Query<&PointerPressState>,
+    buttons: Query<Entity, (With<Button>, With<Pressed>)>,
+) {
+    if pointers.iter().any(PointerPressState::is_any_pressed) {
+        return;
+    }
+    for button in &buttons {
+        commands.entity(button).try_remove::<Pressed>();
+    }
+}
 
 /// Couleurs de `.styledButton` et de ses variantes.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +93,23 @@ pub fn styled_button(style: ButtonStyle, label: impl Into<String>, font_size: f3
     )
 }
 
+/// Boutons grisés : gris clair, ou gris sombre en thème OLED, qui évite les aplats
+/// clairs.
+fn disabled_buttons(
+    settings: Res<Settings>,
+    mut buttons: Query<(Ref<ButtonStyle>, &mut BackgroundColor)>,
+) {
+    let color = match settings.theme {
+        ThemeId::Dark | ThemeId::Light => ButtonStyle::Disabled.color(),
+        ThemeId::Oled => Color::srgb_u8(0x2a, 0x2c, 0x33),
+    };
+    for (style, mut background) in &mut buttons {
+        if *style == ButtonStyle::Disabled && (style.is_added() || settings.is_changed()) {
+            background.set_if_neq(BackgroundColor(color));
+        }
+    }
+}
+
 /// Ajoute `InteractionDisabled` si vrai ; à placer dans un bundle.
 #[derive(Component, Debug, Clone, Copy)]
 #[component(on_add = disabled_if_on_add)]
@@ -129,4 +167,48 @@ pub fn key_badge(label: impl Into<String>) -> impl Bundle {
         BackgroundColor(Color::WHITE),
         children![text(label, 7.0, Color::srgb_u8(0x55, 0x55, 0x55))],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::{
+        camera::NormalizedRenderTarget,
+        picking::{
+            PickingPlugin,
+            pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput},
+        },
+        window::WindowRef,
+    };
+
+    use super::*;
+
+    /// Le bouton reste enfoncé tant que la souris appuie, même si le relâchement tombe
+    /// ailleurs, puis redevient cliquable.
+    #[test]
+    fn buttons_are_released_with_the_pointer() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, PickingPlugin))
+            .add_systems(PostUpdate, release_buttons);
+        app.world_mut().spawn(PointerId::Mouse);
+        let window = app.world_mut().spawn_empty().id();
+        let target = WindowRef::Entity(window)
+            .normalize(None)
+            .expect("fenêtre donnée");
+        let send = |app: &mut App, action| {
+            app.world_mut().write_message(PointerInput::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::Window(target),
+                    position: Vec2::ZERO,
+                },
+                action,
+            ));
+            app.update();
+        };
+        let button = app.world_mut().spawn((Button, Pressed)).id();
+        send(&mut app, PointerAction::Press(PointerButton::Primary));
+        assert!(app.world().entity(button).contains::<Pressed>());
+        send(&mut app, PointerAction::Release(PointerButton::Primary));
+        assert!(!app.world().entity(button).contains::<Pressed>());
+    }
 }

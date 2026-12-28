@@ -30,12 +30,13 @@ use crate::{
 };
 
 /// Bâtiments de la rangée secondaire, sur les deux couches.
-const SECONDARY: [BuildingKind; 5] = [
+const SECONDARY: [BuildingKind; 6] = [
     BuildingKind::Storage,
     BuildingKind::Reader,
     BuildingKind::Lever,
     BuildingKind::Filter,
     BuildingKind::Display,
+    BuildingKind::ItemProducer,
 ];
 
 /// Tailles en pixels : case principale, case secondaire, case verrouillée (plus
@@ -199,20 +200,17 @@ fn on_activate(
     activate: On<Activate>,
     slots: Query<&ToolbarSlot>,
     sim: Option<Res<Sim>>,
+    settings: Res<Settings>,
     mut state: ResMut<PlacementState>,
 ) {
     let (Ok(slot), Some(sim)) = (slots.get(activate.event_target()), sim) else {
         return;
     };
-    if !is_unlocked(slot.kind, &sim.hub) {
+    if !is_unlocked(slot.kind, &sim) {
         return;
     }
-    if state.selected == Some(slot.kind) {
-        state.selected = None;
-    } else {
-        state.selected = Some(slot.kind);
-        state.variant_index = 0;
-    }
+    let kind = (state.selected != Some(slot.kind)).then_some(slot.kind);
+    state.select(kind, settings.rotation_by_building);
 }
 
 /// Les clics sur la barre et les boutons du HUD (tout ce qui suit le survol) ne posent
@@ -248,9 +246,11 @@ fn update_toolbar(
         (Without<ToolbarRow>, Without<ToolbarSlot>),
     >,
 ) {
-    let dark = settings.theme == ThemeId::Dark;
+    let dark = settings.theme.is_dark();
     // `rgba($ingameHudBg, 0.07)`, ou le fond sombre assombri en thème sombre.
-    let row_color = if dark {
+    let row_color = if settings.theme == ThemeId::Oled {
+        crate::ui_kit::OLED.hud_bg
+    } else if dark {
         Color::srgba_u8(0x1f, 0x20, 0x24, 242)
     } else {
         Color::srgba_u8(0x33, 0x34, 0x3b, 16)
@@ -258,7 +258,7 @@ fn update_toolbar(
     for (row, mut node, mut background) in &mut rows {
         let any_unlocked = row_kinds(row.layer, row.secondary)
             .iter()
-            .any(|k| is_unlocked(*k, &sim.hub));
+            .any(|k| is_unlocked(*k, &sim));
         let shown = row.layer == layer.0 && !zoom.is_overview() && any_unlocked;
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
@@ -267,8 +267,17 @@ fn update_toolbar(
         background.set_if_neq(BackgroundColor(row_color));
     }
     for (slot, hovered, mut pickable, mut node, mut background) in &mut slots {
-        let unlocked = is_unlocked(slot.kind, &sim.hub);
+        let unlocked = is_unlocked(slot.kind, &sim);
         pickable.set_if_neq(slot_pickable(unlocked));
+        // Hors du mode créatif, son bâtiment n'a pas même un cadenas.
+        let display = if unlocked || !slot.kind.is_creative_only() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
         let size = if slot.secondary { SECONDARY_SLOT } else { SLOT };
         let width = scale.px(if unlocked { size } else { LOCKED_WIDTH });
         if node.width != width {
@@ -296,7 +305,7 @@ fn update_toolbar(
         background.set_if_neq(BackgroundColor(color));
     }
     for (icon, mut image, mut node) in &mut icons {
-        let unlocked = is_unlocked(icon.kind, &sim.hub);
+        let unlocked = is_unlocked(icon.kind, &sim);
         let path = if unlocked {
             icon_path(icon.kind)
         } else {

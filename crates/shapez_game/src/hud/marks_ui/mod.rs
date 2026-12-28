@@ -7,6 +7,7 @@
 mod list;
 mod map_labels;
 mod pinned;
+mod previous_view;
 
 use bevy::{
     picking::hover::Hovered,
@@ -36,7 +37,7 @@ use crate::{
     persistence::settings::Settings,
     render::screenshot::Exporting,
     sim::Sim,
-    theme::ThemeId,
+    theme::{ThemeId, ThemedPanel},
     ui_kit::{
         self, ButtonStyle, DialogClose, DialogSpec, FocusOnOpen, InGameDialog, RADIUS, UiPalette,
         colors, font, game_input_allowed,
@@ -46,6 +47,7 @@ use crate::{
 use self::{
     list::hover_waypoints, list::show_scrollbar, list::update_waypoints,
     map_labels::update_compass, map_labels::update_map_labels, pinned::update_pinned,
+    previous_view::PreviousView, previous_view::forget_view, previous_view::return_to_view,
 };
 
 #[derive(Debug, Default)]
@@ -53,12 +55,16 @@ pub struct MarksUiPlugin;
 
 impl Plugin for MarksUiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), (spawn_panels, spawn_hint))
+        app.init_resource::<PreviousView>()
+            .add_systems(
+                OnEnter(AppState::InGame),
+                (spawn_panels, spawn_hint, forget_view),
+            )
             .add_observer(on_activate)
             .add_systems(
                 Update,
                 // Avant la caméra : un clic sur une étiquette change son centre et son zoom.
-                (request_marker, map_label_clicks)
+                (request_marker, map_label_clicks, return_to_view)
                     .run_if(game_input_allowed)
                     .before(CameraSet)
                     .run_if(in_state(AppState::InGame)),
@@ -170,10 +176,10 @@ fn hint_text() -> String {
 
 /// Couleur des textes : `#333438`, ou blanc en thème sombre (`DarkThemeInvert`).
 fn hud_text(settings: &Settings) -> Color {
-    if settings.theme == ThemeId::Dark {
-        Color::srgb(0.93, 0.93, 0.93)
-    } else {
-        HUD_TEXT
+    match settings.theme {
+        ThemeId::Dark => Color::srgb(0.93, 0.93, 0.93),
+        ThemeId::Light => HUD_TEXT,
+        ThemeId::Oled => crate::theme::OLED.hud_text,
     }
 }
 
@@ -294,7 +300,7 @@ fn spawn_hint(mut commands: Commands) {
                 n.padding = UiRect::all(s.px(7.0));
                 n.border_radius = BorderRadius::all(s.px(RADIUS));
             }),
-            BackgroundColor(colors::INGAME_HUD_BG),
+            ThemedPanel,
         ))
         .with_children(|hint| {
             hint.spawn((
@@ -375,9 +381,10 @@ fn map_label_clicks(
     mouse: Res<ButtonInput<MouseButton>>,
     labels: Query<(&MapLabel, &Hovered)>,
     ui: UiPalette,
-    mut sim: ResMut<Sim>,
+    sim: Res<Sim>,
     mut zoom: ResMut<Zoom>,
     mut layer: ResMut<ActiveLayer>,
+    mut previous: ResMut<PreviousView>,
     mut camera: Single<&mut Transform, With<MainCamera>>,
     mut sfx: MessageWriter<PlaySfx>,
 ) {
@@ -391,7 +398,14 @@ fn map_label_clicks(
     };
     if left {
         sfx.write(PlaySfx(Sfx::UiClick));
-        move_to(&mut sim, index, &mut zoom, &mut layer, &mut camera);
+        move_to(
+            &sim,
+            index,
+            &mut previous,
+            &mut zoom,
+            &mut layer,
+            &mut camera,
+        );
     } else if let Some(i) = index {
         sfx.write(PlaySfx(Sfx::UiClick));
         let label = sim.marks.waypoints.get(i).map(|w| w.label.clone());
@@ -403,10 +417,12 @@ fn map_label_clicks(
     }
 }
 
-/// `moveToWaypoint` : couche, centre et zoom de la balise ; le hub est à l'origine.
+/// `moveToWaypoint` : couche, centre et zoom de la balise ; le hub est à l'origine. La
+/// vue quittée est retenue pour `returnFromMarker`.
 fn move_to(
-    sim: &mut Sim,
+    sim: &Sim,
     index: Option<usize>,
+    previous: &mut PreviousView,
     zoom: &mut Zoom,
     layer: &mut ActiveLayer,
     camera: &mut Transform,
@@ -418,7 +434,9 @@ fn move_to(
         },
         None => (0.0, 0.0, 3.0, Layer::Regular),
     };
-    camera.translation = tile_to_world(x, y).extend(camera.translation.z);
+    let center = tile_to_world(x, y);
+    previous.remember(camera, *zoom, *layer, center);
+    camera.translation = center.extend(camera.translation.z);
     zoom.0 = z;
     if layer.0 != l {
         layer.0 = l;
@@ -537,6 +555,7 @@ fn on_activate(
     sim: Option<ResMut<Sim>>,
     mut zoom: ResMut<Zoom>,
     layer: Option<ResMut<ActiveLayer>>,
+    mut previous: ResMut<PreviousView>,
     mut camera: Query<&mut Transform, With<MainCamera>>,
     mut notify: MessageWriter<Notify>,
     mut commands: Commands,
@@ -551,7 +570,14 @@ fn on_activate(
     };
     if let Ok(&WaypointButton(index)) = waypoints.get(target) {
         for mut transform in &mut camera {
-            move_to(&mut sim, index, &mut zoom, &mut layer, &mut transform);
+            move_to(
+                &sim,
+                index,
+                &mut previous,
+                &mut zoom,
+                &mut layer,
+                &mut transform,
+            );
         }
     } else if let Ok(&EditButton(index)) = edits.get(target) {
         if let Some(label) = sim.marks.waypoints.get(index).map(|w| w.label.clone()) {

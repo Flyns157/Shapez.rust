@@ -56,6 +56,11 @@ impl ShapeRegistry {
         self.defs.is_empty()
     }
 
+    /// Formes enregistrées après les `known` premières, dans l'ordre.
+    pub fn defs_from(&self, known: usize) -> &[ShapeDef] {
+        self.defs.get(known..).unwrap_or_default()
+    }
+
     /// Formes dans l'ordre d'enregistrement.
     pub fn iter(&self) -> impl Iterator<Item = (ShapeId, &ShapeDef)> {
         self.defs

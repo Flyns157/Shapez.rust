@@ -174,6 +174,7 @@ fn filter_bg(theme: ThemeId) -> Color {
     match theme {
         ThemeId::Light => Color::srgb_u8(0x44, 0x48, 0x4a),
         ThemeId::Dark => Color::srgb_u8(0x5d, 0x62, 0x73),
+        ThemeId::Oled => Color::srgb_u8(0x2a, 0x2c, 0x35),
     }
 }
 
@@ -295,7 +296,7 @@ pub fn graph_rgba(values: &[u64], w: f32, h: f32, scale: f32) -> (u32, u32, Vec<
 }
 
 /// Mélange « par-dessus » en alpha prémultiplié.
-fn blend(dst: &mut [f32; 4], color: [u8; 3], alpha: f32) {
+pub(super) fn blend(dst: &mut [f32; 4], color: [u8; 3], alpha: f32) {
     for c in 0..3 {
         dst[c] = f32::from(color[c]) / 255.0 * alpha + dst[c] * (1.0 - alpha);
     }
@@ -317,7 +318,7 @@ fn curve_y(points: &[Vec2], x: f32) -> f32 {
     points.last().map_or(0.0, |p| p.y)
 }
 
-fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+pub(super) fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let ab = b - a;
     let len = ab.length_squared();
     let t = if len == 0.0 {
@@ -611,6 +612,11 @@ fn row_colors(theme: ThemeId) -> (Color, Color, Color) {
             crate::ui_kit::DARK.row_bg,
             Color::srgb_u8(0x58, 0x62, 0x74),
             Color::srgb_u8(0xaa, 0xaa, 0xaa),
+        ),
+        ThemeId::Oled => (
+            crate::ui_kit::OLED.row_bg,
+            Color::srgb_u8(0x1c, 0x26, 0x38),
+            crate::ui_kit::OLED.text_dim,
         ),
     }
 }

@@ -4,19 +4,19 @@ Les menus du portage reproduisent ceux de shapez 1.5.7. Les captures de référe
 découpage du travail sont dans les fichiers du projet, `reference-ui/` (`LOTS.md`,
 `BRIEFS.md`). Ce document décrit les briques communes, dans
 `crates/shapez_game/src/ui_kit/` (palette et texte dans `mod.rs`, puis `buttons.rs`,
-`dialogs.rs`, `controls.rs` et `screens.rs`) et `state.rs`. Tout s'importe depuis
-`crate::ui_kit`.
+`dialogs.rs`, `controls.rs`, `screens.rs`, `copy_text.rs` et `dark_invert.rs`) et
+`state.rs`. Tout s'importe depuis `crate::ui_kit`.
 
 ## Palette et tailles
 
 - `ui_kit::colors` : couleurs de `src/css/variables.scss` (`BLUE`, `GREEN`, `RED`, `MODS`,
   `THEME`, `MAIN_BG`, `MODAL_VEIL`…).
-- `ui_kit::Palette` (`LIGHT`, `DARK`) : fonds, textes, interrupteurs selon le thème des
+- `ui_kit::Palette` (`LIGHT`, `DARK`, `OLED`) : fonds, textes, interrupteurs selon le thème des
   paramètres. Dans un système : `ui: UiPalette` puis `ui.get()`.
 - `ui_kit::font` : tailles de police du CSS (`SUPER_HEADING` 25, `HEADING` 19, `TEXT` 16,
   `PLAIN` 13, `SMALL` 10, `BUTTON` 14).
 - Toutes les tailles sont des pixels CSS passés par `ScaledNode` / `ScaledFont`
-  (`hud_scale.rs`) : écrire `s.px(10.0)` là où le CSS dit `@include S(…, 10px)`.
+  (`hud/hud_scale.rs`) : écrire `s.px(10.0)` là où le CSS dit `@include S(…, 10px)`.
 
 ## Briques
 
@@ -32,6 +32,10 @@ découpage du travail sont dans les fichiers du projet, `reference-ui/` (`LOTS.m
 | `spawn_choice_dialog(commands, palette, titre, options, courant)` | `EnumSetting.modify`, choix de la langue | `ChoiceMade { index }` sur l'entité renvoyée |
 | `toggle(actif)` | `.value.checkbox` | `On<ValueChange<bool>>` ; l'état suit `Checked` |
 | `slider(valeur)` | `RangeSetting` | `On<ValueChange<f32>>` (0 à 1) |
+| `count_slider(valeur, min, max)` | aucun (portage) : curseur de nombres entiers | `On<ValueChange<f32>>`, arrondi à l'entier |
+| `copy_text(CopyText, taille, couleur)` | aucun (portage) : texte copié au clic | automatique, avec confirmation |
+| `list_scrollbar(cible, palette)` | barre de défilement du navigateur | automatique |
+| `DarkThemeInvert`, `OledLighten` | `@include DarkThemeInvert` ; éclaircissement propre au thème OLED | automatique |
 | `screen_root`, `screen_header`, `back_button`, `screen_title`, `screen_panel` | écrans « ← OPTIONS » | `Activate` sur le bouton retour |
 | `side_tab(libellé, actif, palette)` | `.category` des options | `Activate` |
 | `spawn_setting_row(parent, palette, titre, description)` → entité du contrôle | `.setting` | — |

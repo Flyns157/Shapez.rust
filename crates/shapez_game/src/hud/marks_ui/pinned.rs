@@ -10,7 +10,8 @@ use bevy::{
 use shapez_core::ShapeId;
 use shapez_sim::{
     analytics::{DataSource, SLICE_SECONDS},
-    editing::{blueprint_shape, blueprints_unlocked},
+    editing::blueprint_shape,
+    unlocks::blueprints_unlocked,
     upgrades::UpgradeKind,
 };
 
@@ -20,7 +21,6 @@ use crate::{
     persistence::settings::Settings,
     render::shape_textures::ShapeTextures,
     sim::Sim,
-    theme::ThemeId,
     ui_kit::{DarkThemeInvert, HoverFade},
 };
 
@@ -52,7 +52,7 @@ pub(super) fn update_pinned(
 
     // Thème sombre : repères `*_inverted.png` ; les boutons sont inversés à la volée
     // (`DarkThemeInvert`).
-    let dark = settings.theme == ThemeId::Dark;
+    let dark = settings.theme.is_dark();
     let suffix = if dark { "_inverted" } else { "" };
     let goal_marker: Handle<Image> =
         assets.load(format!("ui/icons/current_goal_marker{suffix}.png"));
@@ -219,7 +219,9 @@ fn pinned_rows(sim: &Sim) -> Vec<PinnedRow> {
         Some(format!("/{}", format_big_number(goal.required))),
         Kind::Goal,
     )];
-    if blueprints_unlocked(sim)
+    // En mode créatif, les plans sont gratuits : leur stock ne sert à rien.
+    if !sim.mode().is_creative()
+        && blueprints_unlocked(sim)
         && let Some(id) = sim.registry.find(&blueprint_shape())
     {
         let amount = sim.hub.stored(id);

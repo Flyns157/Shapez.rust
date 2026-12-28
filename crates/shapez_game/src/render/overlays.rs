@@ -31,7 +31,8 @@ use crate::{
     input::placement_ui::PlacementSet,
     persistence::settings::Settings,
     render::buildings_view::WIRES_Z,
-    render::shape_textures::ShapeTextures,
+    render::screenshot::{Exporting, map_layers},
+    render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
 };
 
@@ -51,7 +52,7 @@ enum Look {
     /// Texte : taille en unités monde, ancrage (gauche ou centre) et graisse (le
     /// `bold` du `context.font` JS).
     Label(String, [u8; 3], f32, Align, bool),
-    /// Forme à un diamètre donné, en unités monde.
+    /// Forme ou couleur à un diamètre donné, en unités monde.
     Shape(Item, f32),
     /// Pastille blanche aux bords arrondis, de cette taille en unités monde.
     Pill(Vec2),
@@ -262,7 +263,15 @@ fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(Buildi
                 };
                 let center = center_of(building);
                 let below = center - Vec2::new(0.0, px(22.5));
-                out.insert((id, 0), part(Look::Item(item), center, OVERLAY_Z));
+                // `drawItemCenteredClipped` : l'item lui-même, pas l'image des afficheurs.
+                let diameter = match item {
+                    Item::Color(_) => px(30.0) * COLOR_ITEM_SCALE,
+                    _ => px(30.0),
+                };
+                out.insert(
+                    (id, 0),
+                    part(Look::Shape(item, diameter), center, OVERLAY_Z),
+                );
                 out.insert(
                     (id, 1),
                     part(
@@ -332,7 +341,8 @@ fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(Buildi
 
 /// Objectif dessiné sur le hub (`HubSystem.redrawHubBaseTexture`). Le JS dessine dans
 /// une texture de 128 × 128 (4 tuiles) puis l'étire sur 144 × 144 avec un débord de 8 :
-/// on reprend ses coordonnées, avec la ligne de base des textes.
+/// on reprend ses coordonnées, avec la ligne de base des textes. En mode créatif, où tout
+/// est débloqué, les boutons du niveau remplacent la récompense (`hud/creative.rs`).
 fn hub_parts(
     sim: &Sim,
     id: BuildingId,
@@ -403,13 +413,6 @@ fn hub_parts(
             74.0,
         );
     }
-    let reward = reward_name(goal.reward).to_uppercase();
-    let size = if reward.chars().count() > 12 {
-        8.0
-    } else {
-        10.0
-    };
-    label(3, reward, RED, size, false, Align::Center, 64.0, 105.0);
     label(
         4,
         sim.hub.level.to_string(),
@@ -432,13 +435,22 @@ fn hub_parts(
     );
     let deliver = t("buildings.hub.deliver").to_uppercase();
     label(6, deliver, GRAY, 10.0, false, Align::Center, 64.0, 30.0);
-    let unlock = t("buildings.hub.toUnlock").to_uppercase();
-    let size = if unlock.chars().count() > 15 {
-        8.0
-    } else {
-        10.0
-    };
-    label(7, unlock, GRAY, size, false, Align::Center, 64.0, 92.0);
+    if !sim.mode().is_creative() {
+        let unlock = t("buildings.hub.toUnlock").to_uppercase();
+        let size = if unlock.chars().count() > 15 {
+            8.0
+        } else {
+            10.0
+        };
+        label(7, unlock, GRAY, size, false, Align::Center, 64.0, 92.0);
+        let reward = reward_name(goal.reward).to_uppercase();
+        let size = if reward.chars().count() > 12 {
+            8.0
+        } else {
+            10.0
+        };
+        label(3, reward, RED, size, false, Align::Center, 64.0, 105.0);
+    }
 
     out.insert(
         (id, 0),
@@ -480,10 +492,16 @@ fn sync_overlays(
     zoom: Res<Zoom>,
     settings: Res<Settings>,
     layer: Res<ActiveLayer>,
+    exporting: Option<Res<Exporting>>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
     mut pill: Local<Option<Handle<Image>>>,
     alive: Query<(), With<OverlayPart>>,
 ) {
+    // En vue carte, tout est masqué : inutile de parcourir l'usine. Le premier passage au
+    // retour en vue normale rattrape les changements.
+    if zoom.is_overview() && exporting.is_none() {
+        return;
+    }
     let mut wanted = wanted_parts(&sim, &settings, layer.0);
     if settings.machine_utilization {
         miner_group_parts(&mut sim, &mut wanted);
@@ -597,6 +615,11 @@ fn sync_overlays(
         if part.pulse {
             entity.insert(Pulse);
         }
+        // Les étiquettes d'utilisation, venues d'un mod, sont une aide de jeu : pas dans
+        // l'export de la base.
+        if key.1 < UTILIZATION_KEY {
+            entity.insert(map_layers());
+        }
         let id = entity.id();
         shown.insert(key, (id, part));
     }
@@ -634,8 +657,14 @@ fn pill_image() -> Image {
     )
 }
 
-fn hide_in_overview(zoom: Res<Zoom>, mut parts: Query<&mut Visibility, With<OverlayPart>>) {
-    let shown = if zoom.is_overview() {
+/// Masque les éléments en vue d'ensemble, sauf pendant un export (qui dessine la vue
+/// normale).
+fn hide_in_overview(
+    zoom: Res<Zoom>,
+    exporting: Option<Res<Exporting>>,
+    mut parts: Query<&mut Visibility, With<OverlayPart>>,
+) {
+    let shown = if zoom.is_overview() && exporting.is_none() {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -667,10 +696,83 @@ fn animate_pulses(sim: Res<Sim>, mut query: Query<&mut Sprite, With<Pulse>>) {
 #[cfg(test)]
 mod tests {
     use shapez_core::{Rotation, TilePos};
+    use shapez_sim::mode::GameMode;
     use shapez_sim::placement::{Placement, SimCommand};
 
     use super::*;
     use crate::render::buildings_view::{PIN_Z, WIRES_OVERLAY_Z};
+
+    /// Le hub ne montre la récompense du niveau qu'en survie.
+    #[test]
+    fn creative_hub_has_no_reward_text() {
+        let mut sim = Sim(shapez_sim::SimWorld::new_game(1));
+        let texts = |sim: &Sim| {
+            wanted_parts(sim, &Settings::default(), Layer::Regular)
+                .values()
+                .filter(|part| matches!(part.look, Look::Label(..)))
+                .count()
+        };
+        let survival = texts(&sim);
+        sim.set_mode(GameMode::Creative);
+        assert_eq!(texts(&sim), survival - 2);
+    }
+
+    /// En vue carte, rien n'est calculé ; le retour en vue normale rattrape les
+    /// bâtiments posés entre-temps.
+    #[test]
+    fn overlays_wait_for_the_normal_view() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<ShapeTextures>()
+            .init_resource::<Settings>()
+            .init_resource::<ActiveLayer>()
+            .init_resource::<Zoom>()
+            .insert_resource(Sim::default())
+            .add_systems(Update, sync_overlays);
+        let count = |app: &mut App| {
+            let world = app.world_mut();
+            let mut parts = world.query::<&OverlayPart>();
+            parts.iter(world).count()
+        };
+        app.world_mut().resource_mut::<Zoom>().0 = 0.1;
+        let reader = Placement::new(BuildingKind::Reader, TilePos::new(10, 10), Rotation::R0);
+        app.world_mut()
+            .resource_mut::<Sim>()
+            .apply(SimCommand::Place(reader))
+            .expect("pose possible");
+        app.update();
+        assert_eq!(count(&mut app), 0);
+        app.world_mut().resource_mut::<Zoom>().0 = 1.0;
+        app.update();
+        assert_eq!(count(&mut app), 2);
+    }
+
+    /// Un stockage montre l'item couleur, gris compris, et non l'image des afficheurs.
+    #[test]
+    fn storages_show_the_color_item() {
+        use shapez_sim::mode::GameOptions;
+        let mut sim = Sim(shapez_sim::SimWorld::new_game_with(GameOptions::creative(
+            1,
+        )));
+        let tile = TilePos::new(10, 10);
+        let id = sim
+            .apply(SimCommand::Place(Placement::new(
+                BuildingKind::Storage,
+                tile,
+                Rotation::R0,
+            )))
+            .expect("pose possible")
+            .expect("bâtiment posé");
+        let gray = Item::Color(ShapeColor::Uncolored);
+        sim.apply(SimCommand::FillStorage {
+            tile,
+            item: Some(gray),
+        })
+        .expect("stockage vide");
+        let parts = wanted_parts(&sim, &Settings::default(), Layer::Regular);
+        assert_eq!(parts[&(id, 0)].look, Look::Shape(gray, px(18.0)));
+    }
 
     /// La valeur d'un afficheur ne passe au-dessus du voile et du connecteur qu'avec le
     /// réglage et sur la couche wires. Les autres overlays ne bougent pas.

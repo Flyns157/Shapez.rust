@@ -74,6 +74,7 @@ impl Plugin for GamePlugin {
                 asset_dir: asset_dir().to_path_buf(),
             },
             screens::settings_ui::SettingsUiPlugin,
+            screens::config_transfer::ConfigTransferPlugin,
             (theme::ThemePlugin, system_theme::SystemThemePlugin),
             hud::color_blind::ColorBlindPlugin,
             state::AppStatePlugin,
@@ -108,10 +109,13 @@ impl Plugin for GamePlugin {
             hud::toolbar_ui::ToolbarUiPlugin,
             hud::hud_scale::HudScalePlugin,
             hud::hud_ui::HudUiPlugin,
+            hud::variant_picker::VariantPickerPlugin,
+            hud::creative::CreativePlugin,
             hud::fps_counter::FpsCounterPlugin,
             hud::shape_tooltip::ShapeTooltipPlugin,
             hud::hud_toggle::HudTogglePlugin,
             render::low_quality::LowQualityPlugin,
+            render::overview::OverviewPlugin,
         ))
         // Écrans et fenêtres repris des menus du jeu d'origine : un module par lot
         // (`reference-ui/LOTS.md` dans les fichiers du projet).

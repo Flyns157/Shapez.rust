@@ -7,20 +7,21 @@ use bevy::{
     prelude::*,
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
-use shapez_sim::{hub_goals::Reward, upgrades::UpgradeKind};
+use shapez_sim::{unlocks::wires_unlocked, upgrades::UpgradeKind};
 
 use crate::{
     AppState,
     hud::click_through::ClickThrough,
+    hud::creative::speed_text,
     hud::hud_scale::{ScaledFont, ScaledNode},
-    hud::notifications::{NotificationKind, Notify, notification_bg},
+    hud::notifications::notification_bg,
     hud::shop::OpenPanel,
     i18n::{t, tf},
     input::camera::Zoom,
     input::editing_ui::Editor,
     input::keybindings::{Action, base_label},
     input::placement_ui::{PlacementState, has_direction_lock, stays_in_placement_mode},
-    persistence::saves::{Saves, save_now},
+    persistence::saves::{SaveQueue, Saves, save_in_background},
     persistence::settings::Settings,
     sim::{CurrentSave, GameSpeed, Sim},
     state::MenuOverlay,
@@ -81,6 +82,8 @@ enum When {
     NotOverview,
     /// Des bâtiments sont sélectionnés sur la carte.
     Selection,
+    /// Des câbles sont sélectionnés, en mode créatif.
+    CreativeWireSelection,
     /// Un plan a été copié et aucun n'est en cours de pose.
     LastBlueprint,
     /// La couche des fils est débloquée.
@@ -100,6 +103,18 @@ enum KeyPart {
     Plus,
     /// Trait penché entre la souris et le clavier.
     Divider,
+}
+
+/// Ligne du portage, absente de l'aide de l'original.
+const INVERT_WIRES: &str = "invertWires";
+
+/// Clé de traduction d'une ligne de l'aide.
+fn hint_key(id: &str) -> String {
+    if id == INVERT_WIRES {
+        format!("port.hud.{id}")
+    } else {
+        format!("ingame.keybindingsOverlay.{id}")
+    }
 }
 
 /// Lignes de l'aide, dans l'ordre de `keybinding_overlay.js`.
@@ -166,6 +181,11 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
             "clearBelts",
             vec![K::Key(Action::MassSelectClear)],
             When::Selection,
+        ),
+        (
+            INVERT_WIRES,
+            vec![K::Key(Action::MassSelectInvertWires)],
+            When::CreativeWireSelection,
         ),
         (
             "switchLayers",
@@ -315,7 +335,7 @@ fn spawn_key_hints(mut commands: Commands, assets: Res<AssetServer>) {
                     }
                     row.spawn((
                         HintLabel,
-                        Text::new(t(&format!("ingame.keybindingsOverlay.{text}")).to_uppercase()),
+                        Text::new(t(&hint_key(text)).to_uppercase()),
                         TextFont::default(),
                         ScaledFont(10.0),
                         TextColor(HUD_TEXT),
@@ -361,8 +381,11 @@ fn update_key_hints(
             When::IdleNotOverview => !placing && !selection && !overview,
             When::NotOverview => !overview && editor.blueprint.is_none(),
             When::Selection => selection,
+            When::CreativeWireSelection => {
+                sim.mode().is_creative() && editor.has_selected_wires(&sim)
+            }
             When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),
-            When::Wires => sim.hub.is_reward_unlocked(Reward::WiresPainterAndLevers),
+            When::Wires => wires_unlocked(&sim),
         };
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
@@ -375,10 +398,10 @@ fn update_key_hints(
             text.0 = wanted;
         }
     }
-    let color = if settings.theme == ThemeId::Dark {
-        Color::WHITE
-    } else {
-        HUD_TEXT
+    let color = match settings.theme {
+        ThemeId::Dark => Color::WHITE,
+        ThemeId::Light => HUD_TEXT,
+        ThemeId::Oled => crate::theme::OLED.hud_text,
     };
     for mut text in &mut labels {
         text.set_if_neq(TextColor(color));
@@ -496,6 +519,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 .with_children(|button_node| {
                     let mut icon = button_node.spawn((
                         ImageNode::new(assets.load(button.icon(false))),
+                        crate::ui_kit::OledLighten,
                         Node {
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
@@ -528,16 +552,19 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
         });
 }
 
-/// Pastille de la vitesse de jeu (Tab : x2, x4 ; Espace : pause).
+/// Pastille de la vitesse de jeu ou de la pause, masquée à x1.
 #[derive(Component, Debug)]
 struct SpeedBadge;
 
 /// Texte de la pastille ; `None` à vitesse normale, où rien ne s'affiche.
-fn speed_label(speed: u32) -> Option<String> {
-    match speed {
-        1 => None,
-        0 => Some(t("port.hud.paused")),
-        n => Some(tf("port.hud.speed", &[("speed", &n.to_string())])),
+fn speed_label(speed: GameSpeed) -> Option<String> {
+    if speed.paused {
+        Some(t("port.hud.paused"))
+    } else if speed.tenths == GameSpeed::NORMAL {
+        None
+    } else {
+        let speed = speed_text(speed.tenths);
+        Some(tf("port.hud.speed", &[("speed", &speed)]))
     }
 }
 
@@ -547,10 +574,7 @@ fn update_speed_badge(
     mut badges: Query<(&mut Node, &mut BackgroundColor, &Children), With<SpeedBadge>>,
     mut texts: Query<&mut Text>,
 ) {
-    if !speed.is_changed() && !settings.is_changed() {
-        return;
-    }
-    let label = speed_label(speed.0);
+    let label = speed_label(*speed);
     for (mut node, mut background, children) in &mut badges {
         let display = if label.is_some() {
             Display::Flex
@@ -612,9 +636,9 @@ fn update_upgrade_badge(
 
 /// Améliorations et statistiques sont accessibles depuis le menu du coin : avec le
 /// réglage `offerHints`, leurs boutons n'apparaissent qu'au niveau 3 (`visible` de
-/// `game_menu.js`). Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
+/// `game_menu.js`), sauf en mode créatif. Les touches (F, G) les ouvrent dans tous les cas, comme dans le JS.
 pub fn menu_buttons_unlocked(settings: &Settings, sim: &Sim) -> bool {
-    !settings.offer_hints || sim.hub.level >= 3
+    !settings.offer_hints || sim.hub.level >= 3 || sim.mode().is_creative()
 }
 
 fn update_menu_visibility(
@@ -681,10 +705,10 @@ fn on_menu_button(
     buttons: Query<&MenuButton>,
     sim: Option<Res<Sim>>,
     saves: Res<Saves>,
+    queue: Res<SaveQueue>,
     current: Option<Res<CurrentSave>>,
     mut panel: ResMut<OpenPanel>,
     mut overlay: ResMut<MenuOverlay>,
-    mut notify: MessageWriter<Notify>,
 ) {
     let Ok(&button) = buttons.get(activate.event_target()) else {
         return;
@@ -705,13 +729,9 @@ fn on_menu_button(
             };
         }
         MenuButton::Save => {
-            if let Some(sim) = sim
-                && save_now(&saves, &sim, current.as_deref())
-            {
-                notify.write(Notify(
-                    t("ingame.notifications.gameSaved"),
-                    NotificationKind::Saved,
-                ));
+            // La notification part quand le fichier est écrit (`notify_autosave`).
+            if let Some(sim) = sim {
+                save_in_background(&saves, &queue, &sim, current.as_deref());
             }
         }
         // Menu pause (Continuer, Paramètres, Menu principal), comme Échap.
@@ -747,16 +767,23 @@ mod tests {
     #[test]
     fn speed_badge_is_hidden_at_normal_speed() {
         crate::i18n::tests::use_test_translations();
-        assert_eq!(speed_label(1), None);
-        assert!(speed_label(0).is_some());
-        assert!(speed_label(2).unwrap().contains('2'));
-        assert!(speed_label(4).unwrap().contains('4'));
+        let label = |tenths, paused| speed_label(GameSpeed { tenths, paused });
+        assert_eq!(label(10, false), None);
+        assert!(label(10, true).is_some());
+        assert!(label(20, false).unwrap().contains("x2"));
+        assert!(label(1, false).unwrap().contains('1'));
     }
 
     #[test]
     fn every_hint_has_a_translation_key_of_the_js() {
+        crate::i18n::tests::use_test_translations();
         for (text, keys, _) in bindings() {
             assert!(!keys.is_empty());
+            // Seule ligne du portage : sa traduction est dans `port-*.yaml`.
+            if text == INVERT_WIRES {
+                assert_ne!(t(&hint_key(text)), hint_key(text));
+                continue;
+            }
             assert!(
                 [
                     "moveMap",
