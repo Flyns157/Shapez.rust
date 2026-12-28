@@ -89,7 +89,7 @@ compilation et affiché dans l'écran « Historique » : aucun code n'est à mod
   </details>
   ```
 
-- À la sortie d'une version, ces lignes passent sous `## 0.7.0 – 2027-01-31` (numéro
+- À la sortie d'une version, ces lignes passent sous `## 1.2.3 – 2027-01-31` (numéro
   SemVer de `Cargo.toml`, tiret demi-cadratin, date de publication).
 - Le jeu n'affiche ni les numéros de pull request entre parenthèses ni une section
   « Non publié » vide.

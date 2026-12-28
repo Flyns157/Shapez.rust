@@ -262,10 +262,10 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
     [« Fill Storages »](https://mod.io/g/shapez/m/fill-storages). S'il est vide, le jeu
     demande avec quoi le remplir.
   - La vitesse va de x0,1 à x4, au clavier. La barre du temps met en pause et avance ou
-    recule de 1 ou 10 ticks, jusqu'à 60 ticks en arrière (réglable de 1 à 60 dans
-    les paramètres de performance), dans l'esprit du mod
-    [« Pause »](https://mod.io/g/shapez/m/pause). Reculer annule aussi les actions faites
-    pendant ces ticks.
+    recule de 1 ou 10 ticks, dans l'esprit du mod
+    [« Pause »](https://mod.io/g/shapez/m/pause). On peut remonter jusqu'à 60 ticks, ou moins
+    selon l'option « Ticks à garder » (catégorie « Performances »). Reculer annule aussi les
+    actions faites pendant ces ticks.
   - Avec un plan en main, T le retourne de gauche à droite et Maj+T de haut en bas, comme le
     mod [« Reflection »](https://mod.io/g/shapez/m/blueprint-reflection) de Stone_Mason. Les
     convoyeurs, câbles, tunnels, répartiteurs, fusionneurs, peintres simples et transistors
@@ -276,9 +276,8 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
 Le retour en arrière fait tourner une seconde simulation, en retard de quelques ticks, sur un
 autre cœur du processeur : elle ne ralentit pas la partie. Pour 50 000 bâtiments, la mémoire
 augmente d'environ 20 Mo. La version web n'a qu'un seul fil : chaque tick y demande environ
-deux fois plus de calcul.
-L'option « Retour en arrière en mode créatif » (catégorie « Performances ») le désactive et
-retire les boutons « -10 » et « -1 » de la barre du temps.
+deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (catégorie
+« Performances ») le désactive et retire les boutons « -10 » et « -1 » de la barre du temps.
 
 #### Raccourcis de construction
 
@@ -412,6 +411,10 @@ Différences avec la version de bureau :
   site, et limité à environ 5 Mo : une très grande usine peut ne plus pouvoir être
   sauvegardée (l'erreur s'affiche alors en jeu) ;
 - les navigateurs n'autorisent le son qu'après une première interaction avec la page ;
+- l'export de la base (F3) est téléchargé par le navigateur, sans copie dans le
+  presse-papiers ;
+- le retour en arrière du mode créatif ralentit les grandes usines (voir
+  [Modes de jeu](#modes-de-jeu)) ;
 - le rendu passe par WebGL 2 : il est nettement plus lent que la version de bureau.
 
 Le workflow **Release** produit aussi cette archive (`shapez-rs-<version>-web.zip`), et la
@@ -490,7 +493,7 @@ Toutes sont facultatives.
 | `SHAPEZ_LANG` | le jeu | Langue de l'interface : `fr`, `de`, `pt-BR`… (identifiants du jeu d'origine, ou code de langue comme `fr_FR`). Elle passe avant la langue choisie dans les [paramètres](#paramètres), qui passe elle-même avant la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`). Le chinois, le japonais, le coréen, le russe, l'ukrainien et l'hébreu demandent les polices Noto importées par `cargo xtask import-assets --fonts` ; sans elles, ces langues retombent sur l'anglais | langue du système, sinon anglais |
 | `SHAPEZ_SEED` | le jeu | Graine des nouvelles parties, de 0 à 100 000, quand le champ « Seed » est laissé vide, pour obtenir toujours la même carte | aléatoire |
 | `SHAPEZ_CAPTURE` | le jeu, compilé avec `--features capture` | Taille de la fenêtre (`1920x1080`) ; le jeu obéit alors aux commandes de [`tools/visual-diff`](tools/visual-diff/README.md) | désactivé |
-| `SHAPEZ_GOLDEN_SHAPES`, `SHAPEZ_GOLDEN_BELTS` | tests | Fichier de vecteurs de test plus grand à vérifier (voir [Oracle JS](#oracle-js)) | fichiers de `tests/golden/` |
+| `SHAPEZ_GOLDEN_SHAPES`, `SHAPEZ_GOLDEN_BELTS`, `SHAPEZ_GOLDEN_WIRES` | tests | Fichier de vecteurs de test plus grand à vérifier (voir [Oracle JS](#oracle-js)) | fichiers de `tests/golden/` |
 
 Sous Linux et macOS, on définit une variable pour une seule commande en la plaçant
 devant : `SHAPEZ_SEED=1234 cargo run`. Sous Windows (PowerShell), on la définit pour la
@@ -498,7 +501,8 @@ session du terminal : `$env:SHAPEZ_SEED = "1234"`, puis `cargo run`.
 
 ## Sauvegardes
 
-Les parties sont sauvegardées automatiquement toutes les 2 minutes et en quittant. Le
+Les parties sont sauvegardées automatiquement toutes les 2 minutes (l'intervalle se règle
+dans les paramètres) et en quittant ; la sauvegarde automatique se prépare en arrière-plan. Le
 menu principal liste les sauvegardes existantes, avec leur seed ; le menu pause montre celle
 de la partie en cours. Un clic sur la seed la copie. Les sauvegardes sont rangées dans le
 dossier de données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini :
@@ -572,6 +576,14 @@ défaut) affiche les poubelles droites, quelle que soit l'orientation choisie à
 la carte, dans l'aperçu de placement, dans les plans et dans la vue carte. Seul l'affichage
 change : chaque poubelle garde son orientation dans la sauvegarde. L'option reprend le mod
 [« Trash Fixer »](https://skimnerphi.net/mods/trash_fixer/) de dengr1065.
+
+Deux curseurs de la catégorie « Avancé » règlent la caméra :
+
+- « Seuil de la vue carte », de 20 à 100 % (90 % par défaut) : zoom en dessous duquel la vue
+  carte remplace la vue normale. Une valeur basse garde plus longtemps les bâtiments et les
+  items visibles, mais demande plus de ressources ;
+- « Dézoom maximal », de 1 à 50 % (10 % par défaut, comme le jeu d'origine) : jusqu'où la
+  caméra peut s'éloigner.
 
 « Pipette et suppression sur le calque de câblage » (catégorie « Avancé », désactivé par
 défaut) permet de reprendre et de supprimer, depuis ce calque, les lecteurs de débit,
