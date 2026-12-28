@@ -8,7 +8,7 @@
 //! sépare de `t`.
 //!
 //! Le témoin travaille sur son propre fil : pour le jeu, un tick suivi coûte autant qu'un
-//! tick ordinaire. Il ne reçoit que des messages, voir [`follower`].
+//! tick ordinaire. Il ne reçoit que des messages, voir `history/follower.rs`.
 
 mod follower;
 
