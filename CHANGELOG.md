@@ -18,6 +18,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   confirmation comme dans le jeu d'origine (#160).
 - Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
   de 1 à 60. Moins de ticks prennent moins de mémoire dans une grande usine (#164).
+- Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
+  et « -1 » disparaissent de la barre du temps (#175).
 
 ### Corrections
 
@@ -37,6 +39,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   confirmation like the original game (#160).
 - Creative: a slider in the performance settings sets how many ticks you can step back, from
   1 to 60. Fewer ticks use less memory in a large factory (#164).
+- Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
+  disappear from the time bar (#175).
 
 ### Fixed
 
