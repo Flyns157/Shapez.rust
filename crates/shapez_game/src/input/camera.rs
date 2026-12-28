@@ -37,12 +37,14 @@ pub const TILE_SIZE: f32 = 32.0;
 /// défaut du réglage `minZoom`.
 pub const MIN_ZOOM: f32 = 0.1;
 pub const MAX_ZOOM: f32 = 3.0;
-/// Valeurs extrêmes du réglage `minZoom`. Le nombre de chunks affichés croît comme
-/// l'inverse du carré du zoom : descendre sous 5 % coûterait trop cher.
-pub const MIN_ZOOM_RANGE: (f32, f32) = (0.05, 0.5);
+/// Bornes du réglage `minZoom`, en pourcentage. Le nombre de chunks affichés croît comme
+/// l'inverse du carré du zoom.
+pub const MIN_ZOOM_PERCENT: (u32, u32) = (5, 50);
 /// Sous ce zoom, on passe en vue d'ensemble (`mapChunkOverviewMinZoom`) : valeur par
 /// défaut du réglage `mapViewZoom`.
 pub const OVERVIEW_ZOOM: f32 = 0.9;
+/// Bornes du réglage `mapViewZoom`, en pourcentage.
+pub const OVERVIEW_ZOOM_PERCENT: (u32, u32) = (20, 100);
 /// Vitesse du déplacement au clavier, en pixels d'écran par seconde.
 const KEYBOARD_SPEED: f32 = 800.0;
 /// Bande du bord de l'écran qui déplace la carte (`panAreaPixels`).

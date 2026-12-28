@@ -276,7 +276,8 @@ changent plus. Les sauvegardes faites avant l'arrivée des modes sont en survie.
 Le retour en arrière garde des copies récentes de l'usine. Pour 50 000 bâtiments, une
 copie prend environ 6 ms toutes les 30 ticks. Une copie est aussi prise après chaque
 action : un long glisser dans une telle usine peut occuper environ 600 Mo de mémoire.
-L'option « Retour en arrière en mode créatif » (catégorie « Performances ») le désactive.
+L'option « Retour en arrière en mode créatif » (catégorie « Performances ») le désactive et
+retire les boutons « -10 » et « -1 » de la barre du temps.
 
 #### Raccourcis de construction
 

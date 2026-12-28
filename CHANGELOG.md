@@ -9,8 +9,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Ajouts
 
-- Option « Dézoom maximal » : choisit jusqu'où la caméra peut s'éloigner, de 5 % (deux fois
-  plus loin que le jeu d'origine) à 50 % (#165).
+- Option « Dézoom maximal » : un curseur choisit jusqu'où la caméra peut s'éloigner, de 5 %
+  (deux fois plus loin que le jeu d'origine) à 50 % (#165, #170).
+- Le seuil de la vue carte se règle avec un curseur, de 20 à 100 % (#170).
 - F4 montre aussi des graphiques des 30 dernières secondes : un deuxième appui ajoute celui
   des images par seconde, un troisième celui du temps de calcul d'un tick, et un quatrième
   cache tout (#162).
@@ -18,6 +19,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   confirmation comme dans le jeu d'origine (#160).
 - Créatif : un curseur des paramètres de performance règle combien de ticks on peut remonter,
   de 1 à 60. Moins de ticks prennent moins de mémoire dans une grande usine (#164).
+- Créatif : quand le retour en arrière est désactivé dans les paramètres, les boutons « -10 »
+  et « -1 » disparaissent de la barre du temps (#175).
 
 ### Corrections
 
@@ -29,14 +32,17 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ### Added
 
-- “Maximum zoom out” option: sets how far out the camera can go, from 5% (twice as far as the
-  original game) to 50% (#165).
+- “Maximum zoom out” option: a slider sets how far out the camera can go, from 5% (twice
+  as far as the original game) to 50% (#165, #170).
+- The map view threshold is set with a slider, from 20 to 100% (#170).
 - F4 also shows graphs of the last 30 seconds: a second press adds the FPS graph, a third
   one the tick computation time graph, and a fourth one hides everything (#162).
 - The screenshot of the whole base (F3) is also copied to the clipboard, and asks for
   confirmation like the original game (#160).
 - Creative: a slider in the performance settings sets how many ticks you can step back, from
   1 to 60. Fewer ticks use less memory in a large factory (#164).
+- Creative: when stepping back is turned off in the settings, the “-10” and “-1” buttons
+  disappear from the time bar (#175).
 
 ### Fixed
 

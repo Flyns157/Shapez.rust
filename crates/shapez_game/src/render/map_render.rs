@@ -214,7 +214,8 @@ fn sync_visible_chunks(
     let (min, max) = visible_range(camera.translation.truncate(), half);
     let theme = active(&settings);
     let style = ChunkStyle::of(&settings);
-    // Un changement de thème, de bordures ou de ressources redessine tous les chunks.
+    // Un réglage qui change leur aspect (thème, bordures, ressources) redessine tous les
+    // chunks ; les autres non, car un curseur des options change à chaque cran.
     let look = Some((settings.theme, style));
     let retheme = *drawn != look;
     *drawn = look;
