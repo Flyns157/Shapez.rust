@@ -337,4 +337,4 @@ port:
         unknownBuilding: "Ce plan contient un bâtiment absent de Shapez.rust (code <code>)."
         clipboardUnavailable: "Le presse-papiers n’est pas accessible."
         writeFailed: "La collection n’a pas pu être enregistrée : <error>"
-        loadFailed: "Une partie de la collection n’a pas pu être lue : <error>"
+        loadFailed: "Une partie de la collection n’a pas pu être lue. Le fichier d’origine reste dans le dossier des sauvegardes."

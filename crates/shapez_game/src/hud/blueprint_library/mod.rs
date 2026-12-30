@@ -110,10 +110,7 @@ fn load_library(mut commands: Commands, saves: Res<Saves>, mut view: ResMut<View
             let (library, problem) = BlueprintLibrary::load(&dir.root().join(FILE_NAME));
             if let Some(problem) = problem {
                 warn!("collection de plans : {problem}");
-                view.status = Some(Status::error(tf(
-                    "port.blueprintLibrary.loadFailed",
-                    &[("error", &problem)],
-                )));
+                view.status = Some(Status::error(t("port.blueprintLibrary.loadFailed")));
             }
             library
         }

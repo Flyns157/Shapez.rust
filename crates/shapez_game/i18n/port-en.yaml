@@ -339,4 +339,4 @@ port:
         unknownBuilding: "This blueprint contains a building Shapez.rust does not have (code <code>)."
         clipboardUnavailable: "The clipboard is not available."
         writeFailed: "The library could not be saved: <error>"
-        loadFailed: "Part of the library could not be read: <error>"
+        loadFailed: "Part of the library could not be read. The original file is still in the savegame folder."
