@@ -471,10 +471,9 @@ fn finish_import(
             view.status = Some(Status::error(match e {
                 ShareError::NotABlueprint => t("port.blueprintLibrary.notABlueprint"),
                 ShareError::Damaged => t("port.blueprintLibrary.damaged"),
-                ShareError::UnknownBuilding(code) => tf(
-                    "port.blueprintLibrary.unknownBuilding",
-                    &[("code", &code.to_string())],
-                ),
+                ShareError::UnknownBuilding(code) => {
+                    tf("port.blueprintLibrary.unknownBuilding", &[("code", &code)])
+                }
             }));
         }
     }

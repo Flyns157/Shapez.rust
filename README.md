@@ -531,9 +531,9 @@ des sauvegardes.
   et tous ses bâtiments, et sa pose coûte le même prix.
 - **Copier** met le plan dans le presse-papiers sous forme de chaîne de caractères
   (`>>>…<<<`), et **Importer** lit une telle chaîne. Le format est celui du mod
-  [« Blueprint Strings »](https://mod.io/g/shapez/m/blueprint-strings), d'après le code publié
-  de sa version 1.0.0. Il ne garde pas la position des leviers, et un émetteur constant sans
-  valeur y devient un émetteur de 0.
+  [« Blueprint Strings »](https://mod.io/g/shapez/m/blueprint-strings) 1.10.0, d'après son
+  code. Les chaînes de ses versions précédentes se lisent aussi. Un plan qui contient un
+  bâtiment ajouté par un mod est refusé.
 
 ### Importer et exporter
 
