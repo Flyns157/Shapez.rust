@@ -27,7 +27,8 @@ pub const MAX_TAGS: usize = 8;
 /// Un plan de la collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
-    /// Identifiant, unique dans la collection et jamais repris par un autre plan.
+    /// Identifiant, unique dans la collection. Tant que le jeu tourne, aucun autre
+    /// plan ne le reprend.
     pub id: u64,
     pub name: String,
     #[serde(default)]
@@ -74,6 +75,8 @@ pub struct BlueprintLibrary {
     entries: Vec<Entry>,
     /// `None` : la collection ne vit qu'en mémoire.
     path: Option<PathBuf>,
+    /// Dernier identifiant donné : celui d'un plan supprimé n'est pas repris.
+    last_id: u64,
 }
 
 /// Texte comparé sans tenir compte des majuscules ni des accents courants.
@@ -131,8 +134,8 @@ impl BlueprintLibrary {
     /// pas l'écraser. Renvoie aussi un message d'erreur, s'il y a lieu.
     pub fn load(path: &Path) -> (Self, Option<String>) {
         let empty = |path: Option<&Path>| Self {
-            entries: Vec::new(),
             path: path.map(Path::to_owned),
+            ..Self::default()
         };
         if !disk::exists(path) {
             return (empty(Some(path)), None);
@@ -145,14 +148,14 @@ impl BlueprintLibrary {
             Ok((entries, 0)) => (
                 Self {
                     entries,
-                    path: None,
+                    ..Self::default()
                 },
                 None,
             ),
             Ok((entries, lost)) => (
                 Self {
                     entries,
-                    path: None,
+                    ..Self::default()
                 },
                 Some(format!("{lost} plan(s) illisible(s)")),
             ),
@@ -225,7 +228,9 @@ impl BlueprintLibrary {
         let created_at = web_time::SystemTime::now()
             .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let id = self.entries.iter().map(|e| e.id).max().unwrap_or(0) + 1;
+        let highest = self.entries.iter().map(|e| e.id).max().unwrap_or(0);
+        self.last_id = self.last_id.max(highest) + 1;
+        let id = self.last_id;
         self.change(|entries| {
             entries.push(Entry {
                 id,
@@ -347,6 +352,16 @@ mod tests {
         library
     }
 
+    /// Les aperçus sont gardés par identifiant : un nouveau plan ne doit pas hériter de
+    /// celui du plan supprimé juste avant.
+    #[test]
+    fn the_id_of_a_removed_blueprint_is_not_reused() {
+        let mut library = BlueprintLibrary::default();
+        let first = library.add("A".into(), vec![], row(1)).unwrap();
+        library.remove(first).unwrap();
+        assert_ne!(library.add("B".into(), vec![], row(1)).unwrap(), first);
+    }
+
     #[test]
     fn changes_are_kept_on_disk() {
         let path = temp_file("disk");
@@ -392,8 +407,8 @@ mod tests {
         // Un fichier à la place du dossier : l'écriture échoue.
         fs::write(path.parent().unwrap(), "x").unwrap();
         let mut library = BlueprintLibrary {
-            entries: Vec::new(),
             path: Some(path.clone()),
+            ..Default::default()
         };
         assert!(library.add("A".into(), vec![], row(1)).is_err());
         assert!(library.entries().is_empty());
