@@ -310,21 +310,27 @@ pub struct Blueprint {
 }
 
 impl Blueprint {
-    /// `Blueprint.fromUids` : l'ancrage est le centre moyen des bâtiments, arrondi
-    /// comme dans le JS (`average - 0.5`, puis `floor`).
+    /// `Blueprint.fromUids` : plan des bâtiments `ids` du monde.
     pub fn from_buildings(world: &SimWorld, ids: &[BuildingId]) -> Option<Self> {
-        let buildings: Vec<&Building> = ids
-            .iter()
-            .filter_map(|&id| world.buildings.get(id))
-            .collect();
-        if buildings.is_empty() {
+        Self::from_placements(
+            ids.iter()
+                .filter_map(|&id| world.buildings.get(id))
+                .map(Placement::of_building)
+                .collect(),
+        )
+    }
+
+    /// Plan de ces bâtiments, `None` s'il n'y en a aucun. L'ancrage est leur centre moyen,
+    /// arrondi comme dans le JS (`average - 0.5`, puis `floor`).
+    pub fn from_placements(mut entries: Vec<Placement>) -> Option<Self> {
+        if entries.is_empty() {
             return None;
         }
-        let n = buildings.len() as i64;
+        let n = entries.len() as i64;
         // Somme des doubles des centres, pour rester en entiers.
         let (mut sx, mut sy) = (0i64, 0i64);
-        for b in &buildings {
-            let (lo, (w, h)) = b.bounds();
+        for p in &entries {
+            let (lo, (w, h)) = p.building().bounds();
             sx += 2 * i64::from(lo.x) + i64::from(w);
             sy += 2 * i64::from(lo.y) + i64::from(h);
         }
@@ -333,18 +339,18 @@ impl Blueprint {
             (sx - n).div_euclid(2 * n) as i32,
             (sy - n).div_euclid(2 * n) as i32,
         );
-        let entries = buildings
-            .into_iter()
-            .map(|b| {
-                let mut p = Placement::of_building(b);
-                p.origin = TilePos::new(b.origin.x - anchor.x, b.origin.y - anchor.y);
-                p
-            })
-            .collect();
+        for p in &mut entries {
+            p.origin = TilePos::new(p.origin.x - anchor.x, p.origin.y - anchor.y);
+        }
         Some(Self {
             entries,
             mirrored: false,
         })
+    }
+
+    /// Bâtiments du plan, relatifs à son ancrage.
+    pub fn placements(&self) -> &[Placement] {
+        &self.entries
     }
 
     pub fn len(&self) -> usize {

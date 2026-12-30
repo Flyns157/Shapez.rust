@@ -110,8 +110,30 @@ pub fn available_variants(kind: BuildingKind, world: &SimWorld) -> Vec<Variant> 
     out
 }
 
+/// Cette variante peut-elle être posée ? Celle par défaut l'est dès que le bâtiment est
+/// débloqué, même si une autre l'a remplacée dans la barre d'outils (extracteur chaînable).
+pub fn is_variant_unlocked(kind: BuildingKind, variant: Variant, world: &SimWorld) -> bool {
+    is_unlocked(kind, world)
+        && (variant == Variant::Default || available_variants(kind, world).contains(&variant))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn default_variants_stay_available_once_replaced() {
+        use BuildingKind::{Cutter, Miner};
+        let mut world = SimWorld::new(0);
+        assert!(is_variant_unlocked(Miner, Variant::Default, &world));
+        assert!(!is_variant_unlocked(Miner, Variant::Chainable, &world));
+        assert!(!is_variant_unlocked(Cutter, Variant::Default, &world));
+        world.hub.grant_reward(Reward::MinerChainable);
+        world.hub.grant_reward(Reward::CutterAndTrash);
+        assert!(is_variant_unlocked(Miner, Variant::Default, &world));
+        assert!(is_variant_unlocked(Miner, Variant::Chainable, &world));
+        assert!(is_variant_unlocked(Cutter, Variant::Default, &world));
+        assert!(!is_variant_unlocked(Cutter, Variant::Quad, &world));
+    }
+
     use super::*;
     use crate::mode::GameOptions;
 
