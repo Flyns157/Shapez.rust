@@ -2,7 +2,7 @@
 //! (vitesse, pause, retour au menu). La fenêtre de fin de niveau est dans
 //! `unlock_notification.rs`.
 
-use bevy::prelude::*;
+use bevy::{input_focus::InputFocus, prelude::*, text::EditableText};
 
 use shapez_sim::{hub_goals::Reward, placement::SimEvent, upgrades::UpgradeKind};
 
@@ -347,6 +347,8 @@ fn game_keys(
     mut speed: ResMut<GameSpeed>,
     mut steps: MessageWriter<StepTicks>,
     mut overlay: ResMut<MenuOverlay>,
+    focus: Option<Res<InputFocus>>,
+    fields: Query<(), With<EditableText>>,
 ) {
     // Échap ouvre et ferme le menu pause. Un overlay qui vient de changer (retour des
     // paramètres) a déjà consommé la touche.
@@ -360,7 +362,12 @@ fn game_keys(
     if overlay.is_open() {
         return;
     }
-    if just_pressed(&keys, Action::TogglePause) {
+    let typing = focus
+        .and_then(|focus| focus.get())
+        .is_some_and(|entity| fields.contains(entity));
+    if typing {
+        // Les lettres vont au champ de texte.
+    } else if just_pressed(&keys, Action::TogglePause) {
         speed.paused = !speed.paused;
     } else if sim.is_some_and(|sim| sim.mode().is_creative()) {
         // Le contrôle du temps appartient au mode créatif.
@@ -537,6 +544,35 @@ mod tests {
             assert_eq!(press(&mut app, action), (GameSpeed::NORMAL, vec![]));
         }
         press(&mut app, Action::TogglePause);
+        assert!(app.world().resource::<GameSpeed>().paused);
+    }
+    /// Écrire un nom avec un K dans un dialogue ne met pas la partie en pause.
+    #[test]
+    fn keys_typed_in_a_text_field_do_not_drive_the_game() {
+        use bevy::input_focus::FocusCause;
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<PlacementState>()
+            .init_resource::<OpenPanel>()
+            .init_resource::<crate::input::editing_ui::Editor>()
+            .init_resource::<GameSpeed>()
+            .init_resource::<MenuOverlay>()
+            .init_resource::<InputFocus>()
+            .add_message::<StepTicks>()
+            .add_systems(Update, game_keys);
+        app.update();
+        let field = app.world_mut().spawn(EditableText::new("")).id();
+        app.world_mut()
+            .resource_mut::<InputFocus>()
+            .set(field, FocusCause::Pressed);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(Action::TogglePause.default_key());
+        app.update();
+        assert!(!app.world().resource::<GameSpeed>().paused);
+
+        app.world_mut().resource_mut::<InputFocus>().clear();
+        app.update();
         assert!(app.world().resource::<GameSpeed>().paused);
     }
 }
