@@ -111,6 +111,21 @@ impl Editor {
         self.last_blueprint.is_some()
     }
 
+    /// Dernier plan copié.
+    pub(crate) fn last_blueprint(&self) -> Option<&Blueprint> {
+        self.last_blueprint.as_ref()
+    }
+
+    /// Prend en main un plan venu d'ailleurs que de la partie (collection), comme s'il
+    /// venait d'être copié. Le clic en cours ne le pose pas.
+    pub(crate) fn hold_blueprint(&mut self, blueprint: Blueprint) {
+        self.last_blueprint = Some(blueprint.clone());
+        self.blueprint = Some(blueprint);
+        self.selection.clear();
+        self.swallow = true;
+        self.touch();
+    }
+
     pub(crate) fn say(&mut self, text: impl Into<String>) {
         self.message = Some((
             text.into(),

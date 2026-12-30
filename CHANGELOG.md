@@ -7,6 +7,34 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 ## Non publié
 
+### Ajouts
+
+- Option « Collection de plans » : une collection commune à toutes les sauvegardes, avec des
+  tags, une recherche et des aperçus. Elle s'ouvre depuis la barre en haut à droite, avec J ou
+  depuis le menu principal. Ses plans se copient et s'importent en chaînes de caractères, au
+  format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book » (#185).
+
+### Corrections
+
+- Taper dans un champ de texte en pleine partie ne met plus la partie en pause et ne change
+  plus sa vitesse (#185).
+
+<details>
+<summary>English</summary>
+
+### Added
+
+- “Blueprint library” option: a library shared by all savegames, with tags, search and
+  previews. Open it from the bar in the top right corner, with J or from the main menu. Its
+  blueprints can be copied and imported as strings, in the format of the “Blueprint Strings”
+  mod. Idea taken from the “Blueprint Book” mod (#185).
+
+### Fixed
+
+- Typing in a text field during a game no longer pauses it or changes its speed (#185).
+
+</details>
+
 ## 0.8.0
 
 ### Ajouts

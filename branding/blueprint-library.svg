@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <!-- Bouton de la collection : un classeur dont la couverture porte un petit montage. -->
+  <path fill-rule="evenodd" d="
+    M12 3 H54 Q60 3 60 9 V55 Q60 61 54 61 H12 Q4 61 4 53 V11 Q4 3 12 3 Z
+    M13 9 H16 V48 H13 Q11.4 48 10 48.6 V12 Q10 9 13 9 Z
+    M12.5 53 H54 V55 H12.5 Q10.5 55 10.5 54 Q10.5 53 12.5 53 Z
+    M25 13 H36 Q38 13 38 15 V18 H45 Q51 18 51 24 V29 H53 Q54.6 29.4 53.6 30.8 L48.9 36.6 Q48 37.6 47.1 36.6 L42.4 30.8 Q41.4 29.4 43 29 H45 V25.5 Q45 24 43.5 24 H38 V26 Q38 28 36 28 H25 Q23 28 23 26 V15 Q23 13 25 13 Z
+    M24.500 34 H34.500 Q36.500 34 36.500 36 V42 Q36.500 44 34.500 44 H24.500 Q22.500 44 22.500 42 V36 Q22.500 34 24.500 34 Z"/>
+</svg>

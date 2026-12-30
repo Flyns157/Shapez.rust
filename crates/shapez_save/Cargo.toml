@@ -17,13 +17,14 @@ zstd = { version = "0.14", default-features = false }
 crc32fast = "1"
 # Somme de contrôle des très vieux `.bin` du jeu d'origine.
 sha1_smol = "1"
+# Chaînes de plans du mod « Blueprint Strings », et `localStorage` de la version web.
+base64 = "0.23"
 directories.workspace = true
 web-time.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { workspace = true, features = ["Window", "Storage"] }
 wasm-bindgen.workspace = true
-base64 = "0.23"
 
 [lints]
 workspace = true

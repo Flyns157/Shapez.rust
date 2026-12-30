@@ -136,6 +136,7 @@ impl Plugin for GamePlugin {
             render::belt_animation::BeltAnimationPlugin,
             hud::tutorial::TutorialPlugin,
         ))
+        .add_plugins(hud::blueprint_library::BlueprintLibraryPlugin)
         .add_systems(Startup, spawn_camera);
         // Captures de `tools/visual-diff`.
         #[cfg(feature = "capture")]

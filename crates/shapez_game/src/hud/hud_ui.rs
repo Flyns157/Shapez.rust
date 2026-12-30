@@ -11,6 +11,7 @@ use shapez_sim::{unlocks::wires_unlocked, upgrades::UpgradeKind};
 
 use crate::{
     AppState,
+    hud::blueprint_library::LibraryIcon,
     hud::click_through::ClickThrough,
     hud::creative::speed_text,
     hud::hud_scale::{ScaledFont, ScaledNode},
@@ -86,6 +87,8 @@ enum When {
     CreativeWireSelection,
     /// Un plan a été copié et aucun n'est en cours de pose.
     LastBlueprint,
+    /// Des bâtiments sont sélectionnés ou un plan est en main, avec la collection de plans.
+    SavableBlueprint,
     /// La couche des fils est débloquée.
     Wires,
 }
@@ -105,12 +108,14 @@ enum KeyPart {
     Divider,
 }
 
-/// Ligne du portage, absente de l'aide de l'original.
+/// Lignes du portage, absentes de l'aide de l'original.
 const INVERT_WIRES: &str = "invertWires";
+const SAVE_BLUEPRINT: &str = "saveBlueprint";
+const PORT_HINTS: [&str; 2] = [INVERT_WIRES, SAVE_BLUEPRINT];
 
 /// Clé de traduction d'une ligne de l'aide.
 fn hint_key(id: &str) -> String {
-    if id == INVERT_WIRES {
+    if PORT_HINTS.contains(&id) {
         format!("port.hud.{id}")
     } else {
         format!("ingame.keybindingsOverlay.{id}")
@@ -186,6 +191,11 @@ fn bindings() -> Vec<(&'static str, Vec<KeyPart>, When)> {
             INVERT_WIRES,
             vec![K::Key(Action::MassSelectInvertWires)],
             When::CreativeWireSelection,
+        ),
+        (
+            SAVE_BLUEPRINT,
+            vec![K::Key(Action::MenuOpenBlueprints)],
+            When::SavableBlueprint,
         ),
         (
             "switchLayers",
@@ -384,6 +394,9 @@ fn update_key_hints(
             When::CreativeWireSelection => {
                 sim.mode().is_creative() && editor.has_selected_wires(&sim)
             }
+            When::SavableBlueprint => {
+                settings.blueprint_library && (selection || editor.blueprint.is_some())
+            }
             When::LastBlueprint => editor.blueprint.is_none() && editor.has_last_blueprint(),
             When::Wires => wires_unlocked(&sim),
         };
@@ -433,6 +446,7 @@ fn mouse_icon_fallback(
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum MenuButton {
+    Blueprints,
     Shop,
     Statistics,
     Save,
@@ -440,20 +454,36 @@ enum MenuButton {
 }
 
 impl MenuButton {
-    const ALL: [Self; 4] = [Self::Shop, Self::Statistics, Self::Save, Self::Settings];
+    const ALL: [Self; 5] = [
+        Self::Blueprints,
+        Self::Shop,
+        Self::Statistics,
+        Self::Save,
+        Self::Settings,
+    ];
 
-    fn icon(self, active: bool) -> &'static str {
-        match self {
+    fn icon(
+        self,
+        active: bool,
+        assets: &AssetServer,
+        library: Option<&LibraryIcon>,
+    ) -> Handle<Image> {
+        assets.load(match self {
+            Self::Blueprints => return library.map(|icon| icon.0.clone()).unwrap_or_default(),
             Self::Shop if active => "ui/icons/shop_active.png",
             Self::Shop => "ui/icons/shop.png",
             Self::Statistics => "ui/icons/statistics.png",
             Self::Save => "ui/icons/save.png",
             Self::Settings => "ui/icons/settings_menu_settings.png",
-        }
+        })
     }
 }
 
-fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
+fn spawn_game_menu(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    library: Option<Res<LibraryIcon>>,
+) {
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
@@ -518,7 +548,7 @@ fn spawn_game_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 ))
                 .with_children(|button_node| {
                     let mut icon = button_node.spawn((
-                        ImageNode::new(assets.load(button.icon(false))),
+                        ImageNode::new(button.icon(false, &assets, library.as_deref())),
                         crate::ui_kit::OledLighten,
                         Node {
                             justify_content: JustifyContent::Center,
@@ -648,7 +678,11 @@ fn update_menu_visibility(
 ) {
     let unlocked = menu_buttons_unlocked(&settings, &sim);
     for (&button, mut node) in &mut buttons {
-        let shown = unlocked || !matches!(button, MenuButton::Shop | MenuButton::Statistics);
+        let shown = match button {
+            MenuButton::Blueprints => settings.blueprint_library,
+            MenuButton::Shop | MenuButton::Statistics => unlocked,
+            MenuButton::Save | MenuButton::Settings => true,
+        };
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
@@ -660,6 +694,7 @@ fn update_game_menu(
     sim: Res<Sim>,
     time: Res<Time<Real>>,
     assets: Res<AssetServer>,
+    library: Option<Res<LibraryIcon>>,
     buttons: Query<(&MenuButton, &Hovered, &Children)>,
     mut icons: Query<(&mut ImageNode, &mut UiTransform)>,
 ) {
@@ -672,7 +707,7 @@ fn update_game_menu(
             continue;
         };
         let badge = button == MenuButton::Shop && active;
-        let handle = assets.load(button.icon(badge));
+        let handle = button.icon(badge, &assets, library.as_deref());
         if image.image != handle {
             image.image = handle;
         }
@@ -714,6 +749,7 @@ fn on_menu_button(
         return;
     };
     match button {
+        MenuButton::Blueprints => *panel = OpenPanel::Blueprints,
         MenuButton::Shop => {
             *panel = if *panel == OpenPanel::Shop {
                 OpenPanel::None
@@ -779,8 +815,8 @@ mod tests {
         crate::i18n::tests::use_test_translations();
         for (text, keys, _) in bindings() {
             assert!(!keys.is_empty());
-            // Seule ligne du portage : sa traduction est dans `port-*.yaml`.
-            if text == INVERT_WIRES {
+            // Lignes du portage : leur traduction est dans `port-*.yaml`.
+            if PORT_HINTS.contains(&text) {
                 assert_ne!(t(&hint_key(text)), hint_key(text));
                 continue;
             }

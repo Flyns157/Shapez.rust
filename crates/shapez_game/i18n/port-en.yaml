@@ -13,6 +13,7 @@ port:
         blueprintFree: "Blueprint: <count> buildings - click = place, <rotateWhilePlacing> = rotate, <cycleBuildingVariants> = mirror left-right, <rotateInverseModifier>+<cycleBuildingVariants> = mirror top-bottom, right click/Esc = cancel"
         selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
         invertWires: Invert wire colors
+        saveBlueprint: Save to library
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
@@ -100,6 +101,9 @@ port:
             uprightTrash:
                 title: Trash always upright
                 description: "Shows every trash upright, whichever way it was turned when placed: on the map, in the placement preview, in blueprints and in the map view. Only the display changes. Taken from the 'Trash Fixer' mod."
+            blueprintLibrary:
+                title: Blueprint library
+                description: "Adds a blueprint library shared by all your savegames, with tags and search. Open it from the bar in the top right corner or from the main menu. Its blueprints can be copied as strings, in the format of the “Blueprint Strings” mod. Idea taken from the “Blueprint Book” mod."
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."
@@ -197,6 +201,7 @@ port:
         # Port actions missing from the original game's `keybindings.mappings`.
         mappings:
             toggleFullscreen: Toggle fullscreen
+            menuOpenBlueprints: Blueprint library
             togglePause: Pause / Resume
             cycleGameSpeed: Next game speed (creative)
             stepTickBack: "Step back one tick (creative)"
@@ -299,3 +304,39 @@ port:
             importedTitle: Keybindings imported
             importedText: "The keybindings of the file are applied. Your other settings have not changed."
             wrongFile: "This file contains keybindings, not settings: import it from the keybindings screen. Nothing was changed."
+    # Collection de plans, commune à toutes les sauvegardes
+    blueprintLibrary:
+        title: Blueprint library
+        search: "Search a name or a tag…"
+        sortNewest: "Sort: newest"
+        sortName: "Sort: name"
+        sortSize: "Sort: size"
+        import: Import
+        save: Save
+        allTags: All
+        use: Use
+        copy: Copy
+        showMore: Show more
+        count: "<shown> of <total> blueprint(s)"
+        buildings: "<count> buildings, <width> × <height>"
+        oneBuilding: "1 building, <width> × <height>"
+        empty: "The library is empty. In a game, select buildings or hold one, then open the library and click “Save”. You can also copy a blueprint string and click “Import”."
+        noResult: No blueprint matches this search.
+        addTitle: Add to the library
+        editTitle: Edit blueprint
+        name: Name
+        tags: "Tags, separated by commas"
+        defaultName: "Blueprint <number>"
+        saved: "“<name>” is saved."
+        copied: "“<name>” is copied to the clipboard."
+        deleted: "“<name>” is deleted."
+        deleteTitle: Delete blueprint
+        deleteText: "Delete “<name>” from the library? It will be gone for all your savegames."
+        lockedBuilding: "This blueprint contains a building this game has not unlocked yet."
+        tooLarge: This blueprint is too spread out for the library.
+        notABlueprint: "The clipboard does not contain a blueprint (a string like >>>…<<<)."
+        damaged: "This blueprint string is incomplete or damaged."
+        unknownBuilding: "This blueprint contains a building Shapez.rust does not have (code <code>)."
+        clipboardUnavailable: "The clipboard is not available."
+        writeFailed: "The library could not be saved: <error>"
+        loadFailed: "Part of the library could not be read. The original file is still in the savegame folder."

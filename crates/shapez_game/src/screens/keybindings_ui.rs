@@ -807,6 +807,8 @@ mod tests {
             [
                 "menuOpenShop",
                 "menuOpenStats",
+                // Portage, juste après les autres fenêtres.
+                "menuOpenBlueprints",
                 "toggleHud",
                 "exportScreenshot",
                 "toggleFPSInfo",

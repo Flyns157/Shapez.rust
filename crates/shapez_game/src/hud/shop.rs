@@ -47,6 +47,8 @@ pub enum OpenPanel {
     None,
     Shop,
     Statistics,
+    /// Collection de plans ; elle s'ouvre aussi dans le menu principal.
+    Blueprints,
 }
 
 impl OpenPanel {
@@ -201,11 +203,17 @@ fn shop_colors(theme: ThemeId) -> ShopColors {
 // ---------------------------------------------------------------------------
 // Ouverture et fermeture
 
-fn panel_keys(keys: Res<ButtonInput<KeyCode>>, mut open: ResMut<OpenPanel>) {
+fn panel_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
+    mut open: ResMut<OpenPanel>,
+) {
     if just_pressed(&keys, Action::MenuOpenShop) {
         open.toggle(OpenPanel::Shop);
     } else if just_pressed(&keys, Action::MenuOpenStats) {
         open.toggle(OpenPanel::Statistics);
+    } else if settings.blueprint_library && just_pressed(&keys, Action::MenuOpenBlueprints) {
+        open.toggle(OpenPanel::Blueprints);
     }
 }
 
@@ -222,7 +230,8 @@ fn panel_keys_open(
     if open.is_changed() || !open.is_open() || overlay.is_open() {
         return;
     }
-    if panels.is_empty() || modals.iter().count() > 1 {
+    // La collection a un champ de recherche : les lettres s'y écrivent.
+    if *open == OpenPanel::Blueprints || panels.is_empty() || modals.iter().count() > 1 {
         return;
     }
     if just_pressed(&keys, Action::MenuOpenShop) {

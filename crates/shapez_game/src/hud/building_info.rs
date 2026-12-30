@@ -692,9 +692,11 @@ mod tests {
 
     #[test]
     fn rounding_keeps_at_most_two_digits_like_round2digits() {
+        // Le séparateur dépend des textes chargés, que d'autres tests changent.
+        crate::i18n::tests::use_test_translations();
         assert_eq!(round2(2.0), "2");
-        assert_eq!(round2(0.4), "0.4");
-        assert_eq!(round2(1.0 / 3.0), "0.33");
+        assert_eq!(round2(0.4), "0,4");
+        assert_eq!(round2(1.0 / 3.0), "0,33");
     }
 
     #[test]
