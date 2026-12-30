@@ -67,6 +67,8 @@ pub enum Action {
     ToggleFullscreen,
     MenuOpenShop,
     MenuOpenStats,
+    /// Portage : ouvrir la collection de plans.
+    MenuOpenBlueprints,
     ToggleHud,
     ExportScreenshot,
     ToggleFpsInfo,
@@ -182,6 +184,7 @@ impl Action {
             A::ToggleFullscreen,
             A::MenuOpenShop,
             A::MenuOpenStats,
+            A::MenuOpenBlueprints,
             A::ToggleHud,
             A::ExportScreenshot,
             A::ToggleFpsInfo,
@@ -248,6 +251,7 @@ impl Action {
             Self::ToggleFullscreen => "toggleFullscreen",
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
+            Self::MenuOpenBlueprints => "menuOpenBlueprints",
             Self::ToggleHud => "toggleHud",
             Self::ExportScreenshot => "exportScreenshot",
             Self::ToggleFpsInfo => "toggleFPSInfo",
@@ -315,6 +319,7 @@ impl Action {
             Self::ToggleFullscreen => Category::General,
             Self::MenuOpenShop
             | Self::MenuOpenStats
+            | Self::MenuOpenBlueprints
             | Self::ToggleHud
             | Self::ExportScreenshot
             | Self::ToggleFpsInfo
@@ -379,6 +384,7 @@ impl Action {
         matches!(
             self,
             Self::ToggleFullscreen
+                | Self::MenuOpenBlueprints
                 | Self::TogglePause
                 | Self::CycleGameSpeed
                 | Self::StepTickBack
@@ -422,6 +428,7 @@ impl Action {
             Self::ToggleFullscreen => C::F11,
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
+            Self::MenuOpenBlueprints => C::KeyJ,
             Self::ToggleHud => C::F2,
             Self::ExportScreenshot => C::F3,
             Self::ToggleFpsInfo => C::F4,
@@ -903,7 +910,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 29 + 24 + 28);
+        assert_eq!(seen.len(), 30 + 24 + 28);
     }
 
     #[test]

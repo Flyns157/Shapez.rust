@@ -68,6 +68,9 @@ pub struct Settings {
     /// Poubelles affichées sans tenir compte de leur orientation, option reprise du mod
     /// « Trash Fixer » ; absente du jeu d'origine.
     pub upright_trash: bool,
+    /// Collection de plans commune aux sauvegardes, idée reprise du mod « Blueprint
+    /// Book » ; absente du jeu d'origine.
+    pub blueprint_library: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -132,6 +135,7 @@ impl Default for Settings {
             displays_on_wires_layer: false,
             upgrade_tier_numerals: TierNumerals::Roman,
             upright_trash: false,
+            blueprint_library: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,

@@ -1,5 +1,6 @@
 //! Interface en partie : barres, panneaux, dialogues et notifications.
 
+pub(crate) mod blueprint_library;
 pub(crate) mod building_info;
 pub(crate) mod click_through;
 pub(crate) mod color_blind;

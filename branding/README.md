@@ -39,3 +39,7 @@ branding/menu_background.sh ../shapez.io/res/bg_render.webm crates/shapez_game/m
 ```
 
 « shapez » et son logo sont des marques de tobspr Games ; voir [`NOTICE`](../NOTICE).
+
+`blueprint-library.svg` est l'icône de la collection de plans, dessinée pour ce projet dans le
+style des icônes de shapez.io (une seule couleur, coins arrondis). Le jeu intègre sa version
+PNG, `blueprint-library.png`, que Bevy sait lire.

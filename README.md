@@ -291,6 +291,7 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Inverser la couleur des câbles de la sélection (créatif) | N |
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Changer la variante du bâtiment en main (la dernière choisie est retenue pour chaque bâtiment) | T, ou clic sur la variante sous le panneau d'information |
+| Ouvrir la collection de plans (si l'option est active) | J |
 | Tourner le plan | R |
 | Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
 | Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
@@ -316,7 +317,7 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Producteur de formes (créatif) | L |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
-rotation, variante, améliorations, statistiques, couche, repère, retour après une balise, export, compteur
+rotation, variante, améliorations, statistiques, collection de plans, couche, repère, retour après une balise, export, compteur
 d'images, vider et supprimer la sélection, sélection sur tous les calques, sélection d'une ligne entière, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
@@ -513,6 +514,27 @@ dossier de données de la plateforme, ou dans `SHAPEZ_SAVE_DIR` s'il est défini
 | macOS | `~/Library/Application Support/shapez-rs/saves` |
 | Windows | `%APPDATA%\shapez-rs\data\saves` |
 
+### Collection de plans
+
+L'option « Collection de plans » garde des plans d'une partie à l'autre, dans le fichier
+`blueprints.json` du dossier ci-dessus. L'idée vient du mod
+[« Blueprint Book »](https://mod.io/g/shapez/m/blueprint-book). La collection s'ouvre par le
+bouton de la barre en haut à droite, la touche J, ou le bouton du menu principal, au-dessus
+des sauvegardes.
+
+- **Enregistrer** y ajoute le plan en main, les bâtiments sélectionnés ou le bâtiment en
+  main, sinon le dernier plan copié. On lui donne un nom et des tags, que le crayon permet de
+  changer.
+- La recherche porte sur les noms et les tags, sans tenir compte des majuscules ni des
+  accents. Un clic sur un tag ne montre que les plans qui le portent.
+- **Utiliser** prend le plan en main, comme un plan collé : il faut avoir débloqué les plans
+  et tous ses bâtiments, et sa pose coûte le même prix.
+- **Copier** met le plan dans le presse-papiers sous forme de chaîne de caractères
+  (`>>>…<<<`), et **Importer** lit une telle chaîne. Le format est celui du mod
+  [« Blueprint Strings »](https://mod.io/g/shapez/m/blueprint-strings), d'après le code publié
+  de sa version 1.0.0. Il ne garde pas la position des leviers, et un émetteur constant sans
+  valeur y devient un émetteur de 0.
+
 ### Importer et exporter
 
 Le bouton **Importer** du menu principal ouvre le sélecteur de fichiers du système. Il
@@ -577,6 +599,9 @@ la carte, dans l'aperçu de placement, dans les plans et dans la vue carte. Seul
 change : chaque poubelle garde son orientation dans la sauvegarde. L'option reprend le mod
 [« Trash Fixer »](https://skimnerphi.net/mods/trash_fixer/) de dengr1065.
 
+« Collection de plans » (catégorie « Interface utilisateur », désactivé par défaut) ajoute la
+[collection de plans](#collection-de-plans).
+
 Deux curseurs de la catégorie « Avancé » règlent la caméra :
 
 - « Seuil de la vue carte », de 20 à 100 % (90 % par défaut) : zoom en dessous duquel la vue
@@ -634,7 +659,7 @@ signalée. `settings.json`, le fichier du jeu, n'est pas un fichier d'import.
 | `crates/shapez_core` | Grille, formes (codes courts, opérations), couleurs, items, registre | non |
 | `crates/shapez_render_shapes` | Rastérisation des formes en RGBA (tiny-skia) | non |
 | `crates/shapez_sim` | Simulation déterministe à 60 ticks/s, en entiers ; génération de carte identique au JS | non |
-| `crates/shapez_save` | Sauvegardes : en-tête, état JSON compressé zstd, CRC32, migrations, dossier | non |
+| `crates/shapez_save` | Sauvegardes : en-tête, état JSON compressé zstd, CRC32, migrations, dossier ; collection de plans et ses chaînes | non |
 | `crates/shapez_assets` | Assets importés, intégrés à l'exécutable à la compilation | non |
 | `crates/shapez_game` | Binaire Bevy : rendu, entrées, UI, autosave | oui |
 | `xtask` | Tâches de développement : `import-assets` (assets du jeu d'origine), `dist` (archive du jeu), `web` (version web), `lint` et `install-hooks` (vérifications, voir [`CONTRIBUTING.md`](CONTRIBUTING.md)) | non |
@@ -658,7 +683,7 @@ utilisé par `main.rs` ; le compilateur signale donc le code devenu inutile.
 |---|---|
 | `render/` | Carte par chunk, bâtiments, items, textures des formes, dessins au-dessus et en dessous des bâtiments, silhouettes de la vue d'ensemble, vignette, export de la base en image |
 | `screens/` | Écrans plein écran : menu principal, pause, options, contrôles, à propos, historique, mods, visualiseur de formes |
-| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), mode créatif, tutoriel, couche des câbles, compteur d'images |
+| `hud/` | Interface en partie : barre des bâtiments, améliorations, statistiques, balises, informations du bâtiment, fin de niveau, notifications, dialogues (couches, émetteur constant), collection de plans, mode créatif, tutoriel, couche des câbles, compteur d'images |
 | `input/` | Caméra, placement des bâtiments, édition de masse (sélection, copier-coller, annuler), touches réassignables |
 | `persistence/` | Sauvegardes (autosave, import et export) et paramètres (import et export compris) |
 | racine | Pont avec la simulation (`sim.rs`), états de l'application, traductions, audio, thèmes, composants d'interface communs (`ui_kit/`), lecture des assets au démarrage |

@@ -11,6 +11,7 @@ use bevy::{
 use shapez_save::storage::{SaveDir, SaveEntry};
 
 use crate::{
+    hud::blueprint_library::{LibraryIcon, menu_strip},
     hud::hud_scale::{HudScale, ScaledNode},
     i18n::{t, tf},
     persistence::saves::Saves,
@@ -125,6 +126,7 @@ pub(super) fn refresh_saves(
     saves: Res<Saves>,
     settings: Res<Settings>,
     assets: Res<AssetServer>,
+    library: Option<Res<LibraryIcon>>,
     panel: Single<Entity, With<MainPanel>>,
 ) {
     if !state.dirty {
@@ -160,6 +162,12 @@ pub(super) fn refresh_saves(
         ))
         .id();
     spawn_play_buttons(&mut commands, latest.as_ref(), container);
+    if let Some(icon) = library.filter(|_| settings.blueprint_library) {
+        commands.spawn((
+            menu_strip(&icon, colors.card, colors.text),
+            ChildOf(container),
+        ));
+    }
     spawn_save_entries(&mut commands, &assets, &colors, &entries, container);
 }
 

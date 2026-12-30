@@ -360,6 +360,11 @@ static SETTINGS: &[Def] = {
         ),
         def("uprightTrash", UserInterface, toggle!(upright_trash)),
         def(
+            "blueprintLibrary",
+            UserInterface,
+            toggle!(blueprint_library),
+        ),
+        def(
             "disableCutDeleteWarnings",
             Advanced,
             toggle!(disable_cut_delete_warnings),
@@ -425,6 +430,7 @@ const PORT_SETTINGS: &[&str] = &[
     "displaysOnWiresLayer",
     "upgradeTierNumerals",
     "uprightTrash",
+    "blueprintLibrary",
     "autoTunnels",
     "wiresLayerPickAndDelete",
     "tickRewind",
@@ -1022,7 +1028,8 @@ mod tests {
                 "machineUtilization",
                 "displaysOnWiresLayer",
                 "upgradeTierNumerals",
-                "uprightTrash"
+                "uprightTrash",
+                "blueprintLibrary"
             ]
         );
         assert_eq!(
