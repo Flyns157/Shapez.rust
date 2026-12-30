@@ -16,6 +16,7 @@
 //! Le CRC détecte les fichiers tronqués ou corrompus : le chargeur renvoie alors une
 //! erreur au lieu de paniquer.
 
+pub mod blueprints;
 pub mod discovered;
 pub mod disk;
 pub mod legacy;

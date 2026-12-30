@@ -54,6 +54,11 @@ impl BitReader<'_> {
 /// `decompressX64` : `None` si la chaîne est vide, contient un caractère hors de
 /// l'alphabet, est tronquée ou référence une entrée inexistante du dictionnaire.
 pub fn decompress_x64(input: &str) -> Option<Vec<u16>> {
+    decompress_x64_up_to(input, MAX_OUTPUT)
+}
+
+/// [`decompress_x64`] qui abandonne (`None`) dès que la sortie dépasse `max_output` unités.
+pub fn decompress_x64_up_to(input: &str, max_output: usize) -> Option<Vec<u16>> {
     let input = input.as_bytes();
     if input.is_empty() {
         return None;
@@ -128,7 +133,7 @@ pub fn decompress_x64(input: &str) -> Option<Vec<u16>> {
             enlarge_in = 1 << num_bits;
             num_bits += 1;
         }
-        if result.len() > MAX_OUTPUT {
+        if result.len() > max_output {
             return None;
         }
     }
