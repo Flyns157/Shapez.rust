@@ -12,6 +12,18 @@ port:
         selection: "Sélection : <count> bâtiments - <confirmMassDelete>/<destroyUnderCursor> = supprimer, <massSelectClear> = vider, <massSelectCopy> = copier, <massSelectCut> = couper, Échap = annuler"
         invertWires: Inverser la couleur des câbles
         saveBlueprint: Enregistrer dans la collection
+        moreShortcuts: "Maintenir : plus de raccourcis"
+        # Raccourcis montrés tant qu'on garde Ctrl, Maj ou Alt enfoncée.
+        chords:
+            plannerReversed: Planificateur en sens inverse
+            rotateCounterClockwise: Tourner dans l’autre sens
+            previousVariant: Variante précédente
+            mirrorVertical: Miroir haut-bas
+            extendSelection: Ajouter une zone à la sélection
+            selectAllLayers: Sélectionner sur tous les calques
+            selectLine: Sélectionner tout un convoyeur ou câble
+            extendSelectionLine: Ajouter tout un convoyeur ou câble
+            previousBuilding: Bâtiment précédent
         wiresHelp: <switchLayers> = couche normale, clic sur un signal constant = changer sa valeur, clic sur un levier = basculer, <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer
         help: <pipette> = pipette, <destroyUnderCursor>/clic droit = supprimer, <massSelectStart>+glisser = sélectionner, <undo>/<redo> = annuler/rétablir, <pasteLastBlueprint> = coller, <createMarker> = repère, <menuOpenShop> = améliorations, <menuOpenStats> = statistiques, <exportScreenshot> = exporter la base
         helpWires: ", <switchLayers> = couche câbles"

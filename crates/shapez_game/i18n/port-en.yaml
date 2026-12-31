@@ -14,6 +14,18 @@ port:
         selection: "Selection: <count> buildings - <confirmMassDelete>/<destroyUnderCursor> = delete, <massSelectClear> = clear items, <massSelectCopy> = copy, <massSelectCut> = cut, Esc = cancel"
         invertWires: Invert wire colors
         saveBlueprint: Save to library
+        moreShortcuts: "Hold: more shortcuts"
+        # Shortcuts shown while Ctrl, Shift or Alt is held.
+        chords:
+            plannerReversed: Reversed belt planner
+            rotateCounterClockwise: Rotate the other way
+            previousVariant: Previous variant
+            mirrorVertical: Mirror top-bottom
+            extendSelection: Add area to selection
+            selectAllLayers: Select on all layers
+            selectLine: Select a whole belt or wire
+            extendSelectionLine: Add a whole belt or wire
+            previousBuilding: Previous building
         wiresHelp: <switchLayers> = regular layer, click a constant signal = change its value, click a lever = toggle, <pipette> = pipette, <destroyUnderCursor>/right click = delete
         help: <pipette> = pipette, <destroyUnderCursor>/right click = delete, <massSelectStart>+drag = select, <undo>/<redo> = undo/redo, <pasteLastBlueprint> = paste, <createMarker> = marker, <menuOpenShop> = upgrades, <menuOpenStats> = statistics, <exportScreenshot> = export base
         helpWires: ", <switchLayers> = wires layer"
