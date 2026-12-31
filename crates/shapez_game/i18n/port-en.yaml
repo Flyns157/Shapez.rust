@@ -76,6 +76,7 @@ port:
         "off": "Off"
         hertz: "<amount> Hz"
         ticks: "<amount> ticks"
+        shapes: "<amount> shapes"
         labels:
             mapViewZoom:
                 title: Map view threshold
@@ -104,6 +105,18 @@ port:
             blueprintLibrary:
                 title: Blueprint library
                 description: "Adds a blueprint library shared by all your savegames, with tags and search. Open it from the bar in the top right corner or from the main menu. Its blueprints can be copied as strings, in the format of the “Blueprint Strings” mod. Idea taken from the “Blueprint Book” mod."
+            recentCodes:
+                title: Recent constant signal shapes
+                description: "When you set a constant signal or fill an empty storage, offers the last shapes you chose, on top of the predefined items. The list is shared by all your savegames. Taken from the 'Recent Codes' mod."
+            recentCodesLimit:
+                title: Number of recent shapes
+                description: "How many recent shapes are shown at most, when they are enabled. Default: 15."
+            recentCodesPosition:
+                title: Position of recent shapes
+                description: "At the start of the grid of predefined items, as in the mod, or in a separate grid below. When separate, the predefined items always keep the same place."
+                positions:
+                    gridStart: Start of the grid
+                    separate: Separate
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."
@@ -308,6 +321,8 @@ port:
             importedTitle: Keybindings imported
             importedText: "The keybindings of the file are applied. Your other settings have not changed."
             wrongFile: "This file contains keybindings, not settings: import it from the keybindings screen. Nothing was changed."
+    signalEdit:
+        recent: "Recently chosen:"
     # Collection de plans, commune à toutes les sauvegardes
     blueprintLibrary:
         title: Blueprint library
