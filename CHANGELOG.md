@@ -13,6 +13,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   tags, une recherche et des aperçus. Elle s'ouvre depuis la barre en haut à droite, avec J ou
   depuis le menu principal. Ses plans se copient et s'importent en chaînes de caractères, au
   format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book » (#185).
+- Option « Barre des plans épinglés » : jusqu'à neuf plans de la collection au-dessus de la
+  barre des bâtiments. Un clic, ou les touches 1 à 9 du pavé numérique, prend un plan en main ;
+  les touches se changent dans les contrôles (#195).
 
 ### Corrections
 
@@ -28,6 +31,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   previews. Open it from the bar in the top right corner, with J or from the main menu. Its
   blueprints can be copied and imported as strings, in the format of the “Blueprint Strings”
   mod. Idea taken from the “Blueprint Book” mod (#185).
+- “Pinned blueprints bar” option: up to nine blueprints from the library above the building
+  toolbar. A click, or keys 1 to 9 of the numeric keypad, takes a blueprint in hand; the keys
+  can be changed in the keybindings (#195).
 
 ### Fixed
 

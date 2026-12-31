@@ -71,6 +71,9 @@ pub struct Settings {
     /// Collection de plans commune aux sauvegardes, idée reprise du mod « Blueprint
     /// Book » ; absente du jeu d'origine.
     pub blueprint_library: bool,
+    /// Barre des plans épinglés de la collection ; sans effet sans `blueprint_library`.
+    /// Absente du jeu d'origine.
+    pub blueprint_hotbar: bool,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -136,6 +139,7 @@ impl Default for Settings {
             upgrade_tier_numerals: TierNumerals::Roman,
             upright_trash: false,
             blueprint_library: false,
+            blueprint_hotbar: false,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
@@ -167,6 +171,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// La barre des plans épinglés est-elle affichée ? Ses plans viennent de la collection.
+    pub fn shows_blueprint_hotbar(&self) -> bool {
+        self.blueprint_library && self.blueprint_hotbar
+    }
+
     /// Fichier des paramètres : `SHAPEZ_SETTINGS`, sinon le dossier de configuration
     /// de la plateforme (`~/.config/shapez-rs/settings.json` sous Linux), ou
     /// `settings.json` dans le `localStorage` du navigateur.

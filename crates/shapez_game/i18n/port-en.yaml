@@ -104,6 +104,9 @@ port:
             blueprintLibrary:
                 title: Blueprint library
                 description: "Adds a blueprint library shared by all your savegames, with tags and search. Open it from the bar in the top right corner or from the main menu. Its blueprints can be copied as strings, in the format of the “Blueprint Strings” mod. Idea taken from the “Blueprint Book” mod."
+            blueprintHotbar:
+                title: Pinned blueprints bar
+                description: "Shows up to nine blueprints pinned from the library above the building toolbar. A click, or keys 1 to 9 of the numeric keypad, takes a blueprint in hand; press again to put it down. Requires the “Blueprint library” option."
             autoTunnels:
                 title: Automatic tunnels
                 description: "When you draw belts while holding Shift, a tunnel goes under every building, and every belt facing another way, that stands in the path. Tier 2 tunnels are used too once unlocked, when tier 1 ones do not reach far enough. Taken from the 'Auto Tunnels' mod."
@@ -202,6 +205,15 @@ port:
         mappings:
             toggleFullscreen: Toggle fullscreen
             menuOpenBlueprints: Blueprint library
+            blueprintPin1: Pinned blueprint 1
+            blueprintPin2: Pinned blueprint 2
+            blueprintPin3: Pinned blueprint 3
+            blueprintPin4: Pinned blueprint 4
+            blueprintPin5: Pinned blueprint 5
+            blueprintPin6: Pinned blueprint 6
+            blueprintPin7: Pinned blueprint 7
+            blueprintPin8: Pinned blueprint 8
+            blueprintPin9: Pinned blueprint 9
             togglePause: Pause / Resume
             cycleGameSpeed: Next game speed (creative)
             stepTickBack: "Step back one tick (creative)"
@@ -330,6 +342,9 @@ port:
         saved: "“<name>” is saved."
         copied: "“<name>” is copied to the clipboard."
         deleted: "“<name>” is deleted."
+        pinned: "“<name>” is pinned to the bar (<key>)."
+        unpinned: "“<name>” is no longer pinned."
+        pinsFull: "The bar already holds <max> blueprints: unpin one first."
         deleteTitle: Delete blueprint
         deleteText: "Delete “<name>” from the library? It will be gone for all your savegames."
         lockedBuilding: "This blueprint contains a building this game has not unlocked yet."

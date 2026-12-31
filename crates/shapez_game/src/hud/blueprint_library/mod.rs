@@ -7,10 +7,12 @@
 //!
 //! Idée reprise du mod « Blueprint Book » de shapez ; l'interface et l'icône sont propres au
 //! portage. Les données et la recherche sont dans [`shapez_save::blueprints::library`], la
-//! fenêtre dans `view.rs`, la saisie du nom et des tags dans `form.rs`, et les aperçus dans
+//! fenêtre dans `view.rs`, la saisie du nom et des tags dans `form.rs`, la barre des plans
+//! épinglés (réglage `blueprintHotbar`) dans `hotbar.rs`, et les aperçus dans
 //! `thumbnail.rs`.
 
 mod form;
+mod hotbar;
 mod thumbnail;
 mod view;
 
@@ -24,11 +26,12 @@ use bevy::{
 use shapez_core::TilePos;
 use shapez_save::blueprints::{
     SavedBlueprint,
-    library::{BlueprintLibrary, FILE_NAME, Filter, SortBy, same_tag},
+    library::{BlueprintLibrary, Entry, FILE_NAME, Filter, MAX_PINS, SortBy, same_tag},
     share::{self, ShareError},
 };
 use shapez_sim::{
     SimWorld,
+    building::{BuildingKind, Variant},
     editing::Blueprint,
     placement::Placement,
     unlocks::{blueprints_unlocked, is_variant_unlocked},
@@ -45,7 +48,7 @@ use crate::{
     ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette, UiPalette, colors},
 };
 
-pub use self::view::menu_strip;
+pub use self::{hotbar::row as hotbar_row, view::menu_strip};
 
 /// Icône du bouton, embarquée (`branding/`, hors du dossier des assets importés).
 const ICON_PNG: &[u8] = include_bytes!("../../../../../branding/blueprint-library.png");
@@ -57,6 +60,7 @@ pub struct BlueprintLibraryPlugin;
 
 impl Plugin for BlueprintLibraryPlugin {
     fn build(&self, app: &mut App) {
+        hotbar::build(app);
         app.init_resource::<View>()
             .init_resource::<PendingImport>()
             .init_resource::<thumbnail::Thumbnails>()
@@ -75,7 +79,9 @@ impl Plugin for BlueprintLibraryPlugin {
                     view::refresh,
                     form::switch_field,
                     form::show_tag_choices,
+                    hotbar::refresh,
                     thumbnail::fill,
+                    hotbar::paint,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame).or_else(in_state(AppState::MainMenu))),
@@ -198,6 +204,8 @@ pub enum LibraryButton {
     /// Prend le plan en main.
     Use(u64),
     Copy(u64),
+    /// Épingle le plan à la barre d'accès rapide, ou l'en retire.
+    Pin(u64),
     Edit(u64),
     Delete(u64),
     ConfirmDelete {
@@ -253,13 +261,22 @@ impl Locked {
 }
 
 fn locked(blueprint: &SavedBlueprint, sim: &SimWorld) -> Option<Locked> {
+    let kinds = blueprint.buildings().iter().map(|b| {
+        let p = b.placement();
+        (p.kind, p.variant)
+    });
+    locked_kinds(kinds, sim)
+}
+
+/// [`locked`] pour un plan fait de ces bâtiments.
+fn locked_kinds(
+    mut kinds: impl Iterator<Item = (BuildingKind, Variant)>,
+    sim: &SimWorld,
+) -> Option<Locked> {
     if !blueprints_unlocked(sim) {
         return Some(Locked::Blueprints);
     }
-    let available = blueprint.buildings().iter().all(|b| {
-        let p = b.placement();
-        is_variant_unlocked(p.kind, p.variant, sim)
-    });
+    let available = kinds.all(|(kind, variant)| is_variant_unlocked(kind, variant, sim));
     (!available).then_some(Locked::Building)
 }
 
@@ -274,6 +291,20 @@ struct Game<'w> {
 impl Game<'_> {
     fn held(&self) -> Option<Blueprint> {
         held_blueprint(&self.editor, &self.placement, self.sim.as_ref()?)
+    }
+
+    /// Prend un plan de la collection en main, si la partie l'a débloqué.
+    fn hold(&mut self, entry: &Entry) -> Result<(), Locked> {
+        let Some(sim) = self.sim.as_mut() else {
+            return Ok(());
+        };
+        if let Some(reason) = locked(&entry.blueprint, sim) {
+            return Err(reason);
+        }
+        let blueprint = entry.blueprint.to_blueprint(&mut sim.registry);
+        self.editor.hold_blueprint(entry.id, blueprint);
+        self.placement.selected = None;
+        Ok(())
     }
 }
 
@@ -328,17 +359,44 @@ impl LibraryState<'_> {
 
     /// Prend le plan en main et ferme la fenêtre.
     fn take(&mut self, id: u64, game: &mut Game) {
-        let (Some(entry), Some(sim)) = (self.library.0.get(id), game.sim.as_mut()) else {
+        let Some(entry) = self.library.0.get(id) else {
             return;
         };
-        if let Some(reason) = locked(&entry.blueprint, sim) {
-            self.view.status = Some(Status::error(reason.message()));
+        match game.hold(entry) {
+            Ok(()) => *self.open = OpenPanel::None,
+            Err(reason) => self.view.status = Some(Status::error(reason.message())),
+        }
+    }
+
+    /// Épingle le plan à la barre d'accès rapide, ou l'en retire.
+    fn toggle_pin(&mut self, id: u64) {
+        let name = self.name_of(id);
+        if self.library.0.get(id).is_some_and(|e| e.pin.is_some()) {
+            let result = self.library.0.unpin(id);
+            self.report(
+                result,
+                tf("port.blueprintLibrary.unpinned", &[("name", &name)]),
+            );
             return;
         }
-        let blueprint = entry.blueprint.to_blueprint(&mut sim.registry);
-        game.editor.hold_blueprint(blueprint);
-        game.placement.selected = None;
-        *self.open = OpenPanel::None;
+        match self.library.0.pin(id) {
+            Ok(None) => {
+                self.view.status = Some(Status::error(tf(
+                    "port.blueprintLibrary.pinsFull",
+                    &[("max", &MAX_PINS.to_string())],
+                )));
+            }
+            Ok(Some(pin)) => {
+                let done = tf(
+                    "port.blueprintLibrary.pinned",
+                    &[("name", &name), ("key", &hotbar::pin_key(pin))],
+                );
+                self.report(Ok(()), done);
+            }
+            Err(e) => {
+                self.report(Err(e), String::new());
+            }
+        }
     }
 }
 
@@ -398,6 +456,7 @@ fn on_activate(
         LibraryButton::ShowMore => state.view.limit += PAGE,
         &LibraryButton::Use(id) => state.take(id, &mut game),
         &LibraryButton::Copy(id) => state.copy(id),
+        &LibraryButton::Pin(id) => state.toggle_pin(id),
         &LibraryButton::Edit(id) => form::spawn(
             &mut commands,
             palette,
@@ -511,7 +570,7 @@ fn spawn_delete_dialog(commands: &mut Commands, palette: &Palette, id: u64, name
 mod tests {
     use bevy::{input_focus::InputFocus, state::app::StatesPlugin};
     use shapez_core::Rotation;
-    use shapez_sim::{building::BuildingKind, hub_goals::Reward};
+    use shapez_sim::hub_goals::Reward;
 
     use crate::persistence::settings::Settings;
 
@@ -549,7 +608,7 @@ mod tests {
         };
         assert!(held(&editor, &placement).is_empty());
 
-        editor.hold_blueprint(blueprint(&[BuildingKind::Cutter, BuildingKind::Trash]));
+        editor.hold_blueprint(1, blueprint(&[BuildingKind::Cutter, BuildingKind::Trash]));
         editor.blueprint = None;
         assert_eq!(
             held(&editor, &placement),

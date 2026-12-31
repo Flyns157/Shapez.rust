@@ -17,6 +17,7 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud::blueprint_library::hotbar_row,
     hud::click_through::ClickThrough,
     hud::hud_scale::{HudScale, ScaledNode},
     hud::tutorial::{CurrentStep, TutorialSet, TutorialStep},
@@ -122,6 +123,7 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
             }),
         ))
         .with_children(|root| {
+            root.spawn(hotbar_row());
             for layer in [Layer::Regular, Layer::Wires] {
                 for secondary in [true, false] {
                     root.spawn((

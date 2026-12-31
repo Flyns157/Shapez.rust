@@ -58,6 +58,7 @@ pub enum NotificationKind {
     Saved,
     Upgrade,
     Success,
+    Error,
 }
 
 impl NotificationKind {
@@ -67,6 +68,7 @@ impl NotificationKind {
             Self::Saved => "ui/icons/notification_saved.png",
             Self::Upgrade => "ui/icons/notification_upgrade.png",
             Self::Success => "ui/icons/notification_success.png",
+            Self::Error => "ui/icons/notification_error.png",
         }
     }
 }

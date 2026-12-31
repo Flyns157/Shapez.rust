@@ -364,6 +364,7 @@ static SETTINGS: &[Def] = {
             UserInterface,
             toggle!(blueprint_library),
         ),
+        def("blueprintHotbar", UserInterface, toggle!(blueprint_hotbar)),
         def(
             "disableCutDeleteWarnings",
             Advanced,
@@ -431,6 +432,7 @@ const PORT_SETTINGS: &[&str] = &[
     "upgradeTierNumerals",
     "uprightTrash",
     "blueprintLibrary",
+    "blueprintHotbar",
     "autoTunnels",
     "wiresLayerPickAndDelete",
     "tickRewind",
@@ -1029,7 +1031,8 @@ mod tests {
                 "displaysOnWiresLayer",
                 "upgradeTierNumerals",
                 "uprightTrash",
-                "blueprintLibrary"
+                "blueprintLibrary",
+                "blueprintHotbar"
             ]
         );
         assert_eq!(

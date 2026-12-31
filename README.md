@@ -292,6 +292,7 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Changer la variante du bâtiment en main (la dernière choisie est retenue pour chaque bâtiment) | T, ou clic sur la variante sous le panneau d'information |
 | Ouvrir la collection de plans (si l'option est active) | J |
+| Prendre en main ou reposer un plan épinglé (si l'option est active) | 1 à 9 du pavé numérique, ou clic sur sa case |
 | Tourner le plan | R |
 | Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
 | Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
@@ -317,7 +318,7 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Producteur de formes (créatif) | L |
 
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
-rotation, variante, améliorations, statistiques, collection de plans, couche, repère, retour après une balise, export, compteur
+rotation, variante, améliorations, statistiques, collection de plans, plans épinglés, couche, repère, retour après une balise, export, compteur
 d'images, vider et supprimer la sélection, sélection sur tous les calques, sélection d'une ligne entière, navigation, HUD, pause, vitesse, tick par tick) se changent
 dans **Paramètres → Contrôles**. Les raccourcis Ctrl, Échap et Entrée restent fixes.
 
@@ -535,6 +536,12 @@ des sauvegardes.
   code. Les chaînes de ses versions précédentes se lisent aussi. Un plan qui contient un
   bâtiment ajouté par un mod est refusé.
 
+L'option « Barre des plans épinglés » ajoute une punaise à chaque plan de la collection. Les
+plans épinglés, neuf au plus, s'affichent en partie au-dessus de la barre des bâtiments. Un
+clic, ou leur touche, les prend en main, et un second appui les repose. Un plan épinglé prend
+la première place libre et la garde ; les épingles sont communes à toutes les sauvegardes. Un
+plan pas encore débloqué est pâle.
+
 ### Importer et exporter
 
 Le bouton **Importer** du menu principal ouvre le sélecteur de fichiers du système. Il
@@ -600,7 +607,9 @@ change : chaque poubelle garde son orientation dans la sauvegarde. L'option repr
 [« Trash Fixer »](https://skimnerphi.net/mods/trash_fixer/) de dengr1065.
 
 « Collection de plans » (catégorie « Interface utilisateur », désactivé par défaut) ajoute la
-[collection de plans](#collection-de-plans).
+[collection de plans](#collection-de-plans). « Barre des plans épinglés », désactivé par
+défaut aussi, en affiche une partie au-dessus de la barre des bâtiments ; il lui faut la
+collection.
 
 Deux curseurs de la catégorie « Avancé » règlent la caméra :
 

@@ -66,6 +66,8 @@ pub struct Editor {
     pub blueprint: Option<Blueprint>,
     /// Dernier plan copié, pour Ctrl+V.
     last_blueprint: Option<Blueprint>,
+    /// Plan de la collection d'où vient celui en main, tant qu'aucun autre ne l'a remplacé.
+    library_id: Option<u64>,
     /// Coin de départ du rectangle de sélection.
     select_start: Option<TilePos>,
     pub message: Option<(String, Timer)>,
@@ -116,14 +118,27 @@ impl Editor {
         self.last_blueprint.as_ref()
     }
 
-    /// Prend en main un plan venu d'ailleurs que de la partie (collection), comme s'il
-    /// venait d'être copié. Le clic en cours ne le pose pas.
-    pub(crate) fn hold_blueprint(&mut self, blueprint: Blueprint) {
+    /// Prend en main le plan `id` de la collection, comme s'il venait d'être copié. Le clic
+    /// en cours ne le pose pas.
+    pub(crate) fn hold_blueprint(&mut self, id: u64, blueprint: Blueprint) {
+        self.library_id = Some(id);
         self.last_blueprint = Some(blueprint.clone());
         self.blueprint = Some(blueprint);
         self.selection.clear();
         self.swallow = true;
         self.touch();
+    }
+
+    /// Repose le plan en main. Le clic en cours n'agit pas sur la carte.
+    pub(crate) fn release_blueprint(&mut self) {
+        self.blueprint = None;
+        self.swallow = true;
+        self.touch();
+    }
+
+    /// Plan de la collection en main, tourné ou non.
+    pub(crate) fn held_library_id(&self) -> Option<u64> {
+        self.library_id.filter(|_| self.blueprint.is_some())
     }
 
     pub(crate) fn say(&mut self, text: impl Into<String>) {
@@ -493,6 +508,7 @@ fn do_copy(
     let bp = Blueprint::from_buildings(sim, &editor.selection);
     editor.last_blueprint = bp.clone();
     editor.blueprint = bp;
+    editor.library_id = None;
     placement.selected = None;
 }
 
@@ -536,6 +552,7 @@ fn selection_actions(
         match editor.last_blueprint.clone() {
             Some(bp) => {
                 editor.blueprint = Some(bp);
+                editor.library_id = None;
                 editor.selection.clear();
                 placement.selected = None;
             }
@@ -614,9 +631,7 @@ fn place_blueprint(
         return;
     }
     if input.keys.just_pressed(KeyCode::Escape) || input.mouse.just_pressed(MouseButton::Right) {
-        editor.blueprint = None;
-        editor.swallow = true;
-        editor.touch();
+        editor.release_blueprint();
         return;
     }
     if input.just_pressed(Action::RotateWhilePlacing) {

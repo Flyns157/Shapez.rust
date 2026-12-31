@@ -102,6 +102,9 @@ port:
             blueprintLibrary:
                 title: Collection de plans
                 description: "Ajoute une collection de plans commune à toutes vos sauvegardes, avec des tags et une recherche. Elle s’ouvre depuis la barre en haut à droite ou le menu principal. Ses plans se copient en chaînes de caractères, au format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book »."
+            blueprintHotbar:
+                title: Barre des plans épinglés
+                description: "Affiche au-dessus de la barre des bâtiments jusqu’à neuf plans épinglés depuis la collection. Un clic, ou les touches 1 à 9 du pavé numérique, prend un plan en main ; un second appui le repose. Demande l’option « Collection de plans »."
             autoTunnels:
                 title: Tunnels automatiques
                 description: "Quand vous tracez des convoyeurs en maintenant Maj, un tunnel passe sous chaque bâtiment, et sous chaque convoyeur orienté autrement, qui barre le chemin. Les tunnels de niveau 2 servent aussi une fois débloqués, quand ceux de niveau 1 ne vont pas assez loin. Repris du mod « Auto Tunnels »."
@@ -200,6 +203,15 @@ port:
         mappings:
             toggleFullscreen: Plein écran / fenêtré
             menuOpenBlueprints: Collection de plans
+            blueprintPin1: Plan épinglé 1
+            blueprintPin2: Plan épinglé 2
+            blueprintPin3: Plan épinglé 3
+            blueprintPin4: Plan épinglé 4
+            blueprintPin5: Plan épinglé 5
+            blueprintPin6: Plan épinglé 6
+            blueprintPin7: Plan épinglé 7
+            blueprintPin8: Plan épinglé 8
+            blueprintPin9: Plan épinglé 9
             togglePause: Pause / reprendre
             cycleGameSpeed: Vitesse suivante (créatif)
             stepTickBack: "Reculer d’un tick (créatif)"
@@ -328,6 +340,9 @@ port:
         saved: "« <name> » est enregistré."
         copied: "« <name> » est copié dans le presse-papiers."
         deleted: "« <name> » est supprimé."
+        pinned: "« <name> » est épinglé à la barre (<key>)."
+        unpinned: "« <name> » n’est plus épinglé."
+        pinsFull: "La barre a déjà <max> plans : retirez-en un d’abord."
         deleteTitle: Supprimer le plan
         deleteText: "Supprimer « <name> » de la collection ? Il disparaîtra pour toutes vos sauvegardes."
         lockedBuilding: "Ce plan contient un bâtiment que cette partie n’a pas encore débloqué."

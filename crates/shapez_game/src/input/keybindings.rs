@@ -69,6 +69,8 @@ pub enum Action {
     MenuOpenStats,
     /// Portage : ouvrir la collection de plans.
     MenuOpenBlueprints,
+    /// Portage : prendre en main le plan épinglé à cet emplacement, de 0 à 8.
+    BlueprintPin(u8),
     ToggleHud,
     ExportScreenshot,
     ToggleFpsInfo,
@@ -185,6 +187,15 @@ impl Action {
             A::MenuOpenShop,
             A::MenuOpenStats,
             A::MenuOpenBlueprints,
+            A::BlueprintPin(0),
+            A::BlueprintPin(1),
+            A::BlueprintPin(2),
+            A::BlueprintPin(3),
+            A::BlueprintPin(4),
+            A::BlueprintPin(5),
+            A::BlueprintPin(6),
+            A::BlueprintPin(7),
+            A::BlueprintPin(8),
             A::ToggleHud,
             A::ExportScreenshot,
             A::ToggleFpsInfo,
@@ -252,6 +263,17 @@ impl Action {
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
             Self::MenuOpenBlueprints => "menuOpenBlueprints",
+            Self::BlueprintPin(pin) => match pin {
+                0 => "blueprintPin1",
+                1 => "blueprintPin2",
+                2 => "blueprintPin3",
+                3 => "blueprintPin4",
+                4 => "blueprintPin5",
+                5 => "blueprintPin6",
+                6 => "blueprintPin7",
+                7 => "blueprintPin8",
+                _ => "blueprintPin9",
+            },
             Self::ToggleHud => "toggleHud",
             Self::ExportScreenshot => "exportScreenshot",
             Self::ToggleFpsInfo => "toggleFPSInfo",
@@ -320,6 +342,7 @@ impl Action {
             Self::MenuOpenShop
             | Self::MenuOpenStats
             | Self::MenuOpenBlueprints
+            | Self::BlueprintPin(_)
             | Self::ToggleHud
             | Self::ExportScreenshot
             | Self::ToggleFpsInfo
@@ -385,6 +408,7 @@ impl Action {
             self,
             Self::ToggleFullscreen
                 | Self::MenuOpenBlueprints
+                | Self::BlueprintPin(_)
                 | Self::TogglePause
                 | Self::CycleGameSpeed
                 | Self::StepTickBack
@@ -429,6 +453,18 @@ impl Action {
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
             Self::MenuOpenBlueprints => C::KeyJ,
+            // Les chiffres du clavier principal sont aux bâtiments.
+            Self::BlueprintPin(pin) => match pin {
+                0 => C::Numpad1,
+                1 => C::Numpad2,
+                2 => C::Numpad3,
+                3 => C::Numpad4,
+                4 => C::Numpad5,
+                5 => C::Numpad6,
+                6 => C::Numpad7,
+                7 => C::Numpad8,
+                _ => C::Numpad9,
+            },
             Self::ToggleHud => C::F2,
             Self::ExportScreenshot => C::F3,
             Self::ToggleFpsInfo => C::F4,
@@ -910,7 +946,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 30 + 24 + 28);
+        assert_eq!(seen.len(), 39 + 24 + 28);
     }
 
     #[test]
