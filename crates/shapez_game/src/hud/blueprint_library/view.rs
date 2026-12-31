@@ -22,12 +22,12 @@ use crate::{
     sim::Sim,
     ui_kit::{
         self, ButtonStyle, DarkThemeInvert, DialogSpec, FocusOnOpen, HoverFade, Palette, RADIUS,
-        colors, font, icon_button, styled_button, text, upper,
+        colors, font, icon_button, spawn_search_field, styled_button, text, upper,
     },
 };
 
 use super::{
-    Game, Library, LibraryButton, LibraryIcon, View, form, locked,
+    Game, Library, LibraryButton, LibraryIcon, View, locked,
     thumbnail::{THUMBNAIL_HEIGHT, Thumbnail},
 };
 
@@ -35,8 +35,6 @@ use super::{
 const WIDTH: f32 = 640.0;
 const LIST_HEIGHT: f32 = 296.0;
 const COLUMNS: u16 = 3;
-/// Longueur maximale de la recherche, en caractères.
-const MAX_SEARCH: usize = 60;
 
 /// Dialogue de la collection : il se ferme avec le menu ou la partie qui l'a ouvert.
 #[derive(Component, Debug)]
@@ -44,10 +42,6 @@ pub(super) struct PanelPart;
 
 #[derive(Component, Debug)]
 pub(super) struct SearchField;
-
-/// Texte gris du champ de recherche vide.
-#[derive(Component, Debug)]
-pub(super) struct Placeholder;
 
 #[derive(Component, Debug)]
 pub(super) struct SortLabel;
@@ -285,40 +279,14 @@ fn spawn_toolbar(
             ChildOf(content),
         ))
         .id();
-    let search = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px(0),
-                min_width: px(0),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            ChildOf(row),
-        ))
-        .id();
-    commands.spawn((
-        SearchField,
-        form::field(&view.filter.text, MAX_SEARCH, palette),
-        FocusOnOpen,
-        ChildOf(search),
-    ));
-    commands.spawn((
-        Placeholder,
-        text(
-            t("port.blueprintLibrary.search"),
-            font::PLAIN,
-            palette.text_dim,
-        ),
-        TextLayout::no_wrap(),
-        Pickable::IGNORE,
-        Node {
-            position_type: PositionType::Absolute,
-            ..default()
-        },
-        ScaledNode::new(|n, s| n.left = s.px(10.0)),
-        ChildOf(search),
-    ));
+    let search = spawn_search_field(
+        commands,
+        row,
+        palette,
+        t("port.blueprintLibrary.search"),
+        &view.filter.text,
+    );
+    commands.entity(search).insert((SearchField, FocusOnOpen));
     let sort = commands
         .spawn((
             LibraryButton::Sort,
@@ -371,7 +339,6 @@ fn spawn_toolbar(
 /// (plan enregistré), le champ suit.
 pub(super) fn read_search(
     field: Option<Single<(&mut EditableText, Ref<SearchField>)>>,
-    mut placeholder: Query<&mut Node, With<Placeholder>>,
     mut view: ResMut<View>,
     mut typed: Local<String>,
 ) {
@@ -389,16 +356,6 @@ pub(super) fn read_search(
     } else if view.filter.text != value && input.pending_edits.is_empty() {
         input.queue_edit(TextEdit::SelectAll);
         input.queue_edit(TextEdit::Insert(view.filter.text.as_str().into()));
-    }
-    let display = if value.is_empty() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    for mut node in &mut placeholder {
-        if node.display != display {
-            node.display = display;
-        }
     }
 }
 

@@ -15,6 +15,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book » (#185).
 - Garder Ctrl, Maj ou Alt enfoncée montre, dans l'aide en haut à gauche, les raccourcis
   composés avec cette touche qui marchent à cet instant (#189).
+- Barre de recherche dans les options, toutes catégories confondues, et dans la liste des
+  touches, où l'on cherche une action, une touche ou une catégorie (#192).
 - Option « Formes récentes des signaux constants » : le dialogue d'un signal constant ou d'un
   stockage vide propose les dernières formes choisies, communes à toutes les sauvegardes. Leur
   nombre et leur place se règlent. Repris du mod « Recent Codes » (#190).
@@ -35,6 +37,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   mod. Idea taken from the “Blueprint Book” mod (#185).
 - Holding Ctrl, Shift or Alt shows, in the hints in the top left corner, the shortcuts that
   combine with that key and work at that moment (#189).
+- Search bar in the settings, across all categories, and in the keybindings list, where you can
+  search for an action, a key or a category (#192).
 - “Recent constant signal shapes” option: the dialog of a constant signal or an empty storage
   offers the last shapes you chose, shared by all savegames. Their number and position can be
   set. Taken from the “Recent Codes” mod (#190).

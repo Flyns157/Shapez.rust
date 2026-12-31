@@ -42,7 +42,7 @@ use crate::{
     input::placement_ui::PlacementState,
     persistence::saves::Saves,
     sim::Sim,
-    ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette, UiPalette, colors},
+    ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette, UiPalette},
 };
 
 pub use self::view::menu_strip;

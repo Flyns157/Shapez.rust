@@ -5,12 +5,15 @@
 //! L'en-tête porte aussi l'import et l'export, propres au portage
 //! ([`super::config_transfer`]).
 //!
+//! La recherche de l'en-tête, propre au portage, porte sur toutes les catégories à la fois.
+//!
 //! Les réglages s'enregistrent dès qu'ils changent (`settings::save_settings`). La langue
 //! n'est prise en compte qu'au prochain lancement : le dialogue `restartRequired`
 //! l'annonce, comme dans le jeu d'origine.
 
 use bevy::{
     prelude::*,
+    text::EditableText,
     ui::Checked,
     ui_widgets::{Activate, ScrollArea, ValueChange},
 };
@@ -32,8 +35,8 @@ use crate::{
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
     ui_kit::{
-        self, ButtonStyle, DialogClose, DialogSpec, InGameDialog, Palette, RADIUS, UiPalette,
-        colors, font,
+        self, ButtonStyle, DialogClose, DialogSpec, InGameDialog, Palette, RADIUS, SearchQuery,
+        UiPalette, clear_field, colors, font, search_matches, spawn_header_search,
     },
 };
 
@@ -476,6 +479,30 @@ fn settings_of(category: Category) -> impl Iterator<Item = (usize, &'static Def)
         .filter(move |(_, d)| d.category == category)
 }
 
+/// Textes d'un réglage où chercher : titre, description et choix proposés.
+fn search_texts(def: &Def) -> Vec<String> {
+    let mut texts = vec![label(def.id, "title"), label(def.id, "description")];
+    if let Kind::Choice(field) = def.kind {
+        texts.extend(field.labels());
+    }
+    texts
+}
+
+/// Réglages trouvés, par catégorie dans l'ordre de la barre latérale. Les catégories sans
+/// résultat sont absentes.
+fn search(query: &str) -> Vec<(Category, Vec<(usize, &'static Def)>)> {
+    Category::ALL
+        .into_iter()
+        .map(|category| {
+            let found = settings_of(category)
+                .filter(|(_, def)| search_matches(query, &search_texts(def)))
+                .collect::<Vec<_>>();
+            (category, found)
+        })
+        .filter(|(_, found)| !found.is_empty())
+        .collect()
+}
+
 /// Fraction en pourcentage entier.
 fn to_percent(value: f32) -> u32 {
     (value * 100.0).round() as u32
@@ -514,10 +541,17 @@ pub(super) struct View {
 }
 
 /// Racine de l'écran ; retient ce qui a servi à le construire.
-#[derive(Component, Debug)]
+#[derive(Component, Debug, Default)]
 struct SettingsScreen {
-    built: Option<(Category, ThemeId)>,
+    /// Cadre (en-tête et panneau) : son thème, et l'entité où va le contenu.
+    frame: Option<(ThemeId, Entity)>,
+    /// Contenu (barre latérale et liste) : catégorie et recherche.
+    content: Option<(Category, String)>,
 }
+
+/// Champ de recherche de l'en-tête.
+#[derive(Component, Debug)]
+struct SettingsSearch;
 
 /// Liste défilante des réglages.
 #[derive(Component, Debug)]
@@ -555,10 +589,7 @@ fn sync_screen(
     if visible && screens.is_empty() {
         // Comme le JS, l'écran s'ouvre sur la première catégorie.
         *view = View::default();
-        commands.spawn((
-            SettingsScreen { built: None },
-            ui_kit::screen_root(ui.get()),
-        ));
+        commands.spawn((SettingsScreen::default(), ui_kit::screen_root(ui.get())));
     } else if !visible {
         for screen in &screens {
             commands.entity(screen).despawn();
@@ -566,7 +597,9 @@ fn sync_screen(
     }
 }
 
-/// (Re)construit le contenu quand la catégorie, le thème ou une valeur de liste change.
+/// (Re)construit le cadre quand le thème change, et le contenu quand la catégorie, la
+/// recherche ou une valeur de liste change : le champ de recherche garde ainsi son curseur
+/// pendant la frappe.
 fn rebuild(
     mut commands: Commands,
     mut screen: Single<(Entity, &mut SettingsScreen, &mut BackgroundColor)>,
@@ -574,56 +607,89 @@ fn rebuild(
     settings: Res<Settings>,
     state: Res<State<AppState>>,
     lists: Query<&ScrollPosition, With<SettingsList>>,
+    search: Query<&SearchQuery, With<SettingsSearch>>,
 ) {
-    let key = (view.category, settings.theme);
+    let query = search.iter().next().cloned().unwrap_or_default().0;
     let (root, ref mut screen, ref mut background) = *screen;
-    if screen.built == Some(key) && !view.dirty {
+    let frame = screen
+        .frame
+        .filter(|&(theme, _)| theme == settings.theme)
+        .map(|(_, content)| content);
+    let same_list = screen
+        .content
+        .as_ref()
+        .is_some_and(|(category, text)| *category == view.category && *text == query);
+    if frame.is_some() && same_list && !view.dirty {
         return;
     }
-    // Un choix dans une liste reconstruit la même catégorie : garder le défilement.
-    let scroll = if screen.built.is_some_and(|(c, _)| c == view.category) {
+    // Un choix dans une liste reconstruit les mêmes lignes : garder le défilement.
+    let scroll = if same_list {
         lists.iter().next().cloned().unwrap_or_default()
     } else {
         ScrollPosition::default()
     };
-    screen.built = Some(key);
     view.dirty = false;
     let palette = ui_kit::palette(settings.theme);
-    background.0 = palette.page_bg;
+    let content = frame.unwrap_or_else(|| {
+        background.0 = palette.page_bg;
+        spawn_frame(&mut commands, root, palette, &query)
+    });
+    screen.frame = Some((settings.theme, content));
     let in_game = *state.get() == AppState::InGame;
     let category = view.category;
+    // La recherche porte sur toutes les catégories : aucune n'est active.
+    let active = query.trim().is_empty().then_some(category);
+    commands
+        .entity(content)
+        .despawn_children()
+        .with_children(|p| {
+            spawn_sidebar(p, settings.theme, active, in_game);
+            spawn_list(p, palette, &settings, category, &query, scroll);
+        });
+    screen.content = Some((category, query));
+}
+
+/// En-tête et panneau de l'écran ; renvoie l'entité où va le contenu.
+fn spawn_frame(commands: &mut Commands, root: Entity, palette: &Palette, query: &str) -> Entity {
+    let content = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                min_height: px(0),
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.padding = UiRect::all(s.px(5.0));
+                n.column_gap = s.px(10.0);
+            }),
+        ))
+        .id();
     commands.entity(root).despawn_children().with_children(|p| {
         p.spawn(ui_kit::screen_header()).with_children(|header| {
-            header.spawn((Action::Back, ui_kit::back_button()));
-            header.spawn(ui_kit::screen_title(t("settings.title"), palette));
+            header
+                .spawn(ui_kit::header_side(JustifyContent::FlexStart))
+                .with_children(|side| {
+                    side.spawn((Action::Back, ui_kit::back_button()));
+                    side.spawn(ui_kit::screen_title(t("settings.title"), palette));
+                });
+            spawn_header_search(
+                header,
+                palette,
+                SettingsSearch,
+                t("port.settingsScreen.search"),
+                query,
+            );
             spawn_transfer_buttons(header, ConfigKind::Settings);
         });
-        p.spawn(ui_kit::screen_panel(palette))
-            .with_children(|panel| {
-                panel
-                    .spawn((
-                        Node {
-                            flex_grow: 1.0,
-                            min_height: px(0),
-                            ..default()
-                        },
-                        ScaledNode::new(|n, s| {
-                            n.padding = UiRect::all(s.px(5.0));
-                            n.column_gap = s.px(10.0);
-                        }),
-                    ))
-                    .with_children(|content| {
-                        spawn_sidebar(content, settings.theme, category, in_game);
-                        spawn_list(content, palette, &settings, category, scroll);
-                    });
-            });
+        p.spawn(ui_kit::screen_panel(palette)).add_child(content);
     });
+    content
 }
 
 fn spawn_sidebar(
     parent: &mut ChildSpawnerCommands,
     theme: ThemeId,
-    active: Category,
+    active: Option<Category>,
     in_game: bool,
 ) {
     let palette = ui_kit::palette(theme);
@@ -645,7 +711,7 @@ fn spawn_sidebar(
                     Action::Category(category),
                     ui_kit::side_tab(
                         t(&format!("settings.categories.{}", category.id())),
-                        category == active,
+                        Some(category) == active,
                         palette,
                     ),
                 ));
@@ -737,6 +803,7 @@ fn spawn_list(
     palette: &Palette,
     settings: &Settings,
     category: Category,
+    query: &str,
     scroll: ScrollPosition,
 ) {
     parent
@@ -764,8 +831,32 @@ fn spawn_list(
                     }),
                 ))
                 .with_children(|list| {
-                    for (index, def) in settings_of(category) {
-                        spawn_row(list, palette, settings, index, def);
+                    if query.trim().is_empty() {
+                        for (index, def) in settings_of(category) {
+                            spawn_row(list, palette, settings, index, def);
+                        }
+                        return;
+                    }
+                    let found = search(query);
+                    if found.is_empty() {
+                        list.spawn(ui_kit::text(
+                            t("port.settingsScreen.noResult"),
+                            font::PLAIN,
+                            palette.text_dim,
+                        ));
+                    }
+                    for (category, rows) in found {
+                        list.spawn((
+                            ui_kit::text(
+                                ui_kit::upper(t(&format!("settings.categories.{}", category.id()))),
+                                font::TEXT,
+                                palette.heading,
+                            ),
+                            ScaledNode::new(|n, s| n.margin = UiRect::top(s.px(5.0))),
+                        ));
+                        for (index, def) in rows {
+                            spawn_row(list, palette, settings, index, def);
+                        }
                     }
                 })
                 .id();
@@ -937,6 +1028,7 @@ fn on_activate(
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
     mut overlay: ResMut<MenuOverlay>,
+    mut search: Query<&mut EditableText, With<SettingsSearch>>,
 ) {
     let (Ok(&action), Some(settings)) = (actions.get(activate.event_target()), settings) else {
         return;
@@ -947,6 +1039,10 @@ fn on_activate(
         Action::Category(category) => {
             if view.category != category {
                 view.category = category;
+            }
+            // Choisir une catégorie quitte la recherche.
+            for mut field in &mut search {
+                clear_field(&mut field);
             }
         }
         Action::Keybindings => Screen::Keybindings.open(state, &mut next, &mut overlay),
@@ -1009,13 +1105,21 @@ fn on_activate(
     }
 }
 
+/// Échap vide la recherche, puis quitte l'écran.
 fn back_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
+    mut search: Query<(&mut EditableText, &SearchQuery), With<SettingsSearch>>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
     mut overlay: ResMut<MenuOverlay>,
 ) {
     if keys.just_pressed(KeyCode::Escape) {
+        for (mut field, query) in &mut search {
+            if !query.0.is_empty() {
+                clear_field(&mut field);
+                return;
+            }
+        }
         screen_back(Screen::Settings, *state.get(), &mut next, &mut overlay);
     }
 }
@@ -1192,6 +1296,27 @@ mod tests {
             let label = SETTINGS[index].kind.slider_label(settings).unwrap();
             assert!(label.starts_with(&expected.to_string()), "{label}");
         }
+    }
+
+    /// La recherche couvre toutes les catégories, et trouve un réglage par son titre, sa
+    /// description ou l'un de ses choix.
+    #[test]
+    fn search_looks_in_titles_descriptions_and_choices() {
+        crate::i18n::tests::use_test_translations();
+        let total: usize = search("").iter().map(|(_, rows)| rows.len()).sum();
+        assert_eq!(total, SETTINGS.len());
+        let finds = |query: &str, id: &str| {
+            search(query)
+                .iter()
+                .any(|(_, rows)| rows.iter().any(|(_, def)| def.id == id))
+        };
+        for id in ["minZoom", "vsync", "blueprintLibrary"] {
+            assert!(finds(&label(id, "title").to_uppercase(), id), "{id}");
+            assert!(finds(&label(id, "description"), id), "{id}");
+        }
+        assert!(finds(&t("port.settings.oledTheme"), "theme"));
+        assert!(!finds(&t("port.settings.oledTheme"), "minZoom"));
+        assert!(search("zzzz").is_empty());
     }
 
     #[test]
