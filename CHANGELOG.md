@@ -16,6 +16,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Option « Barre des plans épinglés » : jusqu'à neuf plans de la collection au-dessus de la
   barre des bâtiments. Un clic, ou les touches 1 à 9 du pavé numérique, prend un plan en main ;
   les touches se changent dans les contrôles (#195).
+- Garder Ctrl, Maj ou Alt enfoncée montre, dans l'aide en haut à gauche, les raccourcis
+  composés avec cette touche qui marchent à cet instant (#189).
 - Barre de recherche dans les options, toutes catégories confondues, et dans la liste des
   touches, où l'on cherche une action, une touche ou une catégorie (#192).
 - Option « Formes récentes des signaux constants » : le dialogue d'un signal constant ou d'un
@@ -39,6 +41,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - “Pinned blueprints bar” option: up to nine blueprints from the library above the building
   toolbar. A click, or keys 1 to 9 of the numeric keypad, takes a blueprint in hand; the keys
   can be changed in the keybindings (#195).
+- Holding Ctrl, Shift or Alt shows, in the hints in the top left corner, the shortcuts that
+  combine with that key and work at that moment (#189).
 - Search bar in the settings, across all categories, and in the keybindings list, where you can
   search for an action, a key or a category (#192).
 - “Recent constant signal shapes” option: the dialog of a constant signal or an empty storage

@@ -317,6 +317,9 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Reculer, avancer de 10 ticks (créatif) | [ et ] |
 | Producteur de formes (créatif) | L |
 
+En partie, garder Ctrl, Maj ou Alt enfoncée remplace l'aide en haut à gauche par les raccourcis
+composés avec cette touche qui marchent à cet instant.
+
 Ce sont les touches par défaut. Les touches simples (bâtiments, déplacement, pipette,
 rotation, variante, améliorations, statistiques, collection de plans, plans épinglés, couche, repère, retour après une balise, export, compteur
 d'images, vider et supprimer la sélection, sélection sur tous les calques, sélection d'une ligne entière, navigation, HUD, pause, vitesse, tick par tick) se changent

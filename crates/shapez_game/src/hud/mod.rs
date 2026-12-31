@@ -10,6 +10,7 @@ pub(crate) mod fps_counter;
 pub(crate) mod hud_scale;
 pub(crate) mod hud_toggle;
 pub(crate) mod hud_ui;
+pub(crate) mod key_hints;
 pub(crate) mod marks_ui;
 pub(crate) mod miner_highlight;
 pub(crate) mod notifications;
