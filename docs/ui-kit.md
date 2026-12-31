@@ -4,7 +4,7 @@ Les menus du portage reproduisent ceux de shapez 1.5.7. Les captures de référe
 découpage du travail sont dans les fichiers du projet, `reference-ui/` (`LOTS.md`,
 `BRIEFS.md`). Ce document décrit les briques communes, dans
 `crates/shapez_game/src/ui_kit/` (palette et texte dans `mod.rs`, puis `buttons.rs`,
-`dialogs.rs`, `controls.rs`, `screens.rs`, `copy_text.rs` et `dark_invert.rs`) et
+`dialogs.rs`, `controls.rs`, `screens.rs`, `search.rs`, `copy_text.rs` et `dark_invert.rs`) et
 `state.rs`. Tout s'importe depuis `crate::ui_kit`.
 
 ## Palette et tailles
@@ -34,6 +34,8 @@ découpage du travail sont dans les fichiers du projet, `reference-ui/` (`LOTS.m
 | `slider(valeur)` | `RangeSetting` | `On<ValueChange<f32>>` (0 à 1) |
 | `count_slider(valeur, min, max)` | aucun (portage) : curseur de nombres entiers | `On<ValueChange<f32>>`, arrondi à l'entier |
 | `copy_text(CopyText, taille, couleur)` | aucun (portage) : texte copié au clic | automatique, avec confirmation |
+| `text_field(valeur, max, palette)` | champ de texte | `EditableText` de l'entité |
+| `spawn_search_field(…)`, `spawn_header_search(…)`, `search_matches(recherche, textes)` | aucun (portage) : recherche d'une liste | `Changed<SearchQuery>` sur le champ |
 | `list_scrollbar(cible, palette)` | barre de défilement du navigateur | automatique |
 | `DarkThemeInvert`, `OledLighten` | `@include DarkThemeInvert` ; éclaircissement propre au thème OLED | automatique |
 | `screen_root`, `screen_header`, `back_button`, `screen_title`, `screen_panel` | écrans « ← OPTIONS » | `Activate` sur le bouton retour |

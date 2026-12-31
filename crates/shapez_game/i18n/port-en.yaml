@@ -266,11 +266,15 @@ port:
         nameTaken: A savegame named "<name>" already exists.
         renameFailed: "The savegame could not be renamed:<br><br><error>"
     # --- L2 écran des options
-    settingsScreen: {}
+    settingsScreen:
+        search: "Search a setting…"
+        noResult: No setting matches this search.
     # --- L3 effets des réglages
     settingsEffects: {}
     # --- L4 écran des contrôles
     keybindingsScreen:
+        search: "Search an action or a key…"
+        noResult: No action matches this search.
         # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
         enter: ENTER
         # Retour arrière (« ⌫ » dans le JS, que la police du jeu peut ne pas avoir).

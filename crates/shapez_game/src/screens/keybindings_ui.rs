@@ -2,8 +2,8 @@
 //! ouvert depuis les paramètres, du menu principal ou par-dessus la partie.
 //!
 //! En-tête « ← CONTRÔLES » (avec, propres au portage, l'import et l'export des touches, voir
-//! [`super::config_transfer`]), bandeau d'astuce et bouton RÉINITIALISER LES CONTRÔLES (avec
-//! confirmation), puis la liste par catégories de `KEYMAPPINGS` : libellé gris, touche en
+//! [`super::config_transfer`], et la recherche d'une action ou d'une touche), bandeau d'astuce
+//! et bouton RÉINITIALISER LES CONTRÔLES (avec confirmation), puis la liste par catégories de `KEYMAPPINGS` : libellé gris, touche en
 //! bleu, crayon (dialogue « CHANGER LES CONTRÔLES ») et réinitialisation, grisée tant que
 //! la touche est celle par défaut.
 //!
@@ -22,6 +22,7 @@ use bevy::{
     },
     picking::hover::Hovered,
     prelude::*,
+    text::EditableText,
     ui::InteractionDisabled,
     ui_widgets::{Activate, ActivateOnPress, Button},
 };
@@ -39,8 +40,9 @@ use crate::{
     state::{MenuOverlay, Screen, screen_back},
     theme::ThemeId,
     ui_kit::{
-        self, ButtonStyle, DialogClose, DialogSpec, HoverFade, Modal, Palette, RADIUS, UiPalette,
-        dialog_button, font, spawn_confirm_dialog, spawn_dialog, styled_button, text, upper,
+        self, ButtonStyle, DialogClose, DialogSpec, HoverFade, Modal, Palette, RADIUS, SearchQuery,
+        UiPalette, clear_field, dialog_button, font, search_matches, spawn_confirm_dialog,
+        spawn_dialog, spawn_header_search, styled_button, text, upper,
     },
 };
 
@@ -99,6 +101,10 @@ impl Section {
             Self::Game(category) => category.id(),
         }
     }
+
+    fn title(self) -> String {
+        t(&format!("keybindings.categoryLabels.{}", self.id()))
+    }
 }
 
 /// Touche fixe du portage qui a sa ligne dans le JS.
@@ -151,6 +157,11 @@ fn entries(section: Section) -> Vec<Entry> {
     }
 }
 
+/// La ligne répond à la recherche, par son libellé, sa touche affichée ou sa catégorie.
+fn entry_matches(query: &str, section: Section, entry: Entry, key: &str) -> bool {
+    search_matches(query, &[entry.title(), key.to_owned(), section.title()])
+}
+
 fn actions_of(category: Category) -> impl Iterator<Item = Entry> {
     Action::all()
         .filter(move |a| a.category() == category)
@@ -190,6 +201,10 @@ struct Scroller;
 /// Catégories et lignes, reconstruites quand une touche change.
 #[derive(Component, Debug)]
 struct List;
+
+/// Champ de recherche de l'en-tête.
+#[derive(Component, Debug)]
+struct KeybindingsSearch;
 
 /// Dialogue ouvert depuis l'écran, fermé avec lui.
 #[derive(Component, Debug)]
@@ -313,8 +328,19 @@ fn spawn_screen(commands: &mut Commands, palette: &Palette, theme: ThemeId) {
         .spawn((Root, ui_kit::screen_root(palette)))
         .with_children(|root| {
             root.spawn(ui_kit::screen_header()).with_children(|header| {
-                header.spawn((Control::Back, ui_kit::back_button()));
-                header.spawn(ui_kit::screen_title(t("keybindings.title"), palette));
+                header
+                    .spawn(ui_kit::header_side(JustifyContent::FlexStart))
+                    .with_children(|side| {
+                        side.spawn((Control::Back, ui_kit::back_button()));
+                        side.spawn(ui_kit::screen_title(t("keybindings.title"), palette));
+                    });
+                spawn_header_search(
+                    header,
+                    palette,
+                    KeybindingsSearch,
+                    t("port.keybindingsScreen.search"),
+                    "",
+                );
                 spawn_transfer_buttons(header, ConfigKind::Keybindings);
             });
             root.spawn(ui_kit::screen_panel(palette))
@@ -392,13 +418,16 @@ fn entry_text(theme: ThemeId) -> Color {
     }
 }
 
-/// Reconstruit la liste quand les touches changent (ou à l'arrivée des icônes claires).
+/// Reconstruit la liste quand les touches ou la recherche changent (ou à l'arrivée des
+/// icônes claires).
 fn refresh(
     mut commands: Commands,
     settings: Res<Settings>,
     icons: Option<Res<Icons>>,
     list: Single<Entity, With<List>>,
     added: Query<(), Added<List>>,
+    search: Single<Ref<SearchQuery>, With<KeybindingsSearch>>,
+    mut scroller: Single<&mut ScrollPosition, With<Scroller>>,
     mut built: Local<bool>,
     ui: UiPalette,
 ) {
@@ -406,8 +435,11 @@ fn refresh(
         return;
     };
     let fresh = !added.is_empty();
-    if !fresh && *built && !settings.is_changed() && !icons.is_changed() {
+    if !fresh && *built && !settings.is_changed() && !icons.is_changed() && !search.is_changed() {
         return;
+    }
+    if search.is_changed() {
+        scroller.y = 0.0;
     }
     let Some((edit, reset)) = icons.for_theme(settings.theme) else {
         *built = false;
@@ -417,32 +449,45 @@ fn refresh(
     let palette = ui.get();
     let theme = settings.theme;
     let overrides = keybindings::parse_overrides(&settings.keybindings);
+    let mut found = false;
     commands
         .entity(*list)
         .despawn_children()
         .with_children(|p| {
             for section in Section::ALL {
+                let rows: Vec<_> = entries(section)
+                    .into_iter()
+                    .map(|entry| match entry {
+                        Entry::Action(action) => {
+                            let key = overrides.get(&action).copied();
+                            let label = keybindings::label_with(action, key);
+                            (entry, label, key.is_some())
+                        }
+                        Entry::Fixed(_, key) => (entry, key.label(), false),
+                    })
+                    .filter(|(entry, key, _)| entry_matches(&search.0, section, *entry, key))
+                    .collect();
+                if rows.is_empty() {
+                    continue;
+                }
+                found = true;
                 p.spawn((
-                    text(
-                        upper(t(&format!("keybindings.categoryLabels.{}", section.id()))),
-                        font::HEADING,
-                        palette.heading,
-                    ),
+                    text(upper(section.title()), font::HEADING, palette.heading),
                     Node::default(),
                     ScaledNode::new(|n, s| {
                         n.margin = UiRect::new(Val::ZERO, Val::ZERO, s.px(10.0), s.px(10.0));
                     }),
                 ));
-                for entry in entries(section) {
-                    let (key, changed) = match entry {
-                        Entry::Action(action) => {
-                            let key = overrides.get(&action).copied();
-                            (keybindings::label_with(action, key), key.is_some())
-                        }
-                        Entry::Fixed(_, key) => (key.label(), false),
-                    };
+                for (entry, key, changed) in rows {
                     spawn_row(p, theme, entry, key, changed, (&edit, &reset));
                 }
+            }
+            if !found {
+                p.spawn(text(
+                    t("port.keybindingsScreen.noResult"),
+                    font::PLAIN,
+                    palette.text_dim,
+                ));
             }
         });
 }
@@ -704,12 +749,13 @@ fn capture_key(
     }
 }
 
-/// Échap revient aux paramètres. Avec un dialogue ouvert, `ui_kit` garde Échap pour
-/// lui.
+/// Échap vide la recherche, puis revient aux paramètres. Avec un dialogue ouvert, `ui_kit`
+/// garde Échap pour lui.
 fn back_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
     capturing: Res<Capturing>,
     modals: Query<(), With<Modal>>,
+    mut search: Query<(&mut EditableText, &SearchQuery), With<KeybindingsSearch>>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
     mut overlay: ResMut<MenuOverlay>,
@@ -719,6 +765,12 @@ fn back_on_escape(
         && !capturing.is_changed()
         && modals.is_empty()
     {
+        for (mut field, query) in &mut search {
+            if !query.0.is_empty() {
+                clear_field(&mut field);
+                return;
+            }
+        }
         screen_back(Screen::Keybindings, *state.get(), &mut next, &mut overlay);
     }
 }
@@ -784,6 +836,20 @@ mod tests {
             }
         }
         assert_eq!(seen.len(), Action::all().count());
+    }
+
+    /// Une ligne se trouve par son libellé, sa touche ou sa catégorie.
+    #[test]
+    fn search_finds_a_row_by_title_key_or_category() {
+        crate::i18n::tests::use_test_translations();
+        let section = Section::Game(Category::Placement);
+        let entry = Entry::Action(Action::Pipette);
+        let matches = |query: &str| entry_matches(query, section, entry, "Q");
+        assert!(matches(""));
+        assert!(matches(&entry.title().to_uppercase()));
+        assert!(matches("q"));
+        assert!(matches(&section.title()));
+        assert!(!matches("zzzz"));
     }
 
     /// L'ordre des lignes suit `KEYMAPPINGS` du JS.

@@ -40,10 +40,7 @@ enum TransferButton {
 pub(super) fn spawn_transfer_buttons(header: &mut ChildSpawnerCommands, kind: ConfigKind) {
     header
         .spawn((
-            Node {
-                margin: UiRect::left(auto()),
-                ..default()
-            },
+            ui_kit::header_side(JustifyContent::FlexEnd),
             ScaledNode::new(|n, s| n.column_gap = s.px(5.0)),
         ))
         .with_children(|buttons| {
