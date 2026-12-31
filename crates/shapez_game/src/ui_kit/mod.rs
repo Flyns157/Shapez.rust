@@ -23,6 +23,7 @@ mod copy_text;
 mod dark_invert;
 mod dialogs;
 mod screens;
+mod search;
 
 use bevy::{
     ecs::system::SystemParam,
@@ -48,6 +49,9 @@ pub use self::dialogs::{
 pub use self::screens::{
     back_button, enum_button, list_scrollbar, screen_header, screen_panel, screen_root,
     screen_title, side_tab, spawn_setting_row,
+};
+pub use self::search::{
+    SearchQuery, clear_field, search_matches, spawn_header_search, spawn_search_field, text_field,
 };
 
 /// Couleurs de `variables.scss`.
@@ -222,6 +226,7 @@ impl Plugin for UiKitPlugin {
         copy_text::build(app);
         dark_invert::build(app);
         dialogs::build(app);
+        search::build(app);
     }
 }
 
