@@ -21,6 +21,7 @@ pub mod discovered;
 pub mod disk;
 pub mod legacy;
 pub mod migrations;
+pub mod recent_codes;
 pub mod storage;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
