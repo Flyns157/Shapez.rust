@@ -23,8 +23,9 @@ use crate::{
     persistence::{
         config_files::ConfigKind,
         settings::{
-            AutosaveInterval, EnumChoice, LaunchLanguage, MAX_REWIND_TICKS, MovementSpeed,
-            RefreshRate, ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
+            AutosaveInterval, EnumChoice, LaunchLanguage, MAX_RECENT_CODES, MAX_REWIND_TICKS,
+            MovementSpeed, RecentCodesPosition, RefreshRate, ScrollWheelSensitivity, Settings,
+            TierNumerals, UiScale, Vsync,
         },
     },
     screens::config_transfer::spawn_transfer_buttons,
@@ -365,6 +366,23 @@ static SETTINGS: &[Def] = {
             toggle!(blueprint_library),
         ),
         def("blueprintHotbar", UserInterface, toggle!(blueprint_hotbar)),
+        def("recentCodes", UserInterface, toggle!(recent_codes)),
+        def(
+            "recentCodesLimit",
+            UserInterface,
+            Kind::Count {
+                min: 1,
+                max: MAX_RECENT_CODES,
+                unit: "port.settings.shapes",
+                get: |s| s.recent_codes_limit,
+                field: |s| &mut s.recent_codes_limit,
+            },
+        ),
+        def(
+            "recentCodesPosition",
+            UserInterface,
+            choice!(RecentCodesPosition, recent_codes_position),
+        ),
         def(
             "disableCutDeleteWarnings",
             Advanced,
@@ -433,6 +451,9 @@ const PORT_SETTINGS: &[&str] = &[
     "uprightTrash",
     "blueprintLibrary",
     "blueprintHotbar",
+    "recentCodes",
+    "recentCodesLimit",
+    "recentCodesPosition",
     "autoTunnels",
     "wiresLayerPickAndDelete",
     "tickRewind",
@@ -1032,7 +1053,10 @@ mod tests {
                 "upgradeTierNumerals",
                 "uprightTrash",
                 "blueprintLibrary",
-                "blueprintHotbar"
+                "blueprintHotbar",
+                "recentCodes",
+                "recentCodesLimit",
+                "recentCodesPosition"
             ]
         );
         assert_eq!(

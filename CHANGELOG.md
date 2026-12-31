@@ -16,6 +16,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Option « Barre des plans épinglés » : jusqu'à neuf plans de la collection au-dessus de la
   barre des bâtiments. Un clic, ou les touches 1 à 9 du pavé numérique, prend un plan en main ;
   les touches se changent dans les contrôles (#195).
+- Option « Formes récentes des signaux constants » : le dialogue d'un signal constant ou d'un
+  stockage vide propose les dernières formes choisies, communes à toutes les sauvegardes. Leur
+  nombre et leur place se règlent. Repris du mod « Recent Codes » (#190).
 
 ### Corrections
 
@@ -34,6 +37,9 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - “Pinned blueprints bar” option: up to nine blueprints from the library above the building
   toolbar. A click, or keys 1 to 9 of the numeric keypad, takes a blueprint in hand; the keys
   can be changed in the keybindings (#195).
+- “Recent constant signal shapes” option: the dialog of a constant signal or an empty storage
+  offers the last shapes you chose, shared by all savegames. Their number and position can be
+  set. Taken from the “Recent Codes” mod (#190).
 
 ### Fixed
 

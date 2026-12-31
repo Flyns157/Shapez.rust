@@ -74,6 +74,7 @@ port:
         "off": Désactivé
         hertz: "<amount> Hz"
         ticks: "<amount> ticks"
+        shapes: "<amount> formes"
         labels:
             mapViewZoom:
                 title: Seuil de la vue carte
@@ -105,6 +106,18 @@ port:
             blueprintHotbar:
                 title: Barre des plans épinglés
                 description: "Affiche au-dessus de la barre des bâtiments jusqu’à neuf plans épinglés depuis la collection. Un clic, ou les touches 1 à 9 du pavé numérique, prend un plan en main ; un second appui le repose. Demande l’option « Collection de plans »."
+            recentCodes:
+                title: Formes récentes des signaux constants
+                description: "Quand vous réglez un signal constant ou remplissez un stockage vide, propose les dernières formes choisies, en plus des objets prédéfinis. La liste est commune à toutes vos sauvegardes. Repris du mod « Recent Codes »."
+            recentCodesLimit:
+                title: Nombre de formes récentes
+                description: "Nombre maximal de formes récentes affichées, quand elles sont activées. Par défaut : 15."
+            recentCodesPosition:
+                title: Place des formes récentes
+                description: "En tête de la grille des objets prédéfinis, comme dans le mod, ou dans une grille à part en dessous. À part, les objets prédéfinis gardent toujours la même place."
+                positions:
+                    gridStart: En tête de la grille
+                    separate: À part
             autoTunnels:
                 title: Tunnels automatiques
                 description: "Quand vous tracez des convoyeurs en maintenant Maj, un tunnel passe sous chaque bâtiment, et sous chaque convoyeur orienté autrement, qui barre le chemin. Les tunnels de niveau 2 servent aussi une fois débloqués, quand ceux de niveau 1 ne vont pas assez loin. Repris du mod « Auto Tunnels »."
@@ -314,6 +327,8 @@ port:
             importedTitle: Touches importées
             importedText: "Les touches du fichier sont appliquées. Vos autres paramètres n’ont pas changé."
             wrongFile: "Ce fichier contient des touches, pas des paramètres : importez-le depuis l’écran des contrôles. Rien n’a été changé."
+    signalEdit:
+        recent: "Choisies récemment :"
     # Collection de plans, commune à toutes les sauvegardes
     blueprintLibrary:
         title: Collection de plans

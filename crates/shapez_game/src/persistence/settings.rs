@@ -23,6 +23,8 @@ use crate::{
 
 /// Plus grande valeur de [`Settings::tick_rewind_limit`], celle de l'historique.
 pub const MAX_REWIND_TICKS: u32 = shapez_sim::history::MAX_REWIND as u32;
+/// Plus grande valeur de [`Settings::recent_codes_limit`].
+pub const MAX_RECENT_CODES: u32 = shapez_save::recent_codes::MAX_CODES as u32;
 
 /// Paramètres enregistrés. Un champ absent du fichier prend sa valeur par défaut.
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,6 +76,13 @@ pub struct Settings {
     /// Barre des plans épinglés de la collection ; sans effet sans `blueprint_library`.
     /// Absente du jeu d'origine.
     pub blueprint_hotbar: bool,
+    /// Dernières formes choisies proposées dans le dialogue des signaux constants, option
+    /// reprise du mod « Recent Codes » ; absente du jeu d'origine.
+    pub recent_codes: bool,
+    /// Nombre de formes que `recent_codes` affiche, de 1 à [`MAX_RECENT_CODES`].
+    pub recent_codes_limit: u32,
+    /// Où `recent_codes` les affiche.
+    pub recent_codes_position: RecentCodesPosition,
     pub refresh_rate: RefreshRate,
     /// Synchronisation verticale (réglage propre au portage : le navigateur s'en
     /// chargeait pour le JS).
@@ -140,6 +149,9 @@ impl Default for Settings {
             upright_trash: false,
             blueprint_library: false,
             blueprint_hotbar: false,
+            recent_codes: false,
+            recent_codes_limit: 15,
+            recent_codes_position: RecentCodesPosition::GridStart,
             refresh_rate: RefreshRate::Hz60,
             vsync: Vsync::Enabled,
             low_quality_map_resources: false,
@@ -213,6 +225,7 @@ impl Settings {
         self.sound_volume = clamp_volume(self.sound_volume);
         self.music_volume = clamp_volume(self.music_volume);
         self.tick_rewind_limit = self.tick_rewind_limit.clamp(1, MAX_REWIND_TICKS);
+        self.recent_codes_limit = self.recent_codes_limit.clamp(1, MAX_RECENT_CODES);
         self.map_resources_scale = if self.map_resources_scale.is_nan() {
             0.5
         } else {
@@ -375,6 +388,33 @@ impl EnumChoice for TierNumerals {
     fn label(self) -> String {
         crate::i18n::t(&format!(
             "port.settings.labels.upgradeTierNumerals.numerals.{}",
+            self.id()
+        ))
+    }
+}
+
+/// Place des formes récentes dans le dialogue des signaux constants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecentCodesPosition {
+    /// En tête de la grille des objets prédéfinis, comme le mod « Recent Codes ».
+    #[default]
+    GridStart,
+    /// Dans une grille à part, sous celle des objets prédéfinis, qui ne change pas.
+    Separate,
+}
+
+impl EnumChoice for RecentCodesPosition {
+    const ALL: &'static [Self] = &[Self::GridStart, Self::Separate];
+    fn id(self) -> &'static str {
+        match self {
+            Self::GridStart => "gridStart",
+            Self::Separate => "separate",
+        }
+    }
+    fn label(self) -> String {
+        crate::i18n::t(&format!(
+            "port.settings.labels.recentCodesPosition.positions.{}",
             self.id()
         ))
     }
@@ -582,6 +622,11 @@ mod tests {
         for (saved, loaded) in [(0, 1), (30, 30), (500, 60)] {
             std::fs::write(&path, format!(r#"{{"tickRewindLimit": {saved}}}"#)).unwrap();
             assert_eq!(Settings::load(&path).tick_rewind_limit, loaded);
+        }
+        assert_eq!(partial.recent_codes_limit, 15);
+        for (saved, loaded) in [(0, 1), (20, 20), (500, MAX_RECENT_CODES)] {
+            std::fs::write(&path, format!(r#"{{"recentCodesLimit": {saved}}}"#)).unwrap();
+            assert_eq!(Settings::load(&path).recent_codes_limit, loaded);
         }
         assert_eq!(partial.min_zoom, MIN_ZOOM);
 
