@@ -545,7 +545,7 @@ fn spawn_short_key_label(commands: &mut Commands, palette: &ui_kit::Palette, con
                 let (color, weight) = match kind {
                     SpanKind::Plain => (palette.text, FontWeight::NORMAL),
                     SpanKind::Strong => (palette.text, FontWeight::BOLD),
-                    SpanKind::Link => (colors::BLUE, FontWeight::NORMAL),
+                    SpanKind::Link(_) => (colors::BLUE, FontWeight::NORMAL),
                 };
                 text.spawn((
                     TextSpan::new(piece),

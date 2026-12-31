@@ -297,7 +297,10 @@ port:
     unlock: {}
     # --- L8 à propos, historique, mods
     infoScreens:
-        aboutPort: "Cette version est Shapez.rust, un portage de shapez en Rust avec Bevy par ses contributeurs. Elle n’est pas affiliée à tobspr Games."
+        aboutPortTitle: "Ce projet : Shapez.rust"
+        aboutPortBody: 'Shapez.rust est un projet de fans, libre et gratuit : une réécriture du jeu shapez.io en Rust, avec le moteur Bevy. Ce n’est pas une version officielle : tobspr Games ne l’a ni créée ni approuvée.<br><br>Le code est sur <a href="<portGithub>">la page GitHub de Shapez.rust</a>. Un bug ou une idée ? <a href="<portIssues>">Signalez-le ici</a>, et non aux auteurs du jeu d’origine.<br><br>Licence : GNU GPL, version 3 ou ultérieure.'
+        aboutOriginalTitle: "Le jeu d’origine : shapez.io"
+        aboutOriginalBody: 'shapez.io est l’œuvre de <a href="<tobias>">Tobias Springer</a>, de tobspr Games et de leurs contributeurs. Les images, les sons et la plupart des traductions viennent de ce jeu.<br><br>Musique : <a href="<peppsen>">Peppsen</a>.<br>Remerciements de l’auteur d’origine : <a href="<niklas>">Niklas</a>.<br><br>Pour le découvrir : <a href="<originalGithub>">code source de shapez.io</a> et <a href="<originalDiscord>">serveur Discord de sa communauté</a>.'
         modsUnsupported: "Ce portage en Rust ne prend pas encore en charge les mods : ceux de shapez sont des fichiers JavaScript écrits pour le jeu d’origine."
     # --- L9 info du bâtiment en placement
     buildingInfo: {}

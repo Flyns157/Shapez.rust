@@ -25,6 +25,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 
 - Taper dans un champ de texte en pleine partie ne met plus la partie en pause et ne change
   plus sa vitesse (#185).
+- L'écran « À propos » sépare Shapez.rust, projet de fans non officiel, du jeu d'origine et de
+  ses auteurs. Ses liens, en bleu, s'ouvrent dans le navigateur (#197).
 
 <details>
 <summary>English</summary>
@@ -46,6 +48,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 ### Fixed
 
 - Typing in a text field during a game no longer pauses it or changes its speed (#185).
+- The “About” screen separates Shapez.rust, an unofficial fan project, from the original game
+  and its authors. Its links, in blue, open in the browser (#197).
 
 </details>
 
