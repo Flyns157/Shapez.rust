@@ -10,6 +10,9 @@
 //! objets (0, 1, les huit couleurs, la forme des plans, la forme du niveau et les formes
 //! épinglées) qu'un clic choisit aussitôt, puis le champ du raccourci (`1`, `false`,
 //! `red`, `CuCuCuCu`…), rouge tant que le code est invalide, validé par OK (Entrée).
+//!
+//! Avec le réglage `recentCodes`, repris du mod « Recent Codes », les dernières valeurs
+//! choisies sont proposées aussi : en tête de la grille ou dans une grille à part.
 
 use bevy::{
     input_focus::tab_navigation::TabIndex,
@@ -19,6 +22,7 @@ use bevy::{
     ui_widgets::{Activate, ActivateOnPress, Button, TextInput},
 };
 use shapez_core::{Color as ShapeColor, Item, ShapeDef, TilePos};
+use shapez_save::recent_codes::{FILE_NAME, RecentCodes};
 use shapez_sim::{
     building::{BuildingKind, Layer},
     editing::blueprint_shape,
@@ -32,6 +36,10 @@ use crate::{
     i18n::{t, t_raw},
     input::editing_ui::Editor,
     input::placement_ui::{PlacementSet, PlacementState},
+    persistence::{
+        saves::Saves,
+        settings::{RecentCodesPosition, Settings},
+    },
     render::shape_textures::ShapeTextures,
     screens::about::{SpanKind, rich_spans},
     sim::Sim,
@@ -106,12 +114,28 @@ struct OkButton {
     dialog: Entity,
 }
 
+/// Dernières valeurs choisies, chargées au lancement.
+#[derive(Resource, Debug, Default)]
+struct Recent(RecentCodes);
+
+fn load_recent(mut recent: ResMut<Recent>, saves: Res<Saves>) {
+    if let Some(dir) = &saves.0 {
+        let (codes, problem) = RecentCodes::load(&dir.root().join(FILE_NAME));
+        if let Some(problem) = problem {
+            warn!("valeurs récentes illisibles : {problem}");
+        }
+        recent.0 = codes;
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct SignalEditPlugin;
 
 impl Plugin for SignalEditPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SignalEdit>()
+            .init_resource::<Recent>()
+            .add_systems(Startup, load_recent)
             .add_systems(OnExit(AppState::InGame), |mut edit: ResMut<SignalEdit>| {
                 edit.request = None;
             })
@@ -182,6 +206,42 @@ fn choices(sim: &mut Sim) -> Vec<Item> {
     items
 }
 
+/// Grilles du dialogue : les objets prédéfinis, et les valeurs récentes si elles sont à
+/// part (sinon vide).
+#[derive(Debug, PartialEq, Eq)]
+struct Grids {
+    predefined: Vec<Item>,
+    recent: Vec<Item>,
+}
+
+/// Objets à proposer pour `target`, selon les réglages des valeurs récentes.
+fn grids(sim: &mut Sim, target: Target, recent: &RecentCodes, settings: &Settings) -> Grids {
+    let mut predefined = choices(sim);
+    predefined.retain(|&item| is_allowed(item, target));
+    if !settings.recent_codes {
+        return Grids {
+            predefined,
+            recent: Vec::new(),
+        };
+    }
+    let mut recent: Vec<Item> = recent
+        .codes()
+        .iter()
+        .filter_map(|code| parse_signal(code, &mut sim.registry))
+        .filter(|&item| is_allowed(item, target))
+        .take(settings.recent_codes_limit as usize)
+        .collect();
+    if settings.recent_codes_position == RecentCodesPosition::GridStart {
+        predefined.retain(|item| !recent.contains(item));
+        recent.append(&mut predefined);
+        return Grids {
+            predefined: recent,
+            recent: Vec::new(),
+        };
+    }
+    Grids { predefined, recent }
+}
+
 /// `parseSignalCode` sans enregistrer la forme : le code donne-t-il une valeur ?
 fn is_valid_code(code: &str) -> bool {
     let code = code.trim();
@@ -200,6 +260,8 @@ fn spawn_requested(
     mut textures: ResMut<ShapeTextures>,
     mut images: ResMut<Assets<Image>>,
     open: Query<(), With<SignalDialog>>,
+    recent: Res<Recent>,
+    settings: Res<Settings>,
 ) {
     let Some(target) = edit.request.take() else {
         return;
@@ -212,8 +274,7 @@ fn spawn_requested(
         return;
     };
     let palette = ui.get();
-    let mut items = choices(&mut sim);
-    items.retain(|&item| is_allowed(item, target));
+    let grids = grids(&mut sim, target, &recent.0, &settings);
     let code = current.map_or_else(String::new, |v| signal_code(v, &sim.registry));
 
     let parts = ui_kit::spawn_dialog(
@@ -230,9 +291,24 @@ fn spawn_requested(
         &mut textures,
         &mut images,
         &sim,
-        items,
+        grids.predefined,
         &parts,
     );
+    if !grids.recent.is_empty() {
+        commands.spawn((
+            ui_kit::text(t("port.signalEdit.recent"), font::PLAIN, palette.text),
+            ChildOf(parts.content),
+        ));
+        spawn_item_grid(
+            &mut commands,
+            &assets,
+            &mut textures,
+            &mut images,
+            &sim,
+            grids.recent,
+            &parts,
+        );
+    }
     spawn_short_key_label(&mut commands, palette, parts.content);
     let input = spawn_code_input(&mut commands, palette, &code, parts.content);
 
@@ -345,6 +421,8 @@ fn on_activate(
     sim: Option<ResMut<Sim>>,
     mut editor: ResMut<Editor>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut recent: ResMut<Recent>,
+    settings: Res<Settings>,
     mut commands: Commands,
 ) {
     let entity = activate.event_target();
@@ -372,13 +450,18 @@ fn on_activate(
     };
     if target_config(&sim, state.target).is_some() {
         configure(&mut sim, &mut editor, state.target, item);
+        if settings.recent_codes
+            && let Err(e) = recent.0.record(signal_code(item, &sim.registry))
+        {
+            warn!("valeurs récentes non enregistrées : {e}");
+        }
     }
     commands.entity(dialog).try_despawn();
     // Le clic ne passe pas à la carte une fois le dialogue fermé.
     mouse.clear_just_pressed(MouseButton::Left);
 }
 
-/// Grille des objets prédéfinis : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
+/// Grille d'objets à choisir : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
 fn spawn_item_grid(
     commands: &mut Commands,
     assets: &AssetServer,
@@ -388,7 +471,6 @@ fn spawn_item_grid(
     items: Vec<Item>,
     parts: &ui_kit::DialogParts,
 ) {
-    // Grille des objets : 10 colonnes, icônes de 25 px (`.ingameItemChooser`).
     let grid = commands
         .spawn((
             Node {
@@ -522,7 +604,124 @@ fn spawn_code_input(
 
 #[cfg(test)]
 mod tests {
+    use shapez_core::Rotation;
+    use shapez_sim::{SimWorld, placement::Placement};
+
     use super::*;
+
+    const EMITTER: Target = Target {
+        tile: TilePos::new(0, 8),
+        storage: false,
+        delete_on_cancel: false,
+    };
+
+    fn recent(codes: &[&str]) -> RecentCodes {
+        let mut recent = RecentCodes::default();
+        for code in codes.iter().rev() {
+            recent.record((*code).into()).unwrap();
+        }
+        recent
+    }
+
+    fn codes(items: &[Item], sim: &Sim) -> Vec<String> {
+        items
+            .iter()
+            .map(|&item| signal_code(item, &sim.registry))
+            .collect()
+    }
+
+    /// En tête de la grille : les valeurs récentes d'abord, sans doublon ni valeur illisible.
+    #[test]
+    fn recent_values_come_first_in_the_grid() {
+        let mut sim = Sim(SimWorld::new_game(1));
+        let recent = recent(&["SrSrSrSr", "illisible", "red", "1", "blue"]);
+        let mut settings = Settings::default();
+        let before = grids(&mut sim, EMITTER, &recent, &settings);
+        assert_eq!(before.predefined, choices(&mut sim));
+
+        settings.recent_codes = true;
+        settings.recent_codes_limit = 3;
+        let after = grids(&mut sim, EMITTER, &recent, &settings);
+        assert!(after.recent.is_empty());
+        let shown = codes(&after.predefined, &sim);
+        assert_eq!(shown[..4], ["SrSrSrSr", "red", "1", "0"]);
+        assert_eq!(shown.iter().filter(|c| *c == "red").count(), 1);
+        assert_eq!(shown.len(), before.predefined.len() + 1);
+    }
+
+    /// À part : la grille habituelle ne change pas. Un stockage ne reçoit pas de booléen,
+    /// qui ne compte pas non plus dans la limite.
+    #[test]
+    fn separate_recent_values_leave_the_grid_alone() {
+        let mut sim = Sim(SimWorld::new_game(1));
+        let settings = Settings {
+            recent_codes: true,
+            recent_codes_limit: 2,
+            recent_codes_position: RecentCodesPosition::Separate,
+            ..default()
+        };
+        let recent = recent(&["1", "red", "SrSrSrSr"]);
+        let emitter = grids(&mut sim, EMITTER, &recent, &settings);
+        assert_eq!(emitter.predefined, choices(&mut sim));
+        assert_eq!(codes(&emitter.recent, &sim), ["1", "red"]);
+        let storage = Target {
+            storage: true,
+            ..EMITTER
+        };
+        let storage = grids(&mut sim, storage, &recent, &settings);
+        assert_eq!(codes(&storage.recent, &sim), ["red", "SrSrSrSr"]);
+    }
+
+    /// Choisit deux valeurs, l'une dans la grille et l'autre au clavier.
+    fn choose_two_values(recent_codes: bool) -> Vec<String> {
+        let mut app = App::new();
+        let mut sim = Sim(SimWorld::new_game(1));
+        let _ = sim.apply_all([SimCommand::Place(Placement::new(
+            BuildingKind::ConstantSignal,
+            EMITTER.tile,
+            Rotation::R0,
+        ))]);
+        assert!(emitter_config(&sim, EMITTER.tile).is_some());
+        app.insert_resource(sim)
+            .insert_resource(Settings {
+                recent_codes,
+                ..default()
+            })
+            .init_resource::<Recent>()
+            .init_resource::<Editor>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .add_observer(on_activate);
+        let world = app.world_mut();
+        for typed in [false, true] {
+            let input = world.spawn(EditableText::new(" TRUE ")).id();
+            let dialog = world
+                .spawn(SignalDialog {
+                    target: EMITTER,
+                    input,
+                })
+                .id();
+            let button = if typed {
+                world.spawn(OkButton { dialog }).id()
+            } else {
+                let item = Item::Color(ShapeColor::Red);
+                world.spawn(Choice { dialog, item }).id()
+            };
+            world.trigger(Activate { entity: button });
+            world.flush();
+            assert!(world.get_entity(dialog).is_err());
+        }
+        assert_eq!(
+            emitter_config(world.resource::<Sim>(), EMITTER.tile),
+            Some(Some(Item::Bool(true)))
+        );
+        world.resource::<Recent>().0.codes().to_vec()
+    }
+
+    #[test]
+    fn chosen_values_are_remembered_only_when_enabled() {
+        assert_eq!(choose_two_values(true), ["1", "red"]);
+        assert!(choose_two_values(false).is_empty());
+    }
 
     #[test]
     fn codes_like_parse_signal_code() {

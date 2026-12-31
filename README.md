@@ -602,6 +602,14 @@ change : chaque poubelle garde son orientation dans la sauvegarde. L'option repr
 « Collection de plans » (catégorie « Interface utilisateur », désactivé par défaut) ajoute la
 [collection de plans](#collection-de-plans).
 
+« Valeurs récentes des signaux constants » (catégorie « Interface utilisateur », désactivé par
+défaut) propose les dernières valeurs choisies quand on règle un signal constant ou qu'on
+remplit un stockage vide. Deux réglages la complètent : le nombre de valeurs affichées, de 1 à
+30 (15 par défaut), et leur place, en tête de la grille ou à part. La liste est commune à
+toutes les sauvegardes, dans le fichier `recent-codes.json` de leur
+[dossier](#sauvegardes) ; elle ne se remplit que si l'option est activée. L'option reprend le
+mod [« Recent Codes »](https://skimnerphi.net/mods/recent_codes/) de dengr1065.
+
 Deux curseurs de la catégorie « Avancé » règlent la caméra :
 
 - « Seuil de la vue carte », de 20 à 100 % (90 % par défaut) : zoom en dessous duquel la vue
