@@ -13,8 +13,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   tags, une recherche et des aperçus. Elle s'ouvre depuis la barre en haut à droite, avec J ou
   depuis le menu principal. Ses plans se copient et s'importent en chaînes de caractères, au
   format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book » (#185).
-- Option « Valeurs récentes des signaux constants » : le dialogue d'un signal constant ou d'un
-  stockage vide propose les dernières valeurs choisies, communes à toutes les sauvegardes. Leur
+- Option « Formes récentes des signaux constants » : le dialogue d'un signal constant ou d'un
+  stockage vide propose les dernières formes choisies, communes à toutes les sauvegardes. Leur
   nombre et leur place se règlent. Repris du mod « Recent Codes » (#190).
 
 ### Corrections
@@ -31,8 +31,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   previews. Open it from the bar in the top right corner, with J or from the main menu. Its
   blueprints can be copied and imported as strings, in the format of the “Blueprint Strings”
   mod. Idea taken from the “Blueprint Book” mod (#185).
-- “Recent constant signal values” option: the dialog of a constant signal or an empty storage
-  offers the last values you chose, shared by all savegames. Their number and position can be
+- “Recent constant signal shapes” option: the dialog of a constant signal or an empty storage
+  offers the last shapes you chose, shared by all savegames. Their number and position can be
   set. Taken from the “Recent Codes” mod (#190).
 
 ### Fixed

@@ -1,5 +1,5 @@
-//! Dernières valeurs choisies pour les signaux constants, sous forme de codes (`1`, `red`,
-//! `CuCuCuCu`…), dans un petit fichier JSON à côté des sauvegardes, que toutes les parties
+//! Dernières formes choisies pour les signaux constants, sous forme de codes courts
+//! (`CuCuCuCu`…), dans un petit fichier JSON à côté des sauvegardes, que toutes les parties
 //! partagent.
 
 use std::{

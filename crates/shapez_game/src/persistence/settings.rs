@@ -73,10 +73,10 @@ pub struct Settings {
     /// Collection de plans commune aux sauvegardes, idée reprise du mod « Blueprint
     /// Book » ; absente du jeu d'origine.
     pub blueprint_library: bool,
-    /// Dernières valeurs choisies proposées dans le dialogue des signaux constants, option
+    /// Dernières formes choisies proposées dans le dialogue des signaux constants, option
     /// reprise du mod « Recent Codes » ; absente du jeu d'origine.
     pub recent_codes: bool,
-    /// Nombre de valeurs que `recent_codes` affiche, de 1 à [`MAX_RECENT_CODES`].
+    /// Nombre de formes que `recent_codes` affiche, de 1 à [`MAX_RECENT_CODES`].
     pub recent_codes_limit: u32,
     /// Où `recent_codes` les affiche.
     pub recent_codes_position: RecentCodesPosition,
@@ -384,12 +384,11 @@ impl EnumChoice for TierNumerals {
     }
 }
 
-/// Place des valeurs récentes dans le dialogue des signaux constants.
+/// Place des formes récentes dans le dialogue des signaux constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RecentCodesPosition {
-    /// En tête de la grille des objets prédéfinis, comme le mod « Recent Codes » : une
-    /// valeur récente n'y figure plus à sa place habituelle.
+    /// En tête de la grille des objets prédéfinis, comme le mod « Recent Codes ».
     #[default]
     GridStart,
     /// Dans une grille à part, sous celle des objets prédéfinis, qui ne change pas.

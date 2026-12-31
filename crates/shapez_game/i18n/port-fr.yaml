@@ -74,7 +74,7 @@ port:
         "off": Désactivé
         hertz: "<amount> Hz"
         ticks: "<amount> ticks"
-        values: "<amount> valeurs"
+        shapes: "<amount> formes"
         labels:
             mapViewZoom:
                 title: Seuil de la vue carte
@@ -104,13 +104,13 @@ port:
                 title: Collection de plans
                 description: "Ajoute une collection de plans commune à toutes vos sauvegardes, avec des tags et une recherche. Elle s’ouvre depuis la barre en haut à droite ou le menu principal. Ses plans se copient en chaînes de caractères, au format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book »."
             recentCodes:
-                title: Valeurs récentes des signaux constants
-                description: "Quand vous réglez un signal constant ou remplissez un stockage vide, propose les dernières valeurs choisies. La liste est commune à toutes vos sauvegardes. Repris du mod « Recent Codes »."
+                title: Formes récentes des signaux constants
+                description: "Quand vous réglez un signal constant ou remplissez un stockage vide, propose les dernières formes choisies, en plus des objets prédéfinis. La liste est commune à toutes vos sauvegardes. Repris du mod « Recent Codes »."
             recentCodesLimit:
-                title: Nombre de valeurs récentes
-                description: "Nombre maximal de valeurs récentes affichées, quand elles sont activées. Par défaut : 15."
+                title: Nombre de formes récentes
+                description: "Nombre maximal de formes récentes affichées, quand elles sont activées. Par défaut : 15."
             recentCodesPosition:
-                title: Place des valeurs récentes
+                title: Place des formes récentes
                 description: "En tête de la grille des objets prédéfinis, comme dans le mod, ou dans une grille à part en dessous. À part, les objets prédéfinis gardent toujours la même place."
                 positions:
                     gridStart: En tête de la grille
@@ -316,7 +316,7 @@ port:
             importedText: "Les touches du fichier sont appliquées. Vos autres paramètres n’ont pas changé."
             wrongFile: "Ce fichier contient des touches, pas des paramètres : importez-le depuis l’écran des contrôles. Rien n’a été changé."
     signalEdit:
-        recent: "Choisis récemment :"
+        recent: "Choisies récemment :"
     # Collection de plans, commune à toutes les sauvegardes
     blueprintLibrary:
         title: Collection de plans

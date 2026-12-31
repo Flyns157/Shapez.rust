@@ -11,8 +11,9 @@
 //! épinglées) qu'un clic choisit aussitôt, puis le champ du raccourci (`1`, `false`,
 //! `red`, `CuCuCuCu`…), rouge tant que le code est invalide, validé par OK (Entrée).
 //!
-//! Avec le réglage `recentCodes`, repris du mod « Recent Codes », les dernières valeurs
-//! choisies sont proposées aussi : en tête de la grille ou dans une grille à part.
+//! Avec le réglage `recentCodes`, repris du mod « Recent Codes », les dernières formes
+//! choisies sont proposées aussi : en tête de la grille ou dans une grille à part. Le mod
+//! retient aussi les objets prédéfinis ; ici, ceux qui sont toujours là ne le sont pas.
 
 use bevy::{
     input_focus::tab_navigation::TabIndex,
@@ -114,7 +115,7 @@ struct OkButton {
     dialog: Entity,
 }
 
-/// Dernières valeurs choisies, chargées au lancement.
+/// Dernières formes choisies, chargées au lancement.
 #[derive(Resource, Debug, Default)]
 struct Recent(RecentCodes);
 
@@ -122,7 +123,7 @@ fn load_recent(mut recent: ResMut<Recent>, saves: Res<Saves>) {
     if let Some(dir) = &saves.0 {
         let (codes, problem) = RecentCodes::load(&dir.root().join(FILE_NAME));
         if let Some(problem) = problem {
-            warn!("valeurs récentes illisibles : {problem}");
+            warn!("formes récentes illisibles : {problem}");
         }
         recent.0 = codes;
     }
@@ -206,7 +207,7 @@ fn choices(sim: &mut Sim) -> Vec<Item> {
     items
 }
 
-/// Grilles du dialogue : les objets prédéfinis, et les valeurs récentes si elles sont à
+/// Grilles du dialogue : les objets prédéfinis, et les formes récentes si elles sont à
 /// part (sinon vide).
 #[derive(Debug, PartialEq, Eq)]
 struct Grids {
@@ -214,32 +215,37 @@ struct Grids {
     recent: Vec<Item>,
 }
 
-/// Objets à proposer pour `target`, selon les réglages des valeurs récentes.
+/// Objets à proposer pour `target`, selon les réglages des formes récentes. Une forme
+/// récente qui figure déjà parmi les objets prédéfinis (niveau en cours, formes épinglées)
+/// n'est pas répétée.
 fn grids(sim: &mut Sim, target: Target, recent: &RecentCodes, settings: &Settings) -> Grids {
     let mut predefined = choices(sim);
+    let mut recent: Vec<Item> = if settings.recent_codes {
+        recent
+            .codes()
+            .iter()
+            .filter_map(|code| parse_signal(code, &mut sim.registry))
+            .filter(|item| !predefined.contains(item))
+            .take(settings.recent_codes_limit as usize)
+            .collect()
+    } else {
+        Vec::new()
+    };
     predefined.retain(|&item| is_allowed(item, target));
-    if !settings.recent_codes {
-        return Grids {
-            predefined,
-            recent: Vec::new(),
-        };
-    }
-    let mut recent: Vec<Item> = recent
-        .codes()
-        .iter()
-        .filter_map(|code| parse_signal(code, &mut sim.registry))
-        .filter(|&item| is_allowed(item, target))
-        .take(settings.recent_codes_limit as usize)
-        .collect();
     if settings.recent_codes_position == RecentCodesPosition::GridStart {
-        predefined.retain(|item| !recent.contains(item));
         recent.append(&mut predefined);
-        return Grids {
-            predefined: recent,
-            recent: Vec::new(),
-        };
+        std::mem::swap(&mut recent, &mut predefined);
     }
     Grids { predefined, recent }
+}
+
+/// Faut-il retenir ce choix ? Les booléens, les couleurs et la forme des plans sont
+/// toujours proposés : les retenir ne servirait à rien.
+fn is_worth_remembering(item: Item, sim: &Sim) -> bool {
+    match item {
+        Item::Bool(_) | Item::Color(_) => false,
+        Item::Shape(id) => *sim.registry.get(id) != blueprint_shape(),
+    }
 }
 
 /// `parseSignalCode` sans enregistrer la forme : le code donne-t-il une valeur ?
@@ -451,9 +457,10 @@ fn on_activate(
     if target_config(&sim, state.target).is_some() {
         configure(&mut sim, &mut editor, state.target, item);
         if settings.recent_codes
+            && is_worth_remembering(item, &sim)
             && let Err(e) = recent.0.record(signal_code(item, &sim.registry))
         {
-            warn!("valeurs récentes non enregistrées : {e}");
+            warn!("formes récentes non enregistrées : {e}");
         }
     }
     commands.entity(dialog).try_despawn();
@@ -630,50 +637,60 @@ mod tests {
             .collect()
     }
 
-    /// En tête de la grille : les valeurs récentes d'abord, sans doublon ni valeur illisible.
+    /// En tête de la grille : les formes récentes d'abord, sans doublon ni code illisible,
+    /// puis les objets prédéfinis dans leur ordre habituel.
     #[test]
-    fn recent_values_come_first_in_the_grid() {
+    fn recent_shapes_come_first_in_the_grid() {
         let mut sim = Sim(SimWorld::new_game(1));
-        let recent = recent(&["SrSrSrSr", "illisible", "red", "1", "blue"]);
+        let level = Item::Shape(sim.hub.goal().shape);
+        let level = signal_code(level, &sim.registry);
+        let recent = recent(&[
+            "SrSrSrSr",
+            "illisible",
+            "red",
+            &level,
+            "RgRgRgRg",
+            "WbWbWbWb",
+        ]);
         let mut settings = Settings::default();
         let before = grids(&mut sim, EMITTER, &recent, &settings);
         assert_eq!(before.predefined, choices(&mut sim));
 
         settings.recent_codes = true;
-        settings.recent_codes_limit = 3;
+        settings.recent_codes_limit = 2;
         let after = grids(&mut sim, EMITTER, &recent, &settings);
         assert!(after.recent.is_empty());
-        let shown = codes(&after.predefined, &sim);
-        assert_eq!(shown[..4], ["SrSrSrSr", "red", "1", "0"]);
-        assert_eq!(shown.iter().filter(|c| *c == "red").count(), 1);
-        assert_eq!(shown.len(), before.predefined.len() + 1);
+        assert_eq!(
+            codes(&after.predefined[..2], &sim),
+            ["SrSrSrSr", "RgRgRgRg"]
+        );
+        assert_eq!(after.predefined[2..], before.predefined);
     }
 
-    /// À part : la grille habituelle ne change pas. Un stockage ne reçoit pas de booléen,
-    /// qui ne compte pas non plus dans la limite.
+    /// À part : la grille habituelle ne change pas, pour un stockage non plus.
     #[test]
-    fn separate_recent_values_leave_the_grid_alone() {
+    fn separate_recent_shapes_leave_the_grid_alone() {
         let mut sim = Sim(SimWorld::new_game(1));
         let settings = Settings {
             recent_codes: true,
-            recent_codes_limit: 2,
             recent_codes_position: RecentCodesPosition::Separate,
             ..default()
         };
-        let recent = recent(&["1", "red", "SrSrSrSr"]);
+        let recent = recent(&["1", "SrSrSrSr"]);
         let emitter = grids(&mut sim, EMITTER, &recent, &settings);
         assert_eq!(emitter.predefined, choices(&mut sim));
-        assert_eq!(codes(&emitter.recent, &sim), ["1", "red"]);
-        let storage = Target {
+        assert_eq!(codes(&emitter.recent, &sim), ["SrSrSrSr"]);
+        let target = Target {
             storage: true,
             ..EMITTER
         };
-        let storage = grids(&mut sim, storage, &recent, &settings);
-        assert_eq!(codes(&storage.recent, &sim), ["red", "SrSrSrSr"]);
+        let storage = grids(&mut sim, target, &recent, &settings);
+        assert_eq!(storage.predefined, emitter.predefined[2..]);
+        assert_eq!(storage.recent, emitter.recent);
     }
 
-    /// Choisit deux valeurs, l'une dans la grille et l'autre au clavier.
-    fn choose_two_values(recent_codes: bool) -> Vec<String> {
+    /// Choisit une couleur dans la grille, puis tape des codes.
+    fn choose_values(recent_codes: bool) -> Vec<String> {
         let mut app = App::new();
         let mut sim = Sim(SimWorld::new_game(1));
         let _ = sim.apply_all([SimCommand::Place(Placement::new(
@@ -692,15 +709,18 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .add_observer(on_activate);
         let world = app.world_mut();
-        for typed in [false, true] {
-            let input = world.spawn(EditableText::new(" TRUE ")).id();
+        let blueprint = blueprint_shape().short_key();
+        for typed in [None, Some("SrSrSrSr"), Some(&*blueprint), Some(" TRUE ")] {
+            let input = world
+                .spawn(EditableText::new(typed.unwrap_or_default()))
+                .id();
             let dialog = world
                 .spawn(SignalDialog {
                     target: EMITTER,
                     input,
                 })
                 .id();
-            let button = if typed {
+            let button = if typed.is_some() {
                 world.spawn(OkButton { dialog }).id()
             } else {
                 let item = Item::Color(ShapeColor::Red);
@@ -717,10 +737,11 @@ mod tests {
         world.resource::<Recent>().0.codes().to_vec()
     }
 
+    /// Ni les booléens, ni les couleurs, ni la forme des plans : ils sont toujours proposés.
     #[test]
-    fn chosen_values_are_remembered_only_when_enabled() {
-        assert_eq!(choose_two_values(true), ["1", "red"]);
-        assert!(choose_two_values(false).is_empty());
+    fn only_shapes_worth_remembering_are_kept_and_only_when_enabled() {
+        assert_eq!(choose_values(true), ["SrSrSrSr"]);
+        assert!(choose_values(false).is_empty());
     }
 
     #[test]

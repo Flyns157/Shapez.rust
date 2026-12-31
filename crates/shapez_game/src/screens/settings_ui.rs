@@ -372,7 +372,7 @@ static SETTINGS: &[Def] = {
             Kind::Count {
                 min: 1,
                 max: MAX_RECENT_CODES,
-                unit: "port.settings.values",
+                unit: "port.settings.shapes",
                 get: |s| s.recent_codes_limit,
                 field: |s| &mut s.recent_codes_limit,
             },

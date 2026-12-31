@@ -602,9 +602,10 @@ change : chaque poubelle garde son orientation dans la sauvegarde. L'option repr
 « Collection de plans » (catégorie « Interface utilisateur », désactivé par défaut) ajoute la
 [collection de plans](#collection-de-plans).
 
-« Valeurs récentes des signaux constants » (catégorie « Interface utilisateur », désactivé par
-défaut) propose les dernières valeurs choisies quand on règle un signal constant ou qu'on
-remplit un stockage vide. Deux réglages la complètent : le nombre de valeurs affichées, de 1 à
+« Formes récentes des signaux constants » (catégorie « Interface utilisateur », désactivé par
+défaut) propose les dernières formes choisies quand on règle un signal constant ou qu'on
+remplit un stockage vide. Les objets toujours proposés (0, 1, couleurs, forme des plans) ne
+sont pas retenus. Deux réglages la complètent : le nombre de formes affichées, de 1 à
 30 (15 par défaut), et leur place, en tête de la grille ou à part. La liste est commune à
 toutes les sauvegardes, dans le fichier `recent-codes.json` de leur
 [dossier](#sauvegardes) ; elle ne se remplit que si l'option est activée. L'option reprend le
