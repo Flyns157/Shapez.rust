@@ -13,6 +13,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   tags, une recherche et des aperçus. Elle s'ouvre depuis la barre en haut à droite, avec J ou
   depuis le menu principal. Ses plans se copient et s'importent en chaînes de caractères, au
   format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book » (#185).
+- Garder Ctrl, Maj ou Alt enfoncée montre, dans l'aide en haut à gauche, les raccourcis
+  composés avec cette touche qui marchent à cet instant (#189).
 
 ### Corrections
 
@@ -28,6 +30,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   previews. Open it from the bar in the top right corner, with J or from the main menu. Its
   blueprints can be copied and imported as strings, in the format of the “Blueprint Strings”
   mod. Idea taken from the “Blueprint Book” mod (#185).
+- Holding Ctrl, Shift or Alt shows, in the hints in the top left corner, the shortcuts that
+  combine with that key and work at that moment (#189).
 
 ### Fixed
 

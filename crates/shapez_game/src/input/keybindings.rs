@@ -733,7 +733,12 @@ pub fn is_key_of(action: Action, typed: KeyCode) -> bool {
 }
 
 pub fn pressed(keys: &ButtonInput<KeyCode>, action: Action) -> bool {
-    any_physical(key(action), |k| keys.pressed(k))
+    key_pressed(keys, key(action))
+}
+
+/// Vrai si la touche assignable `key` ou l'une de ses jumelles est maintenue.
+pub fn key_pressed(keys: &ButtonInput<KeyCode>, key: KeyCode) -> bool {
+    any_physical(key, |k| keys.pressed(k))
 }
 
 /// Ctrl (ou Cmd) maintenu, pour les raccourcis d'édition. Un raccourci tapé très vite
@@ -746,7 +751,7 @@ pub fn shortcut_modifier(keys: &ButtonInput<KeyCode>) -> bool {
 
 /// Maj maintenue, pour Ctrl+Maj+Z (rétablir), convention fixe des logiciels.
 pub fn shift_held(keys: &ButtonInput<KeyCode>) -> bool {
-    any_physical(KeyCode::ShiftLeft, |k| keys.pressed(k))
+    key_pressed(keys, KeyCode::ShiftLeft)
 }
 
 /// Touche logique `c` (minuscule ou majuscule) enfoncée à cette image.
