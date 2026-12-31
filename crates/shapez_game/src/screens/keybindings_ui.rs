@@ -328,8 +328,12 @@ fn spawn_screen(commands: &mut Commands, palette: &Palette, theme: ThemeId) {
         .spawn((Root, ui_kit::screen_root(palette)))
         .with_children(|root| {
             root.spawn(ui_kit::screen_header()).with_children(|header| {
-                header.spawn((Control::Back, ui_kit::back_button()));
-                header.spawn(ui_kit::screen_title(t("keybindings.title"), palette));
+                header
+                    .spawn(ui_kit::header_side(JustifyContent::FlexStart))
+                    .with_children(|side| {
+                        side.spawn((Control::Back, ui_kit::back_button()));
+                        side.spawn(ui_kit::screen_title(t("keybindings.title"), palette));
+                    });
                 spawn_header_search(
                     header,
                     palette,

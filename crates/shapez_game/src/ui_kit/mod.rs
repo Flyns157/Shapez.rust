@@ -47,8 +47,8 @@ pub use self::dialogs::{
     spawn_dialog,
 };
 pub use self::screens::{
-    back_button, enum_button, list_scrollbar, screen_header, screen_panel, screen_root,
-    screen_title, side_tab, spawn_setting_row,
+    back_button, enum_button, header_side, list_scrollbar, screen_header, screen_panel,
+    screen_root, screen_title, side_tab, spawn_setting_row,
 };
 pub use self::search::{
     SearchQuery, clear_field, search_matches, spawn_header_search, spawn_search_field, text_field,

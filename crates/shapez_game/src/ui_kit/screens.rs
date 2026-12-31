@@ -86,6 +86,18 @@ pub fn screen_header() -> impl Bundle {
     )
 }
 
+/// Côté gauche ou droit d'un en-tête : les deux côtés se partagent la largeur à parts
+/// égales, ce qui centre ce qui est posé entre eux.
+pub fn header_side(justify_content: JustifyContent) -> Node {
+    Node {
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        align_items: AlignItems::Center,
+        justify_content,
+        ..default()
+    }
+}
+
 /// Grand panneau arrondi qui occupe le reste de l'écran.
 pub fn screen_panel(palette: &Palette) -> impl Bundle {
     (

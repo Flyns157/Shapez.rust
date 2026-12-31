@@ -645,8 +645,12 @@ fn spawn_frame(commands: &mut Commands, root: Entity, palette: &Palette, query: 
         .id();
     commands.entity(root).despawn_children().with_children(|p| {
         p.spawn(ui_kit::screen_header()).with_children(|header| {
-            header.spawn((Action::Back, ui_kit::back_button()));
-            header.spawn(ui_kit::screen_title(t("settings.title"), palette));
+            header
+                .spawn(ui_kit::header_side(JustifyContent::FlexStart))
+                .with_children(|side| {
+                    side.spawn((Action::Back, ui_kit::back_button()));
+                    side.spawn(ui_kit::screen_title(t("settings.title"), palette));
+                });
             spawn_header_search(
                 header,
                 palette,

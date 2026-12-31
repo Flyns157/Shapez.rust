@@ -107,7 +107,8 @@ pub fn spawn_search_field(
     field
 }
 
-/// Champ de recherche de l'en-tête d'un écran, entre le titre et les boutons de droite.
+/// Champ de recherche au centre de l'en-tête d'un écran, à placer entre deux
+/// [`header_side`](super::header_side).
 pub fn spawn_header_search(
     header: &mut ChildSpawnerCommands,
     palette: &Palette,
@@ -118,12 +119,11 @@ pub fn spawn_header_search(
     let area = header
         .spawn((
             Node {
-                flex_grow: 1.0,
                 min_width: px(0),
                 ..default()
             },
             ScaledNode::new(|n, s| {
-                n.max_width = s.px(320.0);
+                n.width = s.px(320.0);
                 n.margin = UiRect::horizontal(s.px(15.0));
             }),
         ))
