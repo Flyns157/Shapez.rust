@@ -84,8 +84,9 @@ pub struct BlueprintLibrary {
     last_id: u64,
 }
 
-/// Texte comparé sans tenir compte des majuscules ni des accents courants.
-fn fold(text: &str) -> String {
+/// Texte à comparer sans tenir compte des majuscules, des accents courants ni de la forme de
+/// l'apostrophe.
+pub fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {
@@ -97,6 +98,7 @@ fn fold(text: &str) -> String {
             'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
             'ù' | 'ú' | 'û' | 'ü' => 'u',
             'ý' | 'ÿ' => 'y',
+            '’' => '\'',
             _ => c,
         })
         .collect()

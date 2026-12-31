@@ -276,11 +276,15 @@ port:
         nameTaken: Une sauvegarde nommée « <name> » existe déjà.
         renameFailed: "La sauvegarde n’a pas pu être renommée :<br><br><error>"
     # --- L2 écran des options
-    settingsScreen: {}
+    settingsScreen:
+        search: "Rechercher un paramètre…"
+        noResult: Aucun paramètre ne correspond à cette recherche.
     # --- L3 effets des réglages
     settingsEffects: {}
     # --- L4 écran des contrôles
     keybindingsScreen:
+        search: "Rechercher une action ou une touche…"
+        noResult: Aucune action ne correspond à cette recherche.
         # Touche Entrée (« ⏎ » dans le JS, absent de la police du jeu).
         enter: ENTRÉE
         # Retour arrière (« ⌫ » dans le JS, que la police du jeu peut ne pas avoir).

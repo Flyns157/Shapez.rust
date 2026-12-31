@@ -1,10 +1,9 @@
 //! Saisie du nom et des tags d'un plan, à l'enregistrement, à l'import et à la modification.
 
 use bevy::{
-    input_focus::{FocusCause, InputFocus, tab_navigation::TabIndex},
+    input_focus::{FocusCause, InputFocus},
     prelude::*,
-    text::{EditableText, TextCursorStyle, TextEdit},
-    ui_widgets::TextInput,
+    text::{EditableText, TextEdit},
 };
 use shapez_save::blueprints::{
     SavedBlueprint,
@@ -12,15 +11,15 @@ use shapez_save::blueprints::{
 };
 
 use crate::{
-    hud::hud_scale::{ScaledFont, ScaledNode},
+    hud::hud_scale::ScaledNode,
     i18n::{t, tf},
     ui_kit::{
-        self, ButtonStyle, DialogClose, DialogSpec, FocusOnOpen, Palette, RADIUS, UiPalette, font,
-        text,
+        self, ButtonStyle, DialogClose, DialogSpec, FocusOnOpen, Palette, UiPalette, font, text,
+        text_field,
     },
 };
 
-use super::{LibraryButton, LibraryState, PAGE, colors, view, view::PanelPart};
+use super::{LibraryButton, LibraryState, PAGE, view, view::PanelPart};
 
 /// Tags existants proposés au plus.
 const MAX_CHOICES: usize = 24;
@@ -40,38 +39,6 @@ pub(super) struct Form {
     name: Entity,
     tags: Entity,
     target: Target,
-}
-
-/// Champ de texte de la collection, de `max` caractères au plus.
-pub(super) fn field(value: &str, max: usize, palette: &Palette) -> impl Bundle {
-    let mut editable = EditableText::new(value);
-    editable.max_characters = Some(max);
-    (
-        TextInput,
-        editable,
-        TextLayout::no_wrap(),
-        TextFont {
-            font_size: bevy::text::FontSize::Px(font::PLAIN),
-            ..default()
-        },
-        ScaledFont(font::PLAIN),
-        TextColor(palette.text),
-        TextCursorStyle {
-            color: palette.text,
-            selection_color: colors::GREEN,
-            ..default()
-        },
-        Node {
-            width: percent(100),
-            ..default()
-        },
-        ScaledNode::new(|n, s| {
-            n.padding = UiRect::axes(s.px(8.0), s.px(6.0));
-            n.border_radius = BorderRadius::all(s.px(RADIUS * 0.6));
-        }),
-        BackgroundColor(palette.choice_bg),
-        TabIndex(0),
-    )
 }
 
 pub(super) fn spawn(
@@ -111,13 +78,13 @@ pub(super) fn spawn(
         ));
     };
     label(commands, "port.blueprintLibrary.name");
-    let mut bundle = commands.spawn(field(&name, MAX_NAME, palette));
+    let mut bundle = commands.spawn(text_field(&name, MAX_NAME, palette));
     bundle.insert((FocusOnOpen, ChildOf(parts.content)));
     let name = bundle.id();
     label(commands, "port.blueprintLibrary.tags");
     let tags = commands
         .spawn((
-            field(&tags, MAX_TAGS * (MAX_TAG + 2), palette),
+            text_field(&tags, MAX_TAGS * (MAX_TAG + 2), palette),
             ChildOf(parts.content),
         ))
         .id();

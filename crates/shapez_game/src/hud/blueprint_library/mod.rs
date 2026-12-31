@@ -45,7 +45,7 @@ use crate::{
     input::placement_ui::PlacementState,
     persistence::saves::Saves,
     sim::Sim,
-    ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette, UiPalette, colors},
+    ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette, UiPalette},
 };
 
 pub use self::{hotbar::row as hotbar_row, view::menu_strip};
