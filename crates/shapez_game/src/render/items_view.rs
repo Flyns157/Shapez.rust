@@ -273,7 +273,7 @@ fn draw_items(
             }
             shown_on.set_if_neq(layers);
             transform.translation = translation;
-            *visibility = Visibility::Inherited;
+            visibility.set_if_neq(Visibility::Inherited);
         } else {
             let entity = commands
                 .spawn((
@@ -298,7 +298,7 @@ fn draw_items(
     }
     for &entity in pool.0.iter().skip(shown.len()) {
         if let Ok((_, _, mut visibility, _)) = sprites.get_mut(entity) {
-            *visibility = Visibility::Hidden;
+            visibility.set_if_neq(Visibility::Hidden);
         }
     }
 }

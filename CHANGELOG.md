@@ -34,6 +34,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   plus sa vitesse (#185).
 - L'écran « À propos » sépare Shapez.rust, projet de fans non officiel, du jeu d'origine et de
   ses auteurs. Ses liens, en bleu, s'ouvrent dans le navigateur (#197).
+- Chaque image demande nettement moins de calcul au processeur et de dessin à la carte
+  graphique (#199).
 - Cliquer sur un bouton de l'interface avec un plan en main ne pose plus le plan sur la carte,
   derrière le bouton (#195).
 
@@ -65,6 +67,7 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Typing in a text field during a game no longer pauses it or changes its speed (#185).
 - The “About” screen separates Shapez.rust, an unofficial fan project, from the original game
   and its authors. Its links, in blue, open in the browser (#197).
+- Each frame takes much less processor time and graphics card work (#199).
 - Clicking an interface button with a blueprint in hand no longer places the blueprint on the
   map behind the button (#195).
 

@@ -6,6 +6,9 @@
 //! pourcentage d'utilisation des machines. Avec le réglage `displaysOnWiresLayer`
 //! (repris du mod « Displays on Wire Layer »), la valeur des afficheurs passe au-dessus
 //! du voile de la couche wires quand cette couche est affichée.
+//!
+//! Seuls les bâtiments des chunks à l'écran sont concernés, comme dans `buildings_view`,
+//! et tous pendant un export.
 
 use std::collections::HashMap;
 
@@ -15,9 +18,10 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     sprite::Anchor,
 };
-use shapez_core::{Color as ShapeColor, Item};
+use shapez_core::{Color as ShapeColor, Item, TilePos};
 use shapez_sim::{
     building::{Building, BuildingKind, Layer, Variant},
+    map::{CHUNK_SIZE, ChunkPos},
     placement::BuildingId,
     units::SECOND,
     wires::is_truthy,
@@ -27,10 +31,11 @@ use crate::{
     AppState,
     hud::wires_ui::ActiveLayer,
     i18n::{decimal, format_big_number, reward_name, t, tf},
-    input::camera::{TILE_SIZE, Zoom, tile_to_world},
+    input::camera::{MainCamera, TILE_SIZE, Zoom, tile_to_world},
     input::placement_ui::PlacementSet,
     persistence::settings::Settings,
     render::buildings_view::WIRES_Z,
+    render::map_render::visible_range,
     render::screenshot::{Exporting, map_layers},
     render::shape_textures::{COLOR_ITEM_SCALE, ShapeTextures},
     sim::Sim,
@@ -215,10 +220,42 @@ fn miner_group_parts(sim: &mut Sim, out: &mut HashMap<(BuildingId, u8), Part>) {
     }
 }
 
+/// Rectangle de tuiles, bornes comprises.
+#[derive(Debug, Clone, Copy)]
+struct TileArea {
+    min: TilePos,
+    max: TilePos,
+}
+
+impl TileArea {
+    /// Tuiles des chunks de `min` à `max` compris.
+    fn of_chunks(min: ChunkPos, max: ChunkPos) -> Self {
+        let end = max.origin();
+        Self {
+            min: min.origin(),
+            max: TilePos::new(end.x + CHUNK_SIZE - 1, end.y + CHUNK_SIZE - 1),
+        }
+    }
+
+    fn touches(&self, building: &Building) -> bool {
+        let (min, (w, h)) = building.bounds();
+        min.x <= self.max.x
+            && min.y <= self.max.y
+            && min.x + w > self.min.x
+            && min.y + h > self.min.y
+    }
+}
+
 /// Éléments voulus pour chaque bâtiment.
 ///
-/// `layer` est la couche affichée : elle décide de la profondeur des afficheurs.
-fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(BuildingId, u8), Part> {
+/// `layer` est la couche affichée : elle décide de la profondeur des afficheurs. `area`
+/// limite les bâtiments à ceux qui la touchent.
+fn wanted_parts(
+    sim: &Sim,
+    settings: &Settings,
+    layer: Layer,
+    area: Option<TileArea>,
+) -> HashMap<(BuildingId, u8), Part> {
     let mut out = HashMap::new();
     let display_z = if settings.displays_on_wires_layer && layer == Layer::Wires {
         DISPLAY_ON_WIRES_Z
@@ -232,6 +269,9 @@ fn wanted_parts(sim: &Sim, settings: &Settings, layer: Layer) -> HashMap<(Buildi
         pulse: false,
     };
     for (id, building) in sim.buildings.iter() {
+        if area.is_some_and(|area| !area.touches(building)) {
+            continue;
+        }
         if settings.machine_utilization
             && let Some(u) = sim.factory.utilization(id)
         {
@@ -492,6 +532,8 @@ fn sync_overlays(
     zoom: Res<Zoom>,
     settings: Res<Settings>,
     layer: Res<ActiveLayer>,
+    window: Single<&Window>,
+    camera: Single<&Transform, With<MainCamera>>,
     exporting: Option<Res<Exporting>>,
     mut shown: Local<HashMap<(BuildingId, u8), (Entity, Part)>>,
     mut pill: Local<Option<Handle<Image>>>,
@@ -502,7 +544,12 @@ fn sync_overlays(
     if zoom.is_overview() && exporting.is_none() {
         return;
     }
-    let mut wanted = wanted_parts(&sim, &settings, layer.0);
+    let area = exporting.is_none().then(|| {
+        let half = Vec2::new(window.width(), window.height()) / (2.0 * zoom.0);
+        let (min, max) = visible_range(camera.translation.truncate(), half);
+        TileArea::of_chunks(min, max)
+    });
+    let mut wanted = wanted_parts(&sim, &settings, layer.0, area);
     if settings.machine_utilization {
         miner_group_parts(&mut sim, &mut wanted);
     }
@@ -707,7 +754,7 @@ mod tests {
     fn creative_hub_has_no_reward_text() {
         let mut sim = Sim(shapez_sim::SimWorld::new_game(1));
         let texts = |sim: &Sim| {
-            wanted_parts(sim, &Settings::default(), Layer::Regular)
+            wanted_parts(sim, &Settings::default(), Layer::Regular, None)
                 .values()
                 .filter(|part| matches!(part.look, Look::Label(..)))
                 .count()
@@ -717,10 +764,9 @@ mod tests {
         assert_eq!(texts(&sim), survival - 2);
     }
 
-    /// En vue carte, rien n'est calculé ; le retour en vue normale rattrape les
-    /// bâtiments posés entre-temps.
-    #[test]
-    fn overlays_wait_for_the_normal_view() {
+    /// Application avec un lecteur de convoyeur en (10, 10), deux éléments, et la caméra
+    /// sur le hub.
+    fn app_with_reader() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>()
@@ -730,22 +776,60 @@ mod tests {
             .init_resource::<Zoom>()
             .insert_resource(Sim::default())
             .add_systems(Update, sync_overlays);
-        let count = |app: &mut App| {
-            let world = app.world_mut();
-            let mut parts = world.query::<&OverlayPart>();
-            parts.iter(world).count()
-        };
-        app.world_mut().resource_mut::<Zoom>().0 = 0.1;
+        app.world_mut().spawn(Window::default());
+        app.world_mut().spawn((MainCamera, Transform::default()));
         let reader = Placement::new(BuildingKind::Reader, TilePos::new(10, 10), Rotation::R0);
         app.world_mut()
             .resource_mut::<Sim>()
             .apply(SimCommand::Place(reader))
             .expect("pose possible");
+        app
+    }
+
+    fn reader_parts(app: &mut App) -> usize {
+        let sim = app.world().resource::<Sim>();
+        let (id, _) = sim
+            .buildings
+            .building_at(TilePos::new(10, 10))
+            .expect("lecteur posé");
+        let here = center_of(sim.buildings.get(id).expect("lecteur posé"));
+        let world = app.world_mut();
+        let mut parts = world.query_filtered::<&Transform, With<OverlayPart>>();
+        parts
+            .iter(world)
+            .filter(|at| at.translation.truncate().distance(here) < TILE_SIZE)
+            .count()
+    }
+
+    /// En vue carte, rien n'est calculé ; le retour en vue normale rattrape les
+    /// bâtiments posés entre-temps.
+    #[test]
+    fn overlays_wait_for_the_normal_view() {
+        let mut app = app_with_reader();
+        app.world_mut().resource_mut::<Zoom>().0 = 0.1;
         app.update();
-        assert_eq!(count(&mut app), 0);
+        assert_eq!(reader_parts(&mut app), 0);
         app.world_mut().resource_mut::<Zoom>().0 = 1.0;
         app.update();
-        assert_eq!(count(&mut app), 2);
+        assert_eq!(reader_parts(&mut app), 2);
+    }
+
+    /// Les éléments d'un bâtiment disparaissent quand il quitte l'écran et reviennent
+    /// avec lui.
+    #[test]
+    fn overlays_follow_the_screen() {
+        let mut app = app_with_reader();
+        app.world_mut().resource_mut::<Zoom>().0 = 1.0;
+        let look_at = |app: &mut App, x: f32| {
+            let world = app.world_mut();
+            let mut camera = world.query_filtered::<&mut Transform, With<MainCamera>>();
+            camera.single_mut(world).expect("une caméra").translation.x = x * TILE_SIZE;
+            app.update();
+            reader_parts(app)
+        };
+        assert_eq!(look_at(&mut app, 0.0), 2);
+        assert_eq!(look_at(&mut app, 500.0), 0);
+        assert_eq!(look_at(&mut app, 0.0), 2);
     }
 
     /// Un stockage montre l'item couleur, gris compris, et non l'image des afficheurs.
@@ -770,7 +854,7 @@ mod tests {
             item: Some(gray),
         })
         .expect("stockage vide");
-        let parts = wanted_parts(&sim, &Settings::default(), Layer::Regular);
+        let parts = wanted_parts(&sim, &Settings::default(), Layer::Regular, None);
         assert_eq!(parts[&(id, 0)].look, Look::Shape(gray, px(18.0)));
     }
 
@@ -797,7 +881,7 @@ mod tests {
                 displays_on_wires_layer: enabled,
                 ..Settings::default()
             };
-            let parts = wanted_parts(&sim, &settings, layer);
+            let parts = wanted_parts(&sim, &settings, layer, None);
             assert_eq!(parts[&(display, 0)].look, Look::Item(red));
             (parts[&(display, 0)].z, parts[&(filter, 0)].z)
         };
