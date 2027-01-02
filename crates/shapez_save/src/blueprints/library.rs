@@ -23,6 +23,8 @@ pub const MAX_NAME: usize = 40;
 pub const MAX_TAG: usize = 20;
 /// Nombre maximal de tags d'un plan.
 pub const MAX_TAGS: usize = 8;
+/// Nombre d'emplacements de la barre des plans épinglés.
+pub const MAX_PINS: u8 = 9;
 
 /// Un plan de la collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +38,9 @@ pub struct Entry {
     /// Date d'ajout, en secondes Unix.
     #[serde(default)]
     pub created_at: u64,
+    /// Emplacement du plan dans la barre des plans épinglés, de 0 à [`MAX_PINS`] exclu.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<u8>,
     pub blueprint: SavedBlueprint,
 }
 
@@ -178,9 +183,13 @@ impl BlueprintLibrary {
         let total = file.entries.len();
         let mut entries: Vec<Entry> = Vec::with_capacity(total);
         for value in file.entries {
-            if let Ok(entry) = serde_json::from_value::<Entry>(value)
+            if let Ok(mut entry) = serde_json::from_value::<Entry>(value)
                 && entries.iter().all(|e| e.id != entry.id)
             {
+                // Un seul plan par emplacement.
+                entry.pin = entry
+                    .pin
+                    .filter(|&pin| pin < MAX_PINS && entries.iter().all(|e| e.pin != Some(pin)));
                 entries.push(entry);
             }
         }
@@ -239,6 +248,7 @@ impl BlueprintLibrary {
                 name,
                 tags,
                 created_at,
+                pin: None,
                 blueprint,
             });
             id
@@ -257,6 +267,41 @@ impl BlueprintLibrary {
 
     pub fn remove(&mut self, id: u64) -> io::Result<()> {
         self.change(|entries| entries.retain(|e| e.id != id))
+    }
+
+    /// Épingle un plan au premier emplacement libre, et renvoie celui-ci. `None` si tous
+    /// sont pris ou si le plan n'existe plus. Un plan déjà épinglé garde sa place : ses
+    /// voisins ne bougent pas non plus quand on en retire un.
+    pub fn pin(&mut self, id: u64) -> io::Result<Option<u8>> {
+        let Some(entry) = self.get(id) else {
+            return Ok(None);
+        };
+        if entry.pin.is_some() {
+            return Ok(entry.pin);
+        }
+        let free = (0..MAX_PINS).find(|&pin| self.pinned(pin).is_none());
+        if free.is_some() {
+            self.set_pin(id, free)?;
+        }
+        Ok(free)
+    }
+
+    /// Retire un plan de la barre ; sans effet s'il n'y est pas.
+    pub fn unpin(&mut self, id: u64) -> io::Result<()> {
+        self.set_pin(id, None)
+    }
+
+    fn set_pin(&mut self, id: u64, pin: Option<u8>) -> io::Result<()> {
+        self.change(|entries| {
+            if let Some(entry) = entries.iter_mut().find(|e| e.id == id) {
+                entry.pin = pin;
+            }
+        })
+    }
+
+    /// Plan épinglé à un emplacement.
+    pub fn pinned(&self, pin: u8) -> Option<&Entry> {
+        self.entries.iter().find(|e| e.pin == Some(pin))
     }
 
     /// Tags de la collection, par ordre alphabétique, avec leur nombre de plans. Un tag
@@ -415,6 +460,48 @@ mod tests {
         assert!(library.add("A".into(), vec![], row(1)).is_err());
         assert!(library.entries().is_empty());
         fs::remove_file(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn pins_keep_their_place_and_are_saved() {
+        let path = temp_file("pins");
+        let (mut library, _) = BlueprintLibrary::load(&path);
+        let ids: Vec<u64> = (0..=MAX_PINS)
+            .map(|i| library.add(i.to_string(), vec![], row(1)).unwrap())
+            .collect();
+        for (&id, pin) in ids.iter().zip(0..MAX_PINS) {
+            assert_eq!(library.pin(id).unwrap(), Some(pin));
+        }
+        assert_eq!(library.pin(ids[3]).unwrap(), Some(3));
+        let extra = ids[usize::from(MAX_PINS)];
+        assert_eq!(library.pin(extra).unwrap(), None);
+        // La place libérée sert au suivant, les autres ne bougent pas.
+        library.unpin(ids[1]).unwrap();
+        library.remove(ids[4]).unwrap();
+        assert_eq!(library.pin(extra).unwrap(), Some(1));
+        let (again, problem) = BlueprintLibrary::load(&path);
+        assert_eq!(problem, None);
+        assert_eq!(again.pinned(0).unwrap().id, ids[0]);
+        assert_eq!(again.pinned(1).unwrap().id, extra);
+        assert!(again.pinned(4).is_none());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_wrong_or_shared_pin_is_dropped_but_not_its_blueprint() {
+        let mut library = library();
+        let ids: Vec<u64> = library.entries().iter().map(|e| e.id).collect();
+        for (entry, pin) in library.entries.iter_mut().zip([2, 2, MAX_PINS]) {
+            entry.pin = Some(pin);
+        }
+        let path = temp_file("wrong_pins");
+        library.path = Some(path.clone());
+        library.write(&library.entries).unwrap();
+        let (again, problem) = BlueprintLibrary::load(&path);
+        assert_eq!(problem, None);
+        let pins: Vec<_> = again.entries().iter().map(|e| (e.id, e.pin)).collect();
+        assert_eq!(pins, [(ids[0], Some(2)), (ids[1], None), (ids[2], None)]);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]

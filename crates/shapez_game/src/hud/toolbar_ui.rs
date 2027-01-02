@@ -17,6 +17,7 @@ use shapez_sim::{
 
 use crate::{
     AppState,
+    hud::blueprint_library::{LibraryIcon, PinsOpen, pins_page, pins_slot},
     hud::click_through::ClickThrough,
     hud::hud_scale::{HudScale, ScaledNode},
     hud::tutorial::{CurrentStep, TutorialSet, TutorialStep},
@@ -102,7 +103,11 @@ fn row_kinds(layer: Layer, secondary: bool) -> Vec<BuildingKind> {
         .collect()
 }
 
-fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
+fn spawn_toolbar(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    library_icon: Option<Res<LibraryIcon>>,
+) {
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
@@ -122,6 +127,7 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
             }),
         ))
         .with_children(|root| {
+            root.spawn(pins_page());
             for layer in [Layer::Regular, Layer::Wires] {
                 for secondary in [true, false] {
                     root.spawn((
@@ -175,6 +181,9 @@ fn spawn_toolbar(mut commands: Commands, assets: Res<AssetServer>) {
                                 }),
                             ));
                         }
+                        if !secondary {
+                            row.spawn(pins_slot(library_icon.as_deref()));
+                        }
                     });
                 }
             }
@@ -227,6 +236,7 @@ fn update_toolbar(
     state: Res<PlacementState>,
     layer: Res<ActiveLayer>,
     zoom: Res<Zoom>,
+    pins: Res<PinsOpen>,
     settings: Res<Settings>,
     assets: Res<AssetServer>,
     scale: Res<HudScale>,
@@ -259,7 +269,11 @@ fn update_toolbar(
         let any_unlocked = row_kinds(row.layer, row.secondary)
             .iter()
             .any(|k| is_unlocked(*k, &sim));
-        let shown = row.layer == layer.0 && !zoom.is_overview() && any_unlocked;
+        let shown = row.layer == layer.0
+            && !zoom.is_overview()
+            && any_unlocked
+            // Les plans épinglés prennent la place des bâtiments.
+            && !pins.replaces_toolbar(&settings);
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
@@ -393,10 +407,14 @@ mod tests {
     use super::*;
     use crate::hud::click_through::ClickThroughPlugin;
 
-    /// Éléments de la barre qui captent la souris.
+    /// Éléments de la barre qui captent la souris, sans ceux des plans épinglés, cachés
+    /// par défaut.
     fn catching(app: &mut App) -> Vec<Option<BuildingKind>> {
         app.world_mut()
-            .query_filtered::<(Option<&ToolbarSlot>, Option<&Pickable>), With<Node>>()
+            .query_filtered::<
+                (Option<&ToolbarSlot>, Option<&Pickable>),
+                (With<Node>, Or<(With<ToolbarSlot>, Without<Hovered>)>),
+            >()
             .iter(app.world())
             .filter(|(_, pickable)| *pickable != Some(&Pickable::IGNORE))
             .map(|(slot, _)| slot.map(|s| s.kind))
@@ -425,6 +443,7 @@ mod tests {
             .init_resource::<PlacementState>()
             .init_resource::<ActiveLayer>()
             .init_resource::<Zoom>()
+            .init_resource::<PinsOpen>()
             .init_resource::<Settings>()
             .init_resource::<HudScale>()
             .add_systems(Startup, spawn_toolbar)

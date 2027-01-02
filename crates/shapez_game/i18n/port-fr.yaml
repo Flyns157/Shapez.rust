@@ -115,6 +115,15 @@ port:
             blueprintLibrary:
                 title: Collection de plans
                 description: "Ajoute une collection de plans commune à toutes vos sauvegardes, avec des tags et une recherche. Elle s’ouvre depuis la barre en haut à droite ou le menu principal. Ses plans se copient en chaînes de caractères, au format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book »."
+            blueprintAccess:
+                title: Accès aux plans épinglés
+                description: "Choisit où apparaissent les plans épinglés depuis la collection, neuf au plus. Sa touche, par défaut celle à gauche du 1, les ouvre ; un clic ou les chiffres 1 à 9 prennent alors un plan en main. Le pavé numérique les prend sans rien ouvrir. Demande l’option « Collection de plans »."
+                styles:
+                    disabled: Désactivé
+                    pages: Barre à deux pages
+                    wheel: Roue autour du curseur
+                    drawer: Tiroir à droite
+                    menu: Case dans la barre
             recentCodes:
                 title: Formes récentes des signaux constants
                 description: "Quand vous réglez un signal constant ou remplissez un stockage vide, propose les dernières formes choisies, en plus des objets prédéfinis. La liste est commune à toutes vos sauvegardes. Repris du mod « Recent Codes »."
@@ -225,6 +234,16 @@ port:
         mappings:
             toggleFullscreen: Plein écran / fenêtré
             menuOpenBlueprints: Collection de plans
+            openPinnedBlueprints: Ouvrir les plans épinglés
+            blueprintPin1: Plan épinglé 1
+            blueprintPin2: Plan épinglé 2
+            blueprintPin3: Plan épinglé 3
+            blueprintPin4: Plan épinglé 4
+            blueprintPin5: Plan épinglé 5
+            blueprintPin6: Plan épinglé 6
+            blueprintPin7: Plan épinglé 7
+            blueprintPin8: Plan épinglé 8
+            blueprintPin9: Plan épinglé 9
             togglePause: Pause / reprendre
             cycleGameSpeed: Vitesse suivante (créatif)
             stepTickBack: "Reculer d’un tick (créatif)"
@@ -362,6 +381,11 @@ port:
         saved: "« <name> » est enregistré."
         copied: "« <name> » est copié dans le presse-papiers."
         deleted: "« <name> » est supprimé."
+        pinned: "« <name> » est épinglé à la place <slot>."
+        unpinned: "« <name> » n’est plus épinglé."
+        pinsFull: "<max> plans sont déjà épinglés : retirez-en un d’abord."
+        noPins: "Aucun plan épinglé : épinglez-en depuis la collection de plans."
+        backToBuildings: Bâtiments
         deleteTitle: Supprimer le plan
         deleteText: "Supprimer « <name> » de la collection ? Il disparaîtra pour toutes vos sauvegardes."
         lockedBuilding: "Ce plan contient un bâtiment que cette partie n’a pas encore débloqué."

@@ -18,7 +18,7 @@ use crate::{
     hud::hud_scale::ScaledNode,
     hud::shop::{OpenPanel, PanelDialog},
     i18n::{t, tf},
-    persistence::settings::Settings,
+    persistence::settings::{BlueprintAccess, Settings},
     sim::Sim,
     ui_kit::{
         self, ButtonStyle, DarkThemeInvert, DialogSpec, FocusOnOpen, HoverFade, Palette, RADIUS,
@@ -28,6 +28,7 @@ use crate::{
 
 use super::{
     Game, Library, LibraryButton, LibraryIcon, View, locked,
+    pins::pin_number,
     thumbnail::{THUMBNAIL_HEIGHT, Thumbnail},
 };
 
@@ -392,7 +393,13 @@ pub(super) fn refresh(
                     spawn_empty(&mut commands, palette, total == 0, area);
                 }
                 for entry in found.iter().take(view.limit) {
-                    spawn_card(&mut commands, palette, &assets, entry, sim.as_deref(), area);
+                    let card = Card {
+                        entry,
+                        palette,
+                        sim: sim.as_deref(),
+                        pins: settings.pins_access() != BlueprintAccess::Off,
+                    };
+                    spawn_card(&mut commands, &assets, card, area);
                 }
                 if found.len() > view.limit {
                     commands.spawn((
@@ -480,14 +487,19 @@ fn spawn_empty(commands: &mut Commands, palette: &Palette, no_blueprint: bool, a
     ));
 }
 
-fn spawn_card(
-    commands: &mut Commands,
-    palette: &Palette,
-    assets: &AssetServer,
-    entry: &Entry,
-    sim: Option<&Sim>,
-    area: Entity,
-) {
+/// Ce que montre une carte.
+#[derive(Debug, Clone, Copy)]
+struct Card<'a> {
+    entry: &'a Entry,
+    palette: &'a Palette,
+    /// Partie en cours.
+    sim: Option<&'a Sim>,
+    /// L'accès aux plans épinglés est activé : la carte a une épingle.
+    pins: bool,
+}
+
+fn spawn_card(commands: &mut Commands, assets: &AssetServer, shown: Card, area: Entity) {
+    let Card { entry, palette, .. } = shown;
     let card = commands
         .spawn((
             Node {
@@ -506,7 +518,7 @@ fn spawn_card(
             ChildOf(area),
         ))
         .id();
-    commands.spawn((
+    let mut preview = commands.spawn((
         Node {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -518,7 +530,10 @@ fn spawn_card(
         }),
         BackgroundColor(palette.dialog_bg),
         children![(
-            Thumbnail(entry.id),
+            Thumbnail {
+                id: entry.id,
+                rect: None,
+            },
             Node {
                 height: percent(90),
                 ..default()
@@ -526,6 +541,25 @@ fn spawn_card(
         )],
         ChildOf(card),
     ));
+    if let Some(pin) = entry.pin.filter(|_| shown.pins) {
+        preview.with_child((
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            ScaledNode::new(|n, s| {
+                n.left = s.px(4.0);
+                n.top = s.px(4.0);
+                n.padding = UiRect::axes(s.px(4.0), s.px(1.0));
+                n.border_radius = BorderRadius::all(s.px(3.0));
+            }),
+            BackgroundColor(colors::BLUE),
+            children![(
+                text(pin_number(pin), font::SMALL * 0.9, Color::WHITE),
+                TextLayout::no_wrap(),
+            )],
+        ));
+    }
     commands.spawn((
         text(entry.name.clone(), font::PLAIN, palette.heading),
         TextLayout::no_wrap(),
@@ -557,17 +591,15 @@ fn spawn_card(
         ScaledNode::new(|n, s| n.min_height = s.px(11.0)),
         ChildOf(card),
     ));
-    spawn_actions(commands, assets, entry, sim, card);
+    spawn_actions(commands, assets, shown, card);
 }
 
-/// UTILISER (en partie), COPIER, crayon et corbeille.
-fn spawn_actions(
-    commands: &mut Commands,
-    assets: &AssetServer,
-    entry: &Entry,
-    sim: Option<&Sim>,
-    card: Entity,
-) {
+/// UTILISER (en partie), COPIER, épingle (avec la barre des plans épinglés), crayon et
+/// corbeille.
+fn spawn_actions(commands: &mut Commands, assets: &AssetServer, shown: Card, card: Entity) {
+    let Card {
+        entry, sim, pins, ..
+    } = shown;
     let row = commands
         .spawn((
             Node {
@@ -610,6 +642,17 @@ fn spawn_actions(
         },
         ChildOf(row),
     ));
+    if pins {
+        // Pleine quand le plan est épinglé.
+        let rest = if entry.pin.is_some() { 1.0 } else { 0.35 };
+        commands
+            .spawn((
+                LibraryButton::Pin(entry.id),
+                icon_button(assets.load("ui/icons/pin.png"), 12.0),
+                ChildOf(row),
+            ))
+            .insert((DarkThemeInvert, HoverFade { rest, hover: 0.8 }));
+    }
     for (button, icon) in [
         (LibraryButton::Edit(entry.id), "ui/icons/edit_key.png"),
         (LibraryButton::Delete(entry.id), "ui/icons/delete.png"),

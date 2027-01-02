@@ -67,7 +67,7 @@ impl PickerContent {
 
 /// Racine de la liste.
 #[derive(Component, Debug)]
-struct VariantPicker;
+pub(super) struct VariantPicker;
 
 /// Texte de l'explication, dont la couleur suit le thème.
 #[derive(Component, Debug)]
