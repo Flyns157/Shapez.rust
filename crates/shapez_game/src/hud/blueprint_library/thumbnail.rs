@@ -34,15 +34,19 @@ const MIN_SPRITE_TILE: f32 = 4.0;
 /// Échantillons par pixel et par axe, au plus, pour réduire un sprite.
 const MAX_SAMPLES: u32 = 6;
 
-/// Nœud de l'aperçu du plan `0`.
+/// Nœud de l'aperçu d'un plan.
 #[derive(Component, Debug)]
-pub(super) struct Thumbnail(pub(super) u64);
+pub(super) struct Thumbnail {
+    pub(super) id: u64,
+    /// Partie de l'image à montrer ; toute l'image par défaut.
+    pub(super) rect: Option<Rect>,
+}
 
 /// Aperçus déjà composés. Un identifiant désigne toujours le même plan.
 #[derive(Resource, Debug, Default)]
 pub(super) struct Thumbnails {
     images: HashMap<u64, Handle<Image>>,
-    /// Sprites demandés, gardés tant que la fenêtre est ouverte.
+    /// Sprites demandés, gardés tant que la fenêtre est ouverte ou qu'un aperçu attend.
     sprites: HashMap<String, Handle<Image>>,
 }
 
@@ -56,18 +60,20 @@ pub(super) fn fill(
     mut images: ResMut<Assets<Image>>,
     mut thumbnails: ResMut<Thumbnails>,
 ) {
-    if *open != OpenPanel::Blueprints {
+    if nodes.is_empty() && *open != OpenPanel::Blueprints {
         if !thumbnails.sprites.is_empty() {
             thumbnails.sprites.clear();
         }
         return;
     }
     let mut composed = false;
-    for (node, &Thumbnail(id)) in &nodes {
+    for (node, &Thumbnail { id, rect }) in &nodes {
+        let show = |image: Handle<Image>| ImageNode {
+            rect,
+            ..ImageNode::new(image)
+        };
         if let Some(image) = thumbnails.images.get(&id) {
-            commands
-                .entity(node)
-                .try_insert(ImageNode::new(image.clone()));
+            commands.entity(node).try_insert(show(image.clone()));
             continue;
         }
         let Some(entry) = library.0.get(id).filter(|_| !composed) else {
@@ -92,9 +98,7 @@ pub(super) fn fill(
             images.get(thumbnails.sprites.get(path)?)
         });
         let handle = images.add(image);
-        commands
-            .entity(node)
-            .try_insert(ImageNode::new(handle.clone()));
+        commands.entity(node).try_insert(show(handle.clone()));
         thumbnails.images.insert(id, handle);
         composed = true;
     }
@@ -115,6 +119,14 @@ fn tile_size(blueprint: &SavedBlueprint) -> f32 {
     (WIDTH as f32 / w as f32)
         .min(HEIGHT as f32 / h as f32)
         .min(MAX_TILE)
+}
+
+/// Partie de l'aperçu que le plan occupe, sans les marges transparentes.
+pub(super) fn content_rect(blueprint: &SavedBlueprint) -> Rect {
+    let (w, h) = blueprint.size();
+    let canvas = Vec2::new(WIDTH as f32, HEIGHT as f32);
+    let size = (Vec2::new(w as f32, h as f32) * tile_size(blueprint)).max(Vec2::ONE);
+    Rect::from_center_size(canvas / 2.0, size)
 }
 
 /// Sprites nécessaires, sans doublon ; aucun pour un très grand plan.

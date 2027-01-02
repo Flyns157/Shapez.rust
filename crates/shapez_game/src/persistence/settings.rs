@@ -73,6 +73,9 @@ pub struct Settings {
     /// Collection de plans commune aux sauvegardes, idée reprise du mod « Blueprint
     /// Book » ; absente du jeu d'origine.
     pub blueprint_library: bool,
+    /// Barre des plans épinglés de la collection ; sans effet sans `blueprint_library`.
+    /// Absente du jeu d'origine.
+    pub blueprint_access: BlueprintAccess,
     /// Dernières formes choisies proposées dans le dialogue des signaux constants, option
     /// reprise du mod « Recent Codes » ; absente du jeu d'origine.
     pub recent_codes: bool,
@@ -145,6 +148,7 @@ impl Default for Settings {
             upgrade_tier_numerals: TierNumerals::Roman,
             upright_trash: false,
             blueprint_library: false,
+            blueprint_access: BlueprintAccess::Off,
             recent_codes: false,
             recent_codes_limit: 15,
             recent_codes_position: RecentCodesPosition::GridStart,
@@ -179,6 +183,15 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Où s'affichent les plans épinglés ; nulle part sans la collection, dont ils viennent.
+    pub fn pins_access(&self) -> BlueprintAccess {
+        if self.blueprint_library {
+            self.blueprint_access
+        } else {
+            BlueprintAccess::Off
+        }
+    }
+
     /// Fichier des paramètres : `SHAPEZ_SETTINGS`, sinon le dossier de configuration
     /// de la plateforme (`~/.config/shapez-rs/settings.json` sous Linux), ou
     /// `settings.json` dans le `localStorage` du navigateur.
@@ -379,6 +392,47 @@ impl EnumChoice for TierNumerals {
     fn label(self) -> String {
         crate::i18n::t(&format!(
             "port.settings.labels.upgradeTierNumerals.numerals.{}",
+            self.id()
+        ))
+    }
+}
+
+/// Interface des plans épinglés depuis la collection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BlueprintAccess {
+    #[default]
+    Off,
+    /// Une seconde page de la barre des bâtiments.
+    Pages,
+    /// Une roue autour du curseur, tant que la touche est maintenue.
+    Wheel,
+    /// Un tiroir au bord droit de l'écran.
+    Drawer,
+    /// Une grille au-dessus d'une case de la barre des bâtiments.
+    Menu,
+}
+
+impl EnumChoice for BlueprintAccess {
+    const ALL: &'static [Self] = &[
+        Self::Off,
+        Self::Pages,
+        Self::Wheel,
+        Self::Drawer,
+        Self::Menu,
+    ];
+    fn id(self) -> &'static str {
+        match self {
+            Self::Off => "disabled",
+            Self::Pages => "pages",
+            Self::Wheel => "wheel",
+            Self::Drawer => "drawer",
+            Self::Menu => "menu",
+        }
+    }
+    fn label(self) -> String {
+        crate::i18n::t(&format!(
+            "port.settings.labels.blueprintAccess.styles.{}",
             self.id()
         ))
     }
