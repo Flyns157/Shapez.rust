@@ -652,7 +652,7 @@ fn place_blueprint(
     let Some(tile) = placement.cursor_tile else {
         return;
     };
-    if !input.mouse.just_pressed(MouseButton::Left) || panel.is_open() {
+    if !input.mouse.just_pressed(MouseButton::Left) || placement.over_ui || panel.is_open() {
         return;
     }
     editor.swallow = true;
@@ -1308,6 +1308,28 @@ mod tests {
             .select(Some(shapez_sim::building::BuildingKind::Cutter), false);
         world.run_system_once(place_blueprint).unwrap();
         assert!(world.resource::<Editor>().blueprint.is_none());
+    }
+
+    /// Un clic sur l'interface ne pose pas le plan en main sur la carte, derrière elle.
+    #[test]
+    fn a_click_on_the_hud_does_not_place_the_blueprint() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = app_with_selection(1, true);
+        let world = app.world_mut();
+        world.init_resource::<OpenPanel>();
+        let selection = world.resource::<Editor>().selection.clone();
+        let blueprint = Blueprint::from_buildings(world.resource::<Sim>(), &selection);
+        world.resource_mut::<Editor>().blueprint = blueprint;
+        world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        for over_ui in [true, false] {
+            let mut placement = world.resource_mut::<PlacementState>();
+            placement.cursor_tile = Some(TilePos::new(0, 40));
+            placement.over_ui = over_ui;
+            world.run_system_once(place_blueprint).unwrap();
+            assert_eq!(world.resource::<Editor>().swallow, !over_ui);
+        }
     }
 
     #[test]
