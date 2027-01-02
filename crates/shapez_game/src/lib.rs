@@ -9,6 +9,7 @@ use bevy::prelude::*;
 pub(crate) mod audio;
 #[cfg(feature = "capture")]
 pub(crate) mod capture;
+pub(crate) mod executor;
 pub mod files;
 pub(crate) mod frame_limit;
 pub(crate) mod hud;
@@ -139,6 +140,7 @@ impl Plugin for GamePlugin {
         .add_plugins((
             hud::blueprint_library::BlueprintLibraryPlugin,
             hud::key_hints::KeyHintsPlugin,
+            executor::ExecutorPlugin,
         ))
         .add_systems(Startup, spawn_camera);
         // Captures de `tools/visual-diff`.
@@ -231,6 +233,26 @@ fn build_crate_dir() -> Option<PathBuf> {
     None
 }
 
+/// Sans anticrénelage : tout est fait de sprites droits aux bords déjà lissés, et celui de
+/// Bevy (×4 par défaut) double environ le travail de la carte graphique.
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn((Camera2d, input::camera::MainCamera, IsDefaultUiCamera));
+    commands.spawn((
+        Camera2d,
+        Msaa::Off,
+        input::camera::MainCamera,
+        IsDefaultUiCamera,
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_has_no_antialiasing() {
+        let mut world = World::new();
+        world.run_system_cached(spawn_camera).unwrap();
+        let mut cameras = world.query_filtered::<&Msaa, With<input::camera::MainCamera>>();
+        assert_eq!(cameras.single(&world).unwrap(), &Msaa::Off);
+    }
 }
