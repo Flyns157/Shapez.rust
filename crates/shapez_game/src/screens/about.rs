@@ -1,10 +1,12 @@
 //! Écran « À propos de ce jeu » (port de `states/about.js` et `css/states/about.scss`),
-//! état `AppState::About` : logo, puis le texte `about.body` avec ses liens en bleu.
+//! état `AppState::About` : logo, présentation de Shapez.rust, puis du jeu d'origine et
+//! de ses auteurs. Le texte d'origine (`about.body`), où l'auteur de shapez parle à la
+//! première personne, n'est pas repris : sous le nom du portage, il prêtait à confusion.
 //!
 //! Le module porte aussi ce que partagent les écrans textuels du lot (À propos,
 //! Historique, Mods) : le rendu des petits bouts de HTML des traductions et du
 //! changelog (`rich_spans`) et le retour vers l'écran d'où l'on vient
-//! (`InfoReturn`). Les liens sont rendus en texte bleu, sans ouvrir le navigateur.
+//! (`InfoReturn`). Les liens, en bleu, s'ouvrent dans le navigateur.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -18,15 +20,42 @@ use crate::{
     AppState,
     hud::hud_scale::{ScaledFont, ScaledNode},
     i18n::{t, t_raw},
+    links::open_link,
     ui_kit::{self, Palette, UiPalette, colors, font},
 };
 
 /// Logo du portage (`branding/`), embarqué pour ne pas dépendre des assets importés.
 const LOGO: &[u8] = include_bytes!("../../../../branding/icon-256.png");
 
-/// Liens de `THIRDPARTY_URLS` (`core/config.js`) remplacés dans `about.body`.
-const GITHUB_URL: &str = "https://github.com/tobspr-games/shapez.io";
-const DISCORD_URL: &str = "https://discord.gg/HN7EVzV";
+/// Adresses à la place des `<nom>` des textes de la page.
+const LINKS: [(&str, &str); 7] = [
+    ("<portGithub>", env!("CARGO_PKG_REPOSITORY")),
+    (
+        "<portIssues>",
+        concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"),
+    ),
+    // `THIRDPARTY_URLS` (`core/config.js`) et crédits du jeu d'origine.
+    (
+        "<originalGithub>",
+        "https://github.com/tobspr-games/shapez.io",
+    ),
+    ("<originalDiscord>", "https://discord.gg/HN7EVzV"),
+    ("<tobias>", "https://github.com/tobspr"),
+    ("<peppsen>", "https://soundcloud.com/pettersumelius"),
+    ("<niklas>", "https://github.com/niklas-dahl"),
+];
+
+/// Parties de la page : titre, puis texte.
+const SECTIONS: [(&str, &str); 2] = [
+    (
+        "port.infoScreens.aboutPortTitle",
+        "port.infoScreens.aboutPortBody",
+    ),
+    (
+        "port.infoScreens.aboutOriginalTitle",
+        "port.infoScreens.aboutOriginalBody",
+    ),
+];
 
 #[derive(Debug, Default)]
 pub struct AboutPlugin;
@@ -37,7 +66,10 @@ impl Plugin for AboutPlugin {
             .add_systems(PreUpdate, remember_origin)
             .add_systems(OnEnter(AppState::About), spawn_screen)
             .add_systems(Update, back_on_escape.run_if(in_state(AppState::About)))
-            .add_observer(on_back);
+            .add_observer(on_back)
+            .add_observer(on_link_click)
+            .add_observer(on_link_over)
+            .add_observer(on_link_out);
     }
 }
 
@@ -162,11 +194,11 @@ pub(crate) fn spawn_screen_root(
 // Texte enrichi
 
 /// Style d'un morceau de texte.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SpanKind {
     Plain,
-    /// `<a>` : bleu (`$colorBlueBright`).
-    Link,
+    /// `<a>` : bleu (`$colorBlueBright`), avec l'adresse de son `href` s'il en a un.
+    Link(Option<String>),
     /// `<strong>` du changelog : gris clair, en capitales.
     Strong,
 }
@@ -180,16 +212,17 @@ pub(crate) fn rich_spans(html: &str) -> Vec<(String, SpanKind)> {
     let mut kind = SpanKind::Plain;
     let mut current = String::new();
     let mut rest = html;
-    let flush = |spans: &mut Vec<(String, SpanKind)>, current: &mut String, kind| {
+    let flush = |spans: &mut Vec<(String, SpanKind)>, current: &mut String, kind: &SpanKind| {
         if !current.is_empty() {
-            spans.push((std::mem::take(current), kind));
+            spans.push((std::mem::take(current), kind.clone()));
         }
     };
     while !rest.is_empty() {
         if let Some(tag_start) = rest.strip_prefix('<')
             && let Some(end) = tag_start.find('>')
         {
-            let tag = tag_start[..end].trim().to_ascii_lowercase();
+            let source = &tag_start[..end];
+            let tag = source.trim().to_ascii_lowercase();
             rest = &tag_start[end + 1..];
             let name = tag
                 .trim_start_matches('/')
@@ -200,10 +233,10 @@ pub(crate) fn rich_spans(html: &str) -> Vec<(String, SpanKind)> {
             match name {
                 "br" => current.push(LINE_BREAK),
                 "a" | "strong" | "b" => {
-                    flush(&mut spans, &mut current, kind);
+                    flush(&mut spans, &mut current, &kind);
                     kind = match (closing, name) {
                         (true, _) => SpanKind::Plain,
-                        (false, "a") => SpanKind::Link,
+                        (false, "a") => SpanKind::Link(href(source)),
                         (false, _) => SpanKind::Strong,
                     };
                 }
@@ -220,8 +253,15 @@ pub(crate) fn rich_spans(html: &str) -> Vec<(String, SpanKind)> {
         current.push_str(&decode_entities(&rest[..next]));
         rest = &rest[next..];
     }
-    flush(&mut spans, &mut current, kind);
+    flush(&mut spans, &mut current, &kind);
     collapse_whitespace(spans)
+}
+
+/// Adresse de l'attribut `href="…"` d'une balise `<a>`.
+fn href(tag: &str) -> Option<String> {
+    let (_, value) = tag.split_once("href=\"")?;
+    let (url, _) = value.split_once('"')?;
+    (!url.is_empty()).then(|| decode_entities(url))
 }
 
 /// `<br>`, distinct des retours à la ligne du source, qui se replient en espaces.
@@ -289,7 +329,43 @@ fn trim_trailing_space(piece: &mut String, out: &mut [(String, SpanKind)]) {
     }
 }
 
-/// Texte multicolore : un `Text` vide et un `TextSpan` par morceau. `size` en pixels CSS.
+/// Morceau de texte qui ouvre une adresse au clic (`trackClicks` sur `a[href]` du JS).
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+struct TextLink(String);
+
+/// Adresse qu'ouvre un clic de `button` sur `entity`.
+fn clicked_url<'a>(
+    entity: Entity,
+    button: PointerButton,
+    links: &'a Query<&TextLink>,
+) -> Option<&'a str> {
+    (button == PointerButton::Primary)
+        .then(|| links.get(entity).ok())
+        .flatten()
+        .map(|link| link.0.as_str())
+}
+
+fn on_link_click(click: On<PointerClick>, links: Query<&TextLink>) {
+    if let Some(url) = clicked_url(click.entity, click.button, &links) {
+        open_link(url);
+    }
+}
+
+/// Souligne le lien survolé.
+fn on_link_over(over: On<PointerOver>, links: Query<(), With<TextLink>>, mut commands: Commands) {
+    if links.contains(over.entity) {
+        commands.entity(over.entity).try_insert(Underline);
+    }
+}
+
+fn on_link_out(out: On<PointerOut>, links: Query<(), With<TextLink>>, mut commands: Commands) {
+    if links.contains(out.entity) {
+        commands.entity(out.entity).try_remove::<Underline>();
+    }
+}
+
+/// Texte multicolore : un `Text` vide et un `TextSpan` par morceau, cliquable si c'est un
+/// lien. `size` en pixels CSS.
 pub(crate) fn spawn_rich_text(
     parent: &mut ChildSpawnerCommands,
     html: &str,
@@ -301,12 +377,14 @@ pub(crate) fn spawn_rich_text(
         .spawn((ui_kit::text("", size, color), extra))
         .with_children(|text| {
             for (piece, kind) in rich_spans(html) {
-                let (piece, color) = match kind {
-                    SpanKind::Plain => (piece, color),
-                    SpanKind::Link => (piece, colors::BLUE),
-                    SpanKind::Strong => (ui_kit::upper(piece), Color::srgb_u8(0xaa, 0xaa, 0xaa)),
+                let (piece, color, url) = match kind {
+                    SpanKind::Plain => (piece, color, None),
+                    SpanKind::Link(url) => (piece, colors::BLUE, url),
+                    SpanKind::Strong => {
+                        (ui_kit::upper(piece), Color::srgb_u8(0xaa, 0xaa, 0xaa), None)
+                    }
                 };
-                text.spawn((
+                let mut span = text.spawn((
                     TextSpan::new(piece),
                     TextFont {
                         font_size: FontSize::Px(size),
@@ -315,6 +393,9 @@ pub(crate) fn spawn_rich_text(
                     ScaledFont(size),
                     TextColor(color),
                 ));
+                if let Some(url) = url {
+                    span.insert(TextLink(url));
+                }
             }
         });
 }
@@ -335,11 +416,11 @@ fn logo_image(images: &mut Assets<Image>) -> Handle<Image> {
     images.add(image)
 }
 
-/// Texte `about.body` avec les liens de `THIRDPARTY_URLS`.
-fn about_body() -> String {
-    t_raw("about.body")
-        .replace("<githublink>", GITHUB_URL)
-        .replace("<discordlink>", DISCORD_URL)
+/// Texte traduit de `key`, avec les adresses de [`LINKS`].
+fn linked_text(key: &str) -> String {
+    LINKS.iter().fold(t_raw(key), |text, (placeholder, url)| {
+        text.replace(placeholder, url)
+    })
 }
 
 fn spawn_screen(mut commands: Commands, ui: UiPalette, mut images: ResMut<Assets<Image>>) {
@@ -396,22 +477,21 @@ fn spawn_screen(mut commands: Commands, ui: UiPalette, mut images: ResMut<Assets
                                 palette.heading,
                             ));
                         });
-                    spawn_rich_text(
-                        content,
-                        &about_body(),
-                        font::PLAIN,
-                        palette.text,
-                        ScaledNode::new(|n, s| n.margin = UiRect::all(s.px(10.0))),
-                    );
-                    // Mention propre au portage, sous le texte d'origine.
-                    content.spawn((
-                        ui_kit::text(
-                            t("port.infoScreens.aboutPort"),
+                    for (title, body) in SECTIONS {
+                        content.spawn((
+                            ui_kit::text(t(title), font::HEADING, palette.heading),
+                            ScaledNode::new(|n, s| {
+                                n.margin = UiRect::new(s.px(10.0), s.px(10.0), s.px(10.0), px(0));
+                            }),
+                        ));
+                        spawn_rich_text(
+                            content,
+                            &linked_text(body),
                             font::PLAIN,
-                            palette.text_dim,
-                        ),
-                        ScaledNode::new(|n, s| n.margin = UiRect::all(s.px(10.0))),
-                    ));
+                            palette.text,
+                            ScaledNode::new(|n, s| n.margin = UiRect::all(s.px(10.0))),
+                        );
+                    }
                 });
         });
     });
@@ -420,24 +500,89 @@ fn spawn_screen(mut commands: Commands, ui: UiPalette, mut images: ResMut<Assets
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
 
     fn texts(spans: &[(String, SpanKind)]) -> Vec<(&str, SpanKind)> {
-        spans.iter().map(|(t, k)| (t.as_str(), *k)).collect()
+        spans.iter().map(|(t, k)| (t.as_str(), k.clone())).collect()
     }
 
     #[test]
     fn links_and_line_breaks_become_spans() {
         let spans = rich_spans(
-            "Open source by <a\n href=\"https://x\" target=\"_blank\">Tobias</a>\n (me).<br><br>\n\nNext  line",
+            "Open source by <a\n href=\"https://x/Path?a=1&amp;b\" target=\"_blank\">Tobias</a>\n (me).<br><br>\n\nNext  line",
         );
         assert_eq!(
             texts(&spans),
             vec![
                 ("Open source by ", SpanKind::Plain),
-                ("Tobias", SpanKind::Link),
+                (
+                    "Tobias",
+                    SpanKind::Link(Some("https://x/Path?a=1&b".to_owned()))
+                ),
                 (" (me).\n\nNext line", SpanKind::Plain),
             ]
         );
+    }
+
+    #[test]
+    fn link_without_address_stays_plain_blue_text() {
+        assert_eq!(
+            texts(&rich_spans("<a>here</a>")),
+            vec![("here", SpanKind::Link(None))]
+        );
+    }
+
+    /// Dans chaque langue du portage, tous les liens de la page ont une vraie adresse et
+    /// chacun de [`LINKS`] sert.
+    #[test]
+    fn every_link_of_the_page_has_an_address() {
+        for yaml in [
+            include_str!("../../i18n/port-fr.yaml"),
+            include_str!("../../i18n/port-en.yaml"),
+        ] {
+            let line = |key: &str| {
+                let name = format!("{}:", key.rsplit('.').next().unwrap_or(key));
+                yaml.lines()
+                    .find_map(|l| l.trim_start().strip_prefix(&name))
+                    .unwrap_or_else(|| panic!("{key} absent"))
+                    .to_owned()
+            };
+            let mut html: String = SECTIONS.iter().map(|(_, body)| line(body)).collect();
+            for (placeholder, url) in LINKS {
+                assert!(html.contains(placeholder), "{placeholder} inutilisé");
+                html = html.replace(placeholder, url);
+            }
+            let links: Vec<_> = rich_spans(&html)
+                .into_iter()
+                .filter_map(|(text, kind)| match kind {
+                    SpanKind::Link(url) => Some((text, url)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(links.len(), LINKS.len());
+            for (text, url) in links {
+                let url = url.unwrap_or_default();
+                assert!(url.starts_with("https://"), "{text} : {url:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_primary_click_on_a_link_opens_it() {
+        let mut world = World::new();
+        let link = world.spawn(TextLink("https://x".to_owned())).id();
+        let plain = world.spawn_empty().id();
+        world
+            .run_system_once(move |links: Query<&TextLink>| {
+                let url = |entity, button| clicked_url(entity, button, &links).map(str::to_owned);
+                assert_eq!(
+                    url(link, PointerButton::Primary).as_deref(),
+                    Some("https://x")
+                );
+                assert_eq!(url(link, PointerButton::Secondary), None);
+                assert_eq!(url(plain, PointerButton::Primary), None);
+            })
+            .expect("système exécuté");
     }
 
     #[test]
