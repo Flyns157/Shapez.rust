@@ -34,6 +34,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   ses auteurs. Ses liens, en bleu, s'ouvrent dans le navigateur (#197).
 - Cliquer sur un bouton de l'interface avec un plan en main ne pose plus le plan sur la carte,
   derrière le bouton (#195).
+- L'option « Textures basse qualité » agit tout de suite sur toute la carte, et les convoyeurs
+  ne disparaissent plus sous les bâtiments. L'interface reste nette (#203).
 
 <details>
 <summary>English</summary>
@@ -63,6 +65,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   and its authors. Its links, in blue, open in the browser (#197).
 - Clicking an interface button with a blueprint in hand no longer places the blueprint on the
   map behind the button (#195).
+- The "Low quality textures" option now applies to the whole map at once, and belts no longer
+  disappear under buildings. The interface stays sharp (#203).
 
 </details>
 
