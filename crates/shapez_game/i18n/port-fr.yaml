@@ -33,6 +33,8 @@ port:
         fps: "IPS : <fps> (<ms> ms)"
         graphFps: "<max> IPS"
         graphTick: "<max> ms"
+        graphFpsAverage: "moy. <average> IPS"
+        graphTickAverage: "moy. <average> ms"
         graphSpan: "<seconds> s"
         paused: En pause
         speed: Vitesse <speed>

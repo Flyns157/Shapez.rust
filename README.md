@@ -306,7 +306,7 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Lecteur, filtre, afficheur | U, O, P (couche normale ou câbles) |
 | Processeur virtuel, analyseur, comparateur | 5, 6, 7 sur la couche câbles (T : variante du processeur) |
 | Exporter la base en image (fichier et presse-papiers) | F3 |
-| Informations de débogage : un appui affiche les valeurs (nombre de ticks écoulés, fréquence des ticks, durée d'un tick, images par seconde, version), un deuxième ajoute le graphique des images par seconde sur 30 secondes, un troisième celui du temps de calcul d'un tick, un quatrième cache tout | F4 |
+| Informations de débogage : un appui affiche les valeurs (nombre de ticks écoulés, fréquence des ticks, durée d'un tick, images par seconde, version), un deuxième ajoute le graphique des images par seconde sur 30 secondes, un troisième celui du temps de calcul d'un tick, chacun avec sa moyenne, un quatrième cache tout | F4 |
 | Masquer ou afficher le HUD | F2 |
 | Déplacer la carte plus vite | Maj (avec les touches de déplacement) |
 | Recentrer la carte sur le hub | Espace |

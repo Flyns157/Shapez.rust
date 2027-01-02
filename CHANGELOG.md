@@ -25,6 +25,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Option « Formes récentes des signaux constants » : le dialogue d'un signal constant ou d'un
   stockage vide propose les dernières formes choisies, communes à toutes les sauvegardes. Leur
   nombre et leur place se règlent. Repris du mod « Recent Codes » (#190).
+- Les graphiques de F4 affichent la moyenne des 30 dernières secondes : images par seconde et
+  temps de calcul d'un tick (#201).
 
 ### Corrections
 
@@ -55,6 +57,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - “Recent constant signal shapes” option: the dialog of a constant signal or an empty storage
   offers the last shapes you chose, shared by all savegames. Their number and position can be
   set. Taken from the “Recent Codes” mod (#190).
+- The F4 graphs show the average over the last 30 seconds: FPS and tick computation time
+  (#201).
 
 ### Fixed
 
