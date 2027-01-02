@@ -171,11 +171,27 @@ impl Graph {
         };
         tf(key, &[("max", &round(top, 6))])
     }
+
+    /// Moyenne sur la durée du graphique : « moy. 60 IPS », « moy. 0.012 ms » ; un tiret
+    /// sans mesure.
+    fn average_label(self, average: Option<f64>) -> String {
+        let (key, digits) = match self {
+            Self::Fps => ("port.hud.graphFpsAverage", 1),
+            Self::Tick => ("port.hud.graphTickAverage", 3),
+        };
+        let average = average.map_or_else(|| "-".to_owned(), |a| round(a, digits));
+        tf(key, &[("average", &average)])
+    }
 }
 
-/// Légende du haut d'un graphique, mise à jour avec son échelle.
-#[derive(Component, Debug, Clone, Copy)]
-struct ScaleLabel(Graph);
+/// Légende d'un graphique, mise à jour avec lui.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum GraphLabel {
+    /// Valeur en haut du graphique.
+    Scale(Graph),
+    /// Moyenne des mesures affichées.
+    Average(Graph),
+}
 
 /// Ligne du compteur mise à jour périodiquement ; la version ne change pas.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -223,9 +239,15 @@ fn text(text: String, size: f32) -> impl Bundle {
     )
 }
 
-/// Graphique vide : l'échelle en haut à gauche, la durée couverte en bas à gauche.
+/// Graphique vide : l'échelle en haut à gauche, la durée couverte en bas à gauche et la
+/// moyenne à droite, du côté que la courbe occupe le moins : les images par seconde restent
+/// près du haut, la durée d'un tick près du bas.
 fn graph(graph: Graph, info: DebugInfo) -> impl Bundle {
     let span = (SAMPLES as f32 * UPDATE_INTERVAL).round().to_string();
+    let (average_top, average_bottom) = match graph {
+        Graph::Fps => (Val::Auto, Val::Px(3.0)),
+        Graph::Tick => (Val::Px(3.0), Val::Auto),
+    };
     let corner = |top: Val, bottom: Val| Node {
         position_type: PositionType::Absolute,
         left: Val::Px(4.0),
@@ -246,7 +268,7 @@ fn graph(graph: Graph, info: DebugInfo) -> impl Bundle {
         Pickable::IGNORE,
         children![
             (
-                ScaleLabel(graph),
+                GraphLabel::Scale(graph),
                 text(String::new(), CAPTION_SIZE),
                 corner(Val::Px(3.0), Val::Auto),
             ),
@@ -256,6 +278,17 @@ fn graph(graph: Graph, info: DebugInfo) -> impl Bundle {
                     CAPTION_SIZE
                 ),
                 corner(Val::Auto, Val::Px(3.0)),
+            ),
+            (
+                GraphLabel::Average(graph),
+                text(String::new(), CAPTION_SIZE),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(4.0),
+                    top: average_top,
+                    bottom: average_bottom,
+                    ..default()
+                },
             ),
         ],
     )
@@ -325,9 +358,9 @@ fn update_counter(
     mut tick: Option<ResMut<TickDuration>>,
     sim: Option<Res<Sim>>,
     mut images: ResMut<Assets<Image>>,
-    mut lines: Query<(&mut Text, &Line), Without<ScaleLabel>>,
+    mut lines: Query<(&mut Text, &Line), Without<GraphLabel>>,
     mut graphs: Query<(&mut ImageNode, &Graph)>,
-    mut labels: Query<(&mut Text, &ScaleLabel)>,
+    mut labels: Query<(&mut Text, &GraphLabel)>,
 ) {
     let measured = histories.frame(time.delta_secs(), tick.as_deref_mut());
     if *info == DebugInfo::Hidden || !(measured || info.is_changed()) {
@@ -353,10 +386,16 @@ fn update_counter(
             node.image = images.add(graph.history(&histories).draw(graph.color()));
         }
     }
-    for (mut text, ScaleLabel(graph)) in &mut labels {
-        if info.shows(*graph) {
-            text.0 = graph.scale_label(graph.history(&histories).scale_top());
+    for (mut text, label) in &mut labels {
+        let (GraphLabel::Scale(graph) | GraphLabel::Average(graph)) = *label;
+        if !info.shows(graph) {
+            continue;
         }
+        let history = graph.history(&histories);
+        text.0 = match label {
+            GraphLabel::Scale(_) => graph.scale_label(history.scale_top()),
+            GraphLabel::Average(_) => graph.average_label(history.average()),
+        };
     }
 }
 
@@ -458,6 +497,24 @@ mod tests {
         assert_eq!(graph(5), Some(Graph::Fps));
         // La version, seule ligne fixe, reste la dernière.
         assert_eq!(children.len(), 7);
+    }
+
+    #[test]
+    fn each_graph_has_its_average_label() {
+        let mut app = App::new();
+        app.init_resource::<DebugInfo>()
+            .add_systems(Startup, spawn_counter);
+        app.update();
+        let world = app.world_mut();
+        for graph in [Graph::Fps, Graph::Tick] {
+            let parents: Vec<Option<Graph>> = world
+                .query::<(&GraphLabel, &ChildOf)>()
+                .iter(world)
+                .filter(|(label, _)| **label == GraphLabel::Average(graph))
+                .map(|(_, parent)| world.get::<Graph>(parent.parent()).copied())
+                .collect();
+            assert_eq!(parents, [Some(graph)]);
+        }
     }
 
     #[test]

@@ -49,6 +49,17 @@ impl History {
         nice_ceil(self.0.iter().flatten().copied().fold(0.0, f64::max))
     }
 
+    /// Moyenne des mesures affichées, sans compter les absentes ; `None` s'il n'y en a
+    /// aucune.
+    pub fn average(&self) -> Option<f64> {
+        let (sum, count) = self
+            .0
+            .iter()
+            .flatten()
+            .fold((0.0, 0u32), |(sum, count), value| (sum + value, count + 1));
+        (count > 0).then(|| sum / f64::from(count))
+    }
+
     /// Ordonnée (vers le bas) de la mesure affichée en colonne `slot`. La plus récente
     /// touche le bord droit, même quand l'historique n'est pas plein.
     fn y(&self, slot: usize, top: f64) -> Option<f32> {
@@ -168,6 +179,23 @@ mod tests {
         }
         assert_eq!(history.0.len(), SAMPLES);
         assert_eq!(history.scale_top(), 10.0);
+    }
+
+    #[test]
+    fn average_ignores_missing_and_forgotten_samples() {
+        let mut history = History::default();
+        assert_eq!(history.average(), None);
+        history.push(None);
+        assert_eq!(history.average(), None);
+        history.push(Some(900.0));
+        for i in 0..SAMPLES {
+            history.push(match i % 3 {
+                0 => None,
+                1 => Some(1.0),
+                _ => Some(2.0),
+            });
+        }
+        assert_eq!(history.average(), Some(1.5));
     }
 
     #[test]
