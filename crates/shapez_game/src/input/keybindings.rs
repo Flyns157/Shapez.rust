@@ -69,6 +69,8 @@ pub enum Action {
     MenuOpenStats,
     /// Portage : ouvrir la collection de plans.
     MenuOpenBlueprints,
+    /// Portage : ouvrir les plans épinglés, là où le réglage `blueprintAccess` les met.
+    OpenPinnedBlueprints,
     /// Portage : prendre en main le plan épinglé à cet emplacement, de 0 à 8.
     BlueprintPin(u8),
     ToggleHud,
@@ -187,6 +189,7 @@ impl Action {
             A::MenuOpenShop,
             A::MenuOpenStats,
             A::MenuOpenBlueprints,
+            A::OpenPinnedBlueprints,
             A::BlueprintPin(0),
             A::BlueprintPin(1),
             A::BlueprintPin(2),
@@ -263,6 +266,7 @@ impl Action {
             Self::MenuOpenShop => "menuOpenShop",
             Self::MenuOpenStats => "menuOpenStats",
             Self::MenuOpenBlueprints => "menuOpenBlueprints",
+            Self::OpenPinnedBlueprints => "openPinnedBlueprints",
             Self::BlueprintPin(pin) => match pin {
                 0 => "blueprintPin1",
                 1 => "blueprintPin2",
@@ -342,6 +346,7 @@ impl Action {
             Self::MenuOpenShop
             | Self::MenuOpenStats
             | Self::MenuOpenBlueprints
+            | Self::OpenPinnedBlueprints
             | Self::BlueprintPin(_)
             | Self::ToggleHud
             | Self::ExportScreenshot
@@ -408,6 +413,7 @@ impl Action {
             self,
             Self::ToggleFullscreen
                 | Self::MenuOpenBlueprints
+                | Self::OpenPinnedBlueprints
                 | Self::BlueprintPin(_)
                 | Self::TogglePause
                 | Self::CycleGameSpeed
@@ -453,6 +459,7 @@ impl Action {
             Self::MenuOpenShop => C::KeyF,
             Self::MenuOpenStats => C::KeyG,
             Self::MenuOpenBlueprints => C::KeyJ,
+            Self::OpenPinnedBlueprints => C::Backquote,
             // Les chiffres du clavier principal sont aux bâtiments.
             Self::BlueprintPin(pin) => match pin {
                 0 => C::Numpad1,
@@ -951,7 +958,7 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
             assert!(is_assignable(action.default_key()), "{}", action.id());
         }
-        assert_eq!(seen.len(), 39 + 24 + 28);
+        assert_eq!(seen.len(), 39 + 24 + 29);
     }
 
     #[test]

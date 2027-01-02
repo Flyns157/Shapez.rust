@@ -13,9 +13,11 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   tags, une recherche et des aperçus. Elle s'ouvre depuis la barre en haut à droite, avec J ou
   depuis le menu principal. Ses plans se copient et s'importent en chaînes de caractères, au
   format du mod « Blueprint Strings ». Idée reprise du mod « Blueprint Book » (#185).
-- Option « Barre des plans épinglés » : jusqu'à neuf plans de la collection au-dessus de la
-  barre des bâtiments. Un clic, ou les touches 1 à 9 du pavé numérique, prend un plan en main ;
-  les touches se changent dans les contrôles (#195).
+- Option « Accès aux plans épinglés » : jusqu'à neuf plans de la collection à portée, avec
+  quatre interfaces au choix : une seconde page de la barre des bâtiments, une roue autour du
+  curseur, un tiroir à droite ou une case dans la barre. La touche à gauche du 1 les ouvre, et
+  le pavé numérique prend un plan directement ; les touches se changent dans les contrôles
+  (#195).
 - Garder Ctrl, Maj ou Alt enfoncée montre, dans l'aide en haut à gauche, les raccourcis
   composés avec cette touche qui marchent à cet instant (#189).
 - Barre de recherche dans les options, toutes catégories confondues, et dans la liste des
@@ -30,6 +32,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   plus sa vitesse (#185).
 - L'écran « À propos » sépare Shapez.rust, projet de fans non officiel, du jeu d'origine et de
   ses auteurs. Ses liens, en bleu, s'ouvrent dans le navigateur (#197).
+- Cliquer sur un bouton de l'interface avec un plan en main ne pose plus le plan sur la carte,
+  derrière le bouton (#195).
 
 <details>
 <summary>English</summary>
@@ -40,9 +44,10 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
   previews. Open it from the bar in the top right corner, with J or from the main menu. Its
   blueprints can be copied and imported as strings, in the format of the “Blueprint Strings”
   mod. Idea taken from the “Blueprint Book” mod (#185).
-- “Pinned blueprints bar” option: up to nine blueprints from the library above the building
-  toolbar. A click, or keys 1 to 9 of the numeric keypad, takes a blueprint in hand; the keys
-  can be changed in the keybindings (#195).
+- “Pinned blueprints” option: up to nine blueprints from the library within reach, with four
+  interfaces to choose from: a second page of the building toolbar, a wheel around the cursor,
+  a drawer on the right or a slot in the toolbar. The key left of 1 opens them, and the numeric
+  keypad takes a blueprint directly; the keys can be changed in the keybindings (#195).
 - Holding Ctrl, Shift or Alt shows, in the hints in the top left corner, the shortcuts that
   combine with that key and work at that moment (#189).
 - Search bar in the settings, across all categories, and in the keybindings list, where you can
@@ -56,6 +61,8 @@ l'affiche dans son écran « Historique ». Son format est décrit dans
 - Typing in a text field during a game no longer pauses it or changes its speed (#185).
 - The “About” screen separates Shapez.rust, an unofficial fan project, from the original game
   and its authors. Its links, in blue, open in the browser (#197).
+- Clicking an interface button with a blueprint in hand no longer places the blueprint on the
+  map behind the button (#195).
 
 </details>
 

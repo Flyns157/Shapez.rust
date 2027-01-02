@@ -340,7 +340,7 @@ const SPEED_KEYS: [Action; GameSpeed::CHOICES.len()] = [
     Action::SpeedQuadruple,
 ];
 
-fn game_keys(
+pub(super) fn game_keys(
     keys: Res<ButtonInput<KeyCode>>,
     placement: Res<PlacementState>,
     panel: Res<OpenPanel>,

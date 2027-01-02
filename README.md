@@ -292,7 +292,8 @@ deux fois plus de calcul. L'option « Retour en arrière en mode créatif » (ca
 | Copier, couper, coller un plan | Ctrl+C, Ctrl+X, Ctrl+V (débloqué au niveau 12, payé en formes de plan) |
 | Changer la variante du bâtiment en main (la dernière choisie est retenue pour chaque bâtiment) | T, ou clic sur la variante sous le panneau d'information |
 | Ouvrir la collection de plans (si l'option est active) | J |
-| Prendre en main ou reposer un plan épinglé (si l'option est active) | 1 à 9 du pavé numérique, ou clic sur sa case |
+| Ouvrir les plans épinglés (si l'option est active) | touche à gauche du 1 (², ou ` en QWERTY) ; à maintenir pour la roue |
+| Prendre en main ou reposer un plan épinglé (si l'option est active) | 1 à 9 du pavé numérique ; 1 à 9 ou un clic quand les plans sont ouverts |
 | Tourner le plan | R |
 | Retourner le plan en miroir, de gauche à droite ou de haut en bas (créatif) | T, Maj+T |
 | Annuler, rétablir (200 dernières actions : poses, suppressions, leviers et signaux ; en créatif, aussi le niveau, les améliorations et le contenu des stockages) | Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z |
@@ -539,11 +540,22 @@ des sauvegardes.
   code. Les chaînes de ses versions précédentes se lisent aussi. Un plan qui contient un
   bâtiment ajouté par un mod est refusé.
 
-L'option « Barre des plans épinglés » ajoute une punaise à chaque plan de la collection. Les
-plans épinglés, neuf au plus, s'affichent en partie au-dessus de la barre des bâtiments. Un
-clic, ou leur touche, les prend en main, et un second appui les repose. Un plan épinglé prend
-la première place libre et la garde ; les épingles sont communes à toutes les sauvegardes. Un
-plan pas encore débloqué est pâle.
+L'option « Accès aux plans épinglés » ajoute une punaise à chaque plan de la collection et
+choisit où les plans épinglés, neuf au plus, apparaissent en partie :
+
+- **Barre à deux pages** : une case au bout de la barre des bâtiments la remplace par les
+  plans ; « Bâtiments », ou prendre un bâtiment en main, la ramène.
+- **Roue autour du curseur** : rien à l'écran tant que la touche n'est pas maintenue. La
+  direction du curseur choisit un plan, et relâcher la touche le prend.
+- **Tiroir à droite** : une languette sous la liste des balises, qui s'ouvre au survol ou avec
+  la touche. Elle descend quand la liste des balises s'allonge ou qu'un panneau s'affiche
+  au-dessus.
+- **Case dans la barre** : une case au bout de la barre ouvre les neuf plans juste au-dessus.
+
+Une même touche ouvre les quatre, à gauche du 1 par défaut. Un clic ou les chiffres 1 à 9
+prennent alors un plan en main ; le pavé numérique le fait sans rien ouvrir. Prendre le plan
+déjà en main le repose. Un plan épinglé prend la première place libre et la garde ; les
+épingles sont communes à toutes les sauvegardes. Un plan pas encore débloqué est pâle.
 
 ### Importer et exporter
 
@@ -610,9 +622,9 @@ change : chaque poubelle garde son orientation dans la sauvegarde. L'option repr
 [« Trash Fixer »](https://skimnerphi.net/mods/trash_fixer/) de dengr1065.
 
 « Collection de plans » (catégorie « Interface utilisateur », désactivé par défaut) ajoute la
-[collection de plans](#collection-de-plans). « Barre des plans épinglés », désactivé par
-défaut aussi, en affiche une partie au-dessus de la barre des bâtiments ; il lui faut la
-collection.
+[collection de plans](#collection-de-plans). « Accès aux plans épinglés », désactivé par
+défaut aussi, garde jusqu'à neuf plans à portée, avec quatre interfaces au choix ; il lui faut
+la collection.
 
 « Formes récentes des signaux constants » (catégorie « Interface utilisateur », désactivé par
 défaut) propose les dernières formes choisies quand on règle un signal constant ou qu'on

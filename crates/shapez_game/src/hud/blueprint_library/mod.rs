@@ -7,12 +7,11 @@
 //!
 //! Idée reprise du mod « Blueprint Book » de shapez ; l'interface et l'icône sont propres au
 //! portage. Les données et la recherche sont dans [`shapez_save::blueprints::library`], la
-//! fenêtre dans `view.rs`, la saisie du nom et des tags dans `form.rs`, la barre des plans
-//! épinglés (réglage `blueprintHotbar`) dans `hotbar.rs`, et les aperçus dans
-//! `thumbnail.rs`.
+//! fenêtre dans `view.rs`, la saisie du nom et des tags dans `form.rs`, les plans épinglés
+//! (réglage `blueprintAccess`) dans `pins/`, et les aperçus dans `thumbnail.rs`.
 
 mod form;
-mod hotbar;
+mod pins;
 mod thumbnail;
 mod view;
 
@@ -48,7 +47,10 @@ use crate::{
     ui_kit::{self, ButtonStyle, DialogClose, DialogSpec, Palette, UiPalette},
 };
 
-pub use self::{hotbar::row as hotbar_row, view::menu_strip};
+pub use self::{
+    pins::{PinsOpen, pins_page, pins_slot},
+    view::menu_strip,
+};
 
 /// Icône du bouton, embarquée (`branding/`, hors du dossier des assets importés).
 const ICON_PNG: &[u8] = include_bytes!("../../../../../branding/blueprint-library.png");
@@ -60,7 +62,7 @@ pub struct BlueprintLibraryPlugin;
 
 impl Plugin for BlueprintLibraryPlugin {
     fn build(&self, app: &mut App) {
-        hotbar::build(app);
+        pins::build(app);
         app.init_resource::<View>()
             .init_resource::<PendingImport>()
             .init_resource::<thumbnail::Thumbnails>()
@@ -79,9 +81,7 @@ impl Plugin for BlueprintLibraryPlugin {
                     view::refresh,
                     form::switch_field,
                     form::show_tag_choices,
-                    hotbar::refresh,
                     thumbnail::fill,
-                    hotbar::paint,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame).or_else(in_state(AppState::MainMenu))),
@@ -204,7 +204,7 @@ pub enum LibraryButton {
     /// Prend le plan en main.
     Use(u64),
     Copy(u64),
-    /// Épingle le plan à la barre d'accès rapide, ou l'en retire.
+    /// Épingle le plan à la première place libre, ou retire son épingle.
     Pin(u64),
     Edit(u64),
     Delete(u64),
@@ -368,7 +368,7 @@ impl LibraryState<'_> {
         }
     }
 
-    /// Épingle le plan à la barre d'accès rapide, ou l'en retire.
+    /// Épingle le plan à la première place libre, ou retire son épingle.
     fn toggle_pin(&mut self, id: u64) {
         let name = self.name_of(id);
         if self.library.0.get(id).is_some_and(|e| e.pin.is_some()) {
@@ -389,7 +389,7 @@ impl LibraryState<'_> {
             Ok(Some(pin)) => {
                 let done = tf(
                     "port.blueprintLibrary.pinned",
-                    &[("name", &name), ("key", &hotbar::pin_key(pin))],
+                    &[("name", &name), ("slot", &pins::pin_number(pin))],
                 );
                 self.report(Ok(()), done);
             }

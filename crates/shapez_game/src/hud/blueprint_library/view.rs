@@ -18,7 +18,7 @@ use crate::{
     hud::hud_scale::ScaledNode,
     hud::shop::{OpenPanel, PanelDialog},
     i18n::{t, tf},
-    persistence::settings::Settings,
+    persistence::settings::{BlueprintAccess, Settings},
     sim::Sim,
     ui_kit::{
         self, ButtonStyle, DarkThemeInvert, DialogSpec, FocusOnOpen, HoverFade, Palette, RADIUS,
@@ -27,9 +27,8 @@ use crate::{
 };
 
 use super::{
-    Game, Library, LibraryButton, LibraryIcon, View,
-    hotbar::pin_key,
-    locked,
+    Game, Library, LibraryButton, LibraryIcon, View, locked,
+    pins::pin_number,
     thumbnail::{THUMBNAIL_HEIGHT, Thumbnail},
 };
 
@@ -398,7 +397,7 @@ pub(super) fn refresh(
                         entry,
                         palette,
                         sim: sim.as_deref(),
-                        pins: settings.shows_blueprint_hotbar(),
+                        pins: settings.pins_access() != BlueprintAccess::Off,
                     };
                     spawn_card(&mut commands, &assets, card, area);
                 }
@@ -495,7 +494,7 @@ struct Card<'a> {
     palette: &'a Palette,
     /// Partie en cours.
     sim: Option<&'a Sim>,
-    /// La barre des plans épinglés est affichée : la carte a une épingle.
+    /// L'accès aux plans épinglés est activé : la carte a une épingle.
     pins: bool,
 }
 
@@ -556,7 +555,7 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, shown: Card, area: 
             }),
             BackgroundColor(colors::BLUE),
             children![(
-                text(pin_key(pin), font::SMALL * 0.9, Color::WHITE),
+                text(pin_number(pin), font::SMALL * 0.9, Color::WHITE),
                 TextLayout::no_wrap(),
             )],
         ));

@@ -117,9 +117,15 @@ port:
             blueprintLibrary:
                 title: Blueprint library
                 description: "Adds a blueprint library shared by all your savegames, with tags and search. Open it from the bar in the top right corner or from the main menu. Its blueprints can be copied as strings, in the format of the “Blueprint Strings” mod. Idea taken from the “Blueprint Book” mod."
-            blueprintHotbar:
-                title: Pinned blueprints bar
-                description: "Shows up to nine blueprints pinned from the library above the building toolbar. A click, or keys 1 to 9 of the numeric keypad, takes a blueprint in hand; press again to put it down. Requires the “Blueprint library” option."
+            blueprintAccess:
+                title: Pinned blueprints
+                description: "Chooses where the blueprints pinned from the library appear, nine at most. Their key, by default the one left of 1, opens them; a click or digits 1 to 9 then take a blueprint in hand. The numeric keypad takes them without opening anything. Requires the “Blueprint library” option."
+                styles:
+                    disabled: Disabled
+                    pages: Two-page toolbar
+                    wheel: Wheel around the cursor
+                    drawer: Drawer on the right
+                    menu: Slot in the toolbar
             recentCodes:
                 title: Recent constant signal shapes
                 description: "When you set a constant signal or fill an empty storage, offers the last shapes you chose, on top of the predefined items. The list is shared by all your savegames. Taken from the 'Recent Codes' mod."
@@ -230,6 +236,7 @@ port:
         mappings:
             toggleFullscreen: Toggle fullscreen
             menuOpenBlueprints: Blueprint library
+            openPinnedBlueprints: Open pinned blueprints
             blueprintPin1: Pinned blueprint 1
             blueprintPin2: Pinned blueprint 2
             blueprintPin3: Pinned blueprint 3
@@ -376,9 +383,11 @@ port:
         saved: "“<name>” is saved."
         copied: "“<name>” is copied to the clipboard."
         deleted: "“<name>” is deleted."
-        pinned: "“<name>” is pinned to the bar (<key>)."
+        pinned: "“<name>” is pinned in slot <slot>."
         unpinned: "“<name>” is no longer pinned."
-        pinsFull: "The bar already holds <max> blueprints: unpin one first."
+        pinsFull: "<max> blueprints are already pinned: unpin one first."
+        noPins: "No pinned blueprint: pin some from the blueprint library."
+        backToBuildings: Buildings
         deleteTitle: Delete blueprint
         deleteText: "Delete “<name>” from the library? It will be gone for all your savegames."
         lockedBuilding: "This blueprint contains a building this game has not unlocked yet."

@@ -26,9 +26,9 @@ use crate::{
     persistence::{
         config_files::ConfigKind,
         settings::{
-            AutosaveInterval, EnumChoice, LaunchLanguage, MAX_RECENT_CODES, MAX_REWIND_TICKS,
-            MovementSpeed, RecentCodesPosition, RefreshRate, ScrollWheelSensitivity, Settings,
-            TierNumerals, UiScale, Vsync,
+            AutosaveInterval, BlueprintAccess, EnumChoice, LaunchLanguage, MAX_RECENT_CODES,
+            MAX_REWIND_TICKS, MovementSpeed, RecentCodesPosition, RefreshRate,
+            ScrollWheelSensitivity, Settings, TierNumerals, UiScale, Vsync,
         },
     },
     screens::config_transfer::spawn_transfer_buttons,
@@ -368,7 +368,11 @@ static SETTINGS: &[Def] = {
             UserInterface,
             toggle!(blueprint_library),
         ),
-        def("blueprintHotbar", UserInterface, toggle!(blueprint_hotbar)),
+        def(
+            "blueprintAccess",
+            UserInterface,
+            choice!(BlueprintAccess, blueprint_access),
+        ),
         def("recentCodes", UserInterface, toggle!(recent_codes)),
         def(
             "recentCodesLimit",
@@ -453,7 +457,7 @@ const PORT_SETTINGS: &[&str] = &[
     "upgradeTierNumerals",
     "uprightTrash",
     "blueprintLibrary",
-    "blueprintHotbar",
+    "blueprintAccess",
     "recentCodes",
     "recentCodesLimit",
     "recentCodesPosition",
@@ -1157,7 +1161,7 @@ mod tests {
                 "upgradeTierNumerals",
                 "uprightTrash",
                 "blueprintLibrary",
-                "blueprintHotbar",
+                "blueprintAccess",
                 "recentCodes",
                 "recentCodesLimit",
                 "recentCodesPosition"

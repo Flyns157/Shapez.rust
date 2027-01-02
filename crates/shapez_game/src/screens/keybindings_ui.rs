@@ -875,6 +875,7 @@ mod tests {
                 "menuOpenStats",
                 // Portage, juste après les autres fenêtres.
                 "menuOpenBlueprints",
+                "openPinnedBlueprints",
                 "blueprintPin1",
                 "blueprintPin2",
                 "blueprintPin3",

@@ -89,7 +89,7 @@ impl Plugin for MarksUiPlugin {
 }
 
 #[derive(Component, Debug)]
-struct WaypointsPanel;
+pub(super) struct WaypointsPanel;
 
 /// Barre de défilement de la liste des balises, visible seulement quand elle déborde.
 #[derive(Component, Debug)]
